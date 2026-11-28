@@ -189,7 +189,7 @@ export async function setupFaden(
     auftrag: Auftrag;
     untrustedInput?: boolean;
   }): Promise<RunId> => {
-    const neu = await repo.runs.create(db, {
+    const neu = await repo.runs.createFuerAuftrag(db, {
       conversationId,
       triggerMessageId: input.triggerMessageId,
       botId: input.botId,
@@ -199,7 +199,6 @@ export async function setupFaden(
         untrustedInput: input.untrustedInput ?? false,
       },
     });
-    await repo.auftraege.statusSetzen(db, input.auftrag.id, { von: "gefragt", nach: "arbeitet" });
     return neu.id;
   };
 

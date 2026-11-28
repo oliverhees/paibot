@@ -103,15 +103,11 @@ describe("Lauf im Faden: Raum-Verlauf mit Autor", () => {
     await faden.beitrag({ botId: faden.leitung, text: "Ich frage die Ideen." });
     await faden.beitrag({ botId: ideen, text: "Wiesen im Mai." });
     // Jetzt läuft die Leitung erneut – sie sieht den Raum.
-    const { runId } = await repo.withTransaction(env.db, async (tx) => {
-      const run = await repo.runs.create(tx, {
-        conversationId: faden.conversationId,
-        triggerMessageId: messageId,
-        botId: faden.leitung,
-        auftrag: { id: auftrag.id, rootId: auftrag.rootId, untrustedInput: false },
-      });
-      await repo.auftraege.statusSetzen(tx, auftrag.id, { von: "gefragt", nach: "arbeitet" });
-      return { runId: run.id };
+    const { id: runId } = await repo.runs.createFuerAuftrag(env.db, {
+      conversationId: faden.conversationId,
+      triggerMessageId: messageId,
+      botId: faden.leitung,
+      auftrag: { id: auftrag.id, rootId: auftrag.rootId, untrustedInput: false },
     });
     expect(await executeRun(runId, env.deps, never())).toMatchObject({ status: "succeeded" });
 
@@ -177,15 +173,11 @@ describe("Lauf im Faden: Kennzeichen „aus fremden Inhalten“", () => {
       mitLauf: false,
     });
     await faden.beitrag({ botId: ideen, text: "Aus einer fremden Seite.", untrusted: true });
-    const { runId } = await repo.withTransaction(env.db, async (tx) => {
-      const run = await repo.runs.create(tx, {
-        conversationId: faden.conversationId,
-        triggerMessageId: messageId,
-        botId: faden.leitung,
-        auftrag: { id: auftrag.id, rootId: auftrag.rootId, untrustedInput: false },
-      });
-      await repo.auftraege.statusSetzen(tx, auftrag.id, { von: "gefragt", nach: "arbeitet" });
-      return { runId: run.id };
+    const { id: runId } = await repo.runs.createFuerAuftrag(env.db, {
+      conversationId: faden.conversationId,
+      triggerMessageId: messageId,
+      botId: faden.leitung,
+      auftrag: { id: auftrag.id, rootId: auftrag.rootId, untrustedInput: false },
     });
     expect(await executeRun(runId, env.deps, never())).toMatchObject({ status: "succeeded" });
 
@@ -212,15 +204,11 @@ describe("Lauf im Faden: Kennzeichen „aus fremden Inhalten“", () => {
     await repo.settings.update(env.db, { historyTokenLimit: 5 });
     await faden.beitrag({ botId: faden.leitung, text: "ok" });
 
-    const { runId } = await repo.withTransaction(env.db, async (tx) => {
-      const run = await repo.runs.create(tx, {
-        conversationId: faden.conversationId,
-        triggerMessageId: messageId,
-        botId: faden.leitung,
-        auftrag: { id: auftrag.id, rootId: auftrag.rootId, untrustedInput: false },
-      });
-      await repo.auftraege.statusSetzen(tx, auftrag.id, { von: "gefragt", nach: "arbeitet" });
-      return { runId: run.id };
+    const { id: runId } = await repo.runs.createFuerAuftrag(env.db, {
+      conversationId: faden.conversationId,
+      triggerMessageId: messageId,
+      botId: faden.leitung,
+      auftrag: { id: auftrag.id, rootId: auftrag.rootId, untrustedInput: false },
     });
     expect(await executeRun(runId, env.deps, never())).toMatchObject({ status: "succeeded" });
 
@@ -266,5 +254,26 @@ describe("Lauf im Faden: Werkzeuge, Auftrags-Fakten, Abschluss-Grund", () => {
       status: "succeeded",
     });
     expect((env.motor.calls[1]?.tools ?? []).length).toBeGreaterThan(0);
+  });
+
+  // Gegenprobe: `gueltig` in `ladeFadenKontext` fest auf `true` → der Lauf antwortet über R-016,
+  // obwohl sein Auftrag noch gar nicht arbeitet (rot).
+  it("Auftrag noch nicht gestartet: der Lauf antwortet nicht – nur ein laufender Auftrag trägt R-016", async () => {
+    const env = await setup([text("Das dürfte ich nicht."), finish()]);
+    const { faden } = env;
+    const { messageId, auftrag } = await faden.frage("Bitte macht einen Entwurf.", {
+      mitLauf: false,
+    });
+    // Der Lauf entsteht ohne den Statuswechsel, den `createFuerAuftrag` in derselben Transaktion
+    // macht: Der Auftrag steht noch auf „gefragt“.
+    const lauf = await repo.runs.create(env.db, {
+      conversationId: faden.conversationId,
+      triggerMessageId: messageId,
+      botId: faden.leitung,
+      auftrag: { id: auftrag.id, rootId: auftrag.rootId, untrustedInput: false },
+    });
+    expect(await executeRun(lauf.id, env.deps, never())).toMatchObject({ status: "denied" });
+    expect((await anfrageFakten(env)).botHatAuftrag).toBe(false);
+    expect(env.motor.calls).toHaveLength(0);
   });
 });

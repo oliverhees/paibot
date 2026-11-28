@@ -204,6 +204,15 @@ async function ladeFadenKontext(
     repo.settings.auftragsEinstellungen(db),
   ]);
   if (grenzen === undefined) return undefined;
+  // Trägt dieser Auftrag wirklich diesen Lauf? Empfänger ist der Bot des Laufs, der Auftrag
+  // arbeitet gerade, und der Bot ist Mitglied dieses Teams und nicht pausiert. Nur dann ist
+  // `botHatAuftrag` wahr und R-016 lässt die Antwort zu.
+  const empfaenger = mitglieder.find((bot) => bot.id === run.botId);
+  const gueltig =
+    auftrag.botId === run.botId &&
+    auftrag.status === "arbeitet" &&
+    empfaenger !== undefined &&
+    !empfaenger.paused;
   return {
     teamId,
     kopf: { ziel: kopf.goal, fertigWenn: kopf.fertigWenn },
@@ -214,6 +223,7 @@ async function ladeFadenKontext(
       rootId: wurzel.id,
       conversationId: conversation.id,
       art: auftrag.art,
+      gueltig,
       wurzelAm: wurzel.createdAt,
     },
     mitglieder: mitglieder.map((bot) => ({ id: bot.id, name: bot.name })),

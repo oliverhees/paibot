@@ -31,7 +31,7 @@ describe("auftragFakten", () => {
     expect(
       auftragFakten({
         conversation: { id: y, kind: "direkt" },
-        auftrag: { conversationId: x, art: "uebergabe" },
+        auftrag: { conversationId: x, art: "uebergabe", gueltig: true },
       }),
     ).toMatchObject({ botHatAuftrag: false, auftragArt: "keiner", conversationKind: "direkt" });
   });
@@ -40,7 +40,7 @@ describe("auftragFakten", () => {
     expect(
       auftragFakten({
         conversation: { id: x, kind: "faden" },
-        auftrag: { conversationId: x, art: "uebergabe" },
+        auftrag: { conversationId: x, art: "uebergabe", gueltig: true },
       }),
     ).toEqual({
       conversationKind: "faden",
@@ -48,6 +48,16 @@ describe("auftragFakten", () => {
       botHatAuftrag: true,
       auftragArt: "uebergabe",
     });
+  });
+
+  // Gegenprobe: `gueltig` ignorieren → botHatAuftrag wird true, R-016 ließe die Antwort zu (rot).
+  it("Auftrag im Faden, aber nicht mehr gültig: kein Auftrag – die Art bleibt für G-42 stehen", () => {
+    expect(
+      auftragFakten({
+        conversation: { id: x, kind: "faden" },
+        auftrag: { conversationId: x, art: "uebergabe", gueltig: false },
+      }),
+    ).toMatchObject({ botHatAuftrag: false, auftragArt: "uebergabe", conversationKind: "faden" });
   });
 
   // Gegenprobe: Entwurf als `chat` → rot.
