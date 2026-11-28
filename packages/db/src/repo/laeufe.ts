@@ -189,16 +189,54 @@ export function markWaiting(_db: Database, _id: RunId): never {
   throw new PaiBotError("intern");
 }
 
-/** Beendet den Lauf mit `succeeded`, `failed`, `cancelled` oder `denied`. */
+/**
+ * Beendet den Lauf mit `succeeded`, `failed`, `cancelled` oder `denied`. `finishReason` ist der
+ * Abschluss-Grund des Motors (`stop`, `length`, `tool-calls`, …) aus dem letzten Schritt; er wird
+ * genau einmal gesetzt (Trigger `runs_auftrag`) und entscheidet mit darüber, ob aus der Antwort
+ * Wünsche entstehen (nur `succeeded` **und** `stop`).
+ */
 export function finish(
   db: Database,
   id: RunId,
-  input: { status: FinalRunStatus; errorCode?: ErrorCode; now?: Date },
+  input: { status: FinalRunStatus; errorCode?: ErrorCode; finishReason?: string; now?: Date },
 ): Promise<Run> {
   return wechseln(db, id, input.status, {
     finishedAt: input.now ?? new Date(),
     errorCode: input.errorCode ?? null,
+    ...(input.finishReason === undefined ? {} : { finishReason: input.finishReason }),
   });
+}
+
+/**
+ * Auftrag, Baum, Kennzeichen „fremder Inhalt“ und Abschluss-Grund eines Laufs – die Felder, die
+ * der Vertrag am `Run` nicht führt. Der Worker braucht sie nach dem Ende eines Laufs, um zu
+ * entscheiden, ob aus der Antwort ein Folge-Lauf wird. `undefined`, wenn es den Lauf nicht gibt.
+ */
+export async function auftragStand(
+  db: Database,
+  id: RunId,
+): Promise<
+  | {
+      auftragId: AuftragId | null;
+      auftragRootId: AuftragId | null;
+      untrustedInput: boolean;
+      finishReason: string | null;
+      status: RunStatus;
+    }
+  | undefined
+> {
+  const [row] = await db
+    .select({
+      auftragId: runs.auftragId,
+      auftragRootId: runs.auftragRootId,
+      // Ohne Auftrag steht nichts in der Spalte; für den Aufrufer heißt das „nicht belastet“.
+      untrustedInput: sql<boolean>`coalesce(${runs.untrustedInput}, false)`,
+      finishReason: runs.finishReason,
+      status: runs.status,
+    })
+    .from(runs)
+    .where(eq(runs.id, id));
+  return row;
 }
 
 /**

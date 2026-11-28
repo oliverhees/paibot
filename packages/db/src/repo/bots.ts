@@ -153,6 +153,16 @@ export async function list(db: Database): Promise<Bot[]> {
   return rows.map(toBot);
 }
 
+/** Die Bots eines Teams, älteste zuerst (Mitglieder eines Fadens, mit Name und Pause). */
+export async function listJeTeam(db: Database, teamId: TeamId): Promise<Bot[]> {
+  const rows = await db
+    .select()
+    .from(bots)
+    .where(eq(bots.teamId, teamId))
+    .orderBy(asc(bots.createdAt), asc(bots.id));
+  return rows.map(toBot);
+}
+
 /** Der Standard-Bot aus den Einstellungen, falls gesetzt. */
 export async function getDefault(db: Database): Promise<Bot | undefined> {
   const [row] = await db

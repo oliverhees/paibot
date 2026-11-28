@@ -19,7 +19,7 @@ import {
   newId,
   PaiBotError,
 } from "@paibot/shared";
-import { and, asc, count, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Database } from "../client";
 import {
   AUFTRAG_END_STATUS,
@@ -28,6 +28,9 @@ import {
   type AuftragId,
   auftraege,
   auftragZuschlaege,
+  bots,
+  messages,
+  runs,
   settings,
 } from "../schema";
 import type { AUFTRAG_ARTEN_DB, AUFTRAG_STATUS } from "../schema/werte";
@@ -124,6 +127,29 @@ export async function anlegen(db: Database, input: AuftragCreate): Promise<Auftr
 
 export async function get(db: Database, id: AuftragId): Promise<Auftrag | undefined> {
   const [row] = await db.select().from(auftraege).where(eq(auftraege.id, id));
+  return row;
+}
+
+/**
+ * Die zuletzt angelegte Wurzel eines Fadens, deren Baum noch offen ist (die Wurzel selbst hat
+ * einen offenen Stand). `undefined`, wenn der Faden gerade keinen laufenden Baum hat.
+ */
+export async function offeneWurzel(
+  db: Database,
+  conversationId: ConversationId,
+): Promise<Auftrag | undefined> {
+  const [row] = await db
+    .select()
+    .from(auftraege)
+    .where(
+      and(
+        eq(auftraege.conversationId, conversationId),
+        eq(auftraege.art, "wurzel"),
+        inArray(auftraege.status, [...AUFTRAG_OFFENE_STATUS]),
+      ),
+    )
+    .orderBy(desc(auftraege.createdAt), desc(auftraege.id))
+    .limit(1);
   return row;
 }
 
@@ -273,6 +299,97 @@ export async function auftraegeAnMitglied(
       ),
     );
   return row?.n ?? 0;
+}
+
+/**
+ * Bricht alle offenen Aufträge in einer Anweisung ab (Grund als fester Text). `bereich` schränkt
+ * ein: ohne Angabe alle offenen Aufträge der Installation (zweite Transaktion des Not-Aus), mit
+ * `rootId` nur den einen Baum (Stoppen je Faden, „du hast übernommen“). Liefert die Kennungen der
+ * Aufträge, die dadurch geendet haben – auch, wenn es keine gab.
+ *
+ * Das ist Aufräumarbeit, keine Sicherheit: Dass nach dem Not-Aus kein Lauf mehr startet, setzen
+ * die Epoche am Auftrag und der Trigger `runs_auftrag` durch, nicht dieser Abbruch.
+ */
+export async function offeneAbbrechen(
+  db: Database,
+  input: { grund: string; rootId?: AuftragId; now?: Date },
+): Promise<AuftragId[]> {
+  const now = input.now ?? new Date();
+  const rows = await uebersetzen(
+    () =>
+      db
+        .update(auftraege)
+        .set({ status: "abgebrochen", finishedAt: now, endGrund: input.grund, updatedAt: now })
+        .where(
+          and(
+            inArray(auftraege.status, [...AUFTRAG_OFFENE_STATUS]),
+            input.rootId === undefined ? sql`true` : eq(auftraege.rootId, input.rootId),
+          ),
+        )
+        .returning({ id: auftraege.id }),
+    standardFehler,
+  );
+  return rows.map((r) => r.id);
+}
+
+/**
+ * Token aller Läufe eines Auftragsbaums (Eingabe plus Ausgabe der Nachrichten dieser Läufe), für
+ * den Fakt `baumTokens` der Grenze G-11. Gezählt wird aus den Nachrichten, nicht aus einem eigenen
+ * Zähler: So kann keine zweite Stelle davon abweichen.
+ */
+export async function baumTokens(db: Database, rootId: AuftragId): Promise<number> {
+  const [row] = await db
+    .select({
+      tokens: sql<string>`coalesce(sum(coalesce(${messages.tokensIn}, 0) + coalesce(${messages.tokensOut}, 0)), 0)::text`,
+    })
+    .from(messages)
+    .innerJoin(runs, eq(runs.id, messages.runId))
+    .where(eq(runs.auftragRootId, rootId));
+  return Number(row?.tokens ?? 0);
+}
+
+/**
+ * Legt den Folge-Auftrag eines Baums in **einer** bedingten Anweisung an: Er entsteht nur, wenn
+ * der Not-Aus aus ist, die Not-Aus-Epoche noch die der Wurzel ist, die Wurzel nicht beendet wurde
+ * und der Empfänger nicht pausiert ist. Fällt eine der Bedingungen weg, entsteht nichts und die
+ * Funktion liefert `undefined`; es gibt keinen zweiten Weg mit einer eigenen Vorab-Prüfung, die
+ * zwischen Lesen und Schreiben veralten könnte.
+ */
+export async function folgeAnlegenBedingt(
+  db: Database,
+  input: AuftragCreate & { parentAuftragId: AuftragId },
+): Promise<Auftrag | undefined> {
+  const id = input.id ?? newId("auftrag");
+  await uebersetzen(
+    () =>
+      db.execute(sql`
+        insert into ${auftraege}
+          (id, art, parent_auftrag_id, root_id, conversation_id, bot_id, geber, zettel,
+           fertig_wenn, action_id, notaus_epoche, belastet)
+        select ${id}, ${input.art}, ${input.parentAuftragId}, eltern.root_id,
+               ${input.conversationId}, ${input.botId}, ${input.geber ?? null},
+               ${input.zettel ?? ""}, ${input.fertigWenn ?? ""}, ${input.actionId},
+               s.notaus_epoche, ${input.belastet ?? false}
+          from ${auftraege} eltern
+          join ${auftraege} wurzel on wurzel.id = eltern.root_id
+          join ${settings} s on s.id = 'singleton'
+          join ${bots} empfaenger on empfaenger.id = ${input.botId}
+         where eltern.id = ${input.parentAuftragId}
+           and not s.kill_switch
+           and s.notaus_epoche = wurzel.notaus_epoche
+           and wurzel.status in ('gefragt', 'arbeitet', 'wartet_auf_dich')
+           and not empfaenger.paused
+      `),
+    (fehler) => {
+      if (fehler.code === SQLSTATE.eindeutig) return feldFehler("actionId");
+      if (fehler.code === SQLSTATE.verhindert) return new PaiBotError("abgelehnt");
+      return standardFehler(fehler);
+    },
+  );
+  // Zurückgelesen statt `returning`: Der Treiber liefert bei einer rohen Anweisung die Spalten in
+  // der Form der Datenbank, nicht in der des Schemas. Hat die Bedingung nicht gegriffen, gibt es
+  // die Zeile nicht und `get` liefert `undefined`.
+  return get(db, id);
 }
 
 /** Offene Unter-Aufträge eines Auftrags (für die Breite G-41). */
