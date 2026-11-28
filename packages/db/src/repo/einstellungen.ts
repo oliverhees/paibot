@@ -52,6 +52,55 @@ export async function get(db: Database): Promise<Settings | undefined> {
   return row === undefined ? undefined : toSettings(row);
 }
 
+/**
+ * Grenzen der Aufträge und die Not-Aus-Epoche. Sie stehen in derselben Zeile wie die übrigen
+ * Einstellungen, aber nicht im Vertrags-Typ `Settings` (`packages/shared/src/objects.ts`); wer sie
+ * braucht, liest sie hier. `undefined`, solange die Einrichtung noch keine Zeile angelegt hat.
+ */
+export interface AuftragsEinstellungen {
+  /** Grenzen des Auftragsbaums (G-11, G-12). */
+  maxTiefe: number;
+  maxAnzahl: number;
+  maxTokens: number;
+  maxMinuten: number;
+  /** Offene Unter-Aufträge je Auftrag (G-41). */
+  maxBreite: number;
+  /** Aufträge eines Gebers je Mitglied und Baum (G-43). */
+  auftraegeJeMitglied: number;
+  /** Rückfragen an dich je Faden (G-44). */
+  rueckfragenJeFaden: number;
+  /** Bitten um Zulieferung je Auftrag (G-45). */
+  bittenJeAuftrag: number;
+  /** Zuschläge je Baum (G-46). */
+  zuschlaegeJeBaum: number;
+  /** Erwähnungen je Nachricht (G-38). */
+  erwaehnungenJeNachricht: number;
+  /** Stand der Not-Aus-Epoche; steigt nur beim Einschalten des Not-Aus. */
+  notausEpoche: number;
+}
+
+export async function auftragsEinstellungen(
+  db: Database,
+): Promise<AuftragsEinstellungen | undefined> {
+  const [row] = await db
+    .select({
+      maxTiefe: settings.auftragMaxTiefe,
+      maxAnzahl: settings.auftragMaxAnzahl,
+      maxTokens: settings.auftragMaxTokens,
+      maxMinuten: settings.auftragMaxMinuten,
+      maxBreite: settings.auftragMaxBreite,
+      auftraegeJeMitglied: settings.auftraegeJeMitglied,
+      rueckfragenJeFaden: settings.rueckfragenJeFaden,
+      bittenJeAuftrag: settings.bittenJeAuftrag,
+      zuschlaegeJeBaum: settings.zuschlaegeJeBaum,
+      erwaehnungenJeNachricht: settings.erwaehnungenJeNachricht,
+      notausEpoche: settings.notausEpoche,
+    })
+    .from(settings)
+    .where(eq(settings.id, ZEILE));
+  return row;
+}
+
 /** Legt die Zeile mit den Standardwerten an, falls sie fehlt, und gibt sie zurück. */
 export async function ensure(db: Database): Promise<Settings> {
   await db.insert(settings).values({ id: ZEILE }).onConflictDoNothing();

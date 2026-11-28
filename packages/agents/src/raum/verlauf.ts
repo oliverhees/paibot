@@ -27,8 +27,18 @@ export interface VerlaufsEintrag {
   readonly enthaeltFremdenText: boolean;
 }
 
+/**
+ * Art des Autors einer Zeile im Raum: die Person, der der Faden gehört. Kein Akteur fürs Tor,
+ * sondern die Herkunft einer Nachricht; als Konstante, damit auch die Pakete, in denen der Text
+ * selbst nicht stehen darf, ihn setzen können.
+ */
+export const AUTOR_PERSON = "besitzer";
+
+/** Art des Autors einer Zeile im Raum: ein Bot des Teams. */
+export const AUTOR_BOT = "bot";
+
 export interface RaumNachricht {
-  /** `besitzer` oder `bot`; jeder andere Wert wird nicht ans Modell gegeben. */
+  /** `AUTOR_PERSON` oder `AUTOR_BOT`; jeder andere Wert wird nicht ans Modell gegeben. */
   readonly autor: string;
   /** Bei Bot-Nachrichten der Bot, der sie geschrieben hat; fehlt er, gilt der Beitrag als fremd. */
   readonly botId?: string | null | undefined;
@@ -134,9 +144,9 @@ export function baueRaumVerlauf(
       laufId: nachricht.laufId ?? null,
       enthaeltFremdenText: nachricht.enthaeltFremdenText === true,
     };
-    if (nachricht.autor === "besitzer") {
+    if (nachricht.autor === AUTOR_PERSON) {
       eintraege.push({ role: "user", text: nachricht.text, ...herkunft });
-    } else if (nachricht.autor === "bot") {
+    } else if (nachricht.autor === AUTOR_BOT) {
       if (nachricht.botId != null && nachricht.botId === optionen.aktuellerBotId) {
         eintraege.push({ role: "assistant", text: nachricht.text, ...herkunft });
       } else {

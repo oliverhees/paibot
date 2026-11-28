@@ -29,6 +29,12 @@ export type FadenStand = (typeof FADEN_STAENDE)[number];
 export type FadenAbnahme = (typeof FADEN_ABNAHMEN)[number];
 export type FadenHerkunft = (typeof FADEN_HERKUENFTE)[number];
 
+/**
+ * Herkunft eines Fadens: Du hast ihn angelegt. Als Konstante, damit auch Pakete, in denen dieser
+ * Text selbst nicht stehen darf (Worker, Bot-Pakete), die Spalte setzen können.
+ */
+export const HERKUNFT_PERSON = "besitzer" as const;
+
 /** Höchstzahl der Punkte „fertig, wenn“ und ihre Länge (wie die Prüfregeln der Datenbank). */
 export const MAX_FERTIG_WENN_PUNKTE = 12;
 export const MAX_FERTIG_WENN_ZEICHEN = 200;

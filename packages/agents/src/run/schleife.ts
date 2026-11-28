@@ -39,6 +39,8 @@ import { readBotPaused } from "./bot-stand";
 import { createDraftStream, pieces } from "./entwurf";
 import { plainText } from "./huelle";
 import {
+  baueFadenVerlauf,
+  baumFakten,
   buildHistoryWithRuns,
   chooseRoute,
   modelChoice,
@@ -178,7 +180,8 @@ export async function runLoop(
     }),
   );
   const registry: ToolRegistry = appWerkzeuge.registry;
-  const werkzeuge = werkzeugeFuerLauf(run, registry);
+  const imFaden = context.faden !== undefined;
+  const werkzeuge = werkzeugeFuerLauf(run, registry, { imFaden });
   const mode: Mode = werkzeuge.length === 0 ? "ohne_werkzeuge" : "mit_werkzeugen";
   const stand = kettenStand(run);
   const startedAt = Date.now();
@@ -193,10 +196,19 @@ export async function runLoop(
     context.settings.historyTokenLimit === undefined
       ? Number.POSITIVE_INFINITY
       : context.settings.historyTokenLimit * CHARS_PER_TOKEN;
-  const base = buildHistoryWithRuns(
-    context.messages,
-    Math.min(tuning.maxRequestChars - system.length, historyLimit),
-  );
+  const maxVerlaufZeichen = Math.min(tuning.maxRequestChars - system.length, historyLimit);
+  // Im Faden tritt der Raum-Verlauf an die Stelle des Zwiegesprächs: Jeder Beitrag trägt seinen
+  // Autor, Beiträge anderer Bots kommen gekennzeichnet als `user` – nie als eigene Antwort.
+  // `messageIds` bleibt dort leer: Das Kennzeichen „aus fremden Inhalten“ steht im Faden schon an
+  // jedem Eintrag des Verlaufs (`fremd`), es muss nicht über die Nachrichten-Kennungen gesucht
+  // werden.
+  const base =
+    context.faden === undefined
+      ? { ...buildHistoryWithRuns(context.messages, maxVerlaufZeichen), fremd: false }
+      : {
+          ...baueFadenVerlauf(context.faden, run.botId, maxVerlaufZeichen),
+          messageIds: [] as MessageId[],
+        };
   const runHistory: TurnMessage[] = [];
   let lastMessageId: MessageId | undefined;
   let lastModel: { route: Route; label: string } | undefined;
@@ -212,14 +224,18 @@ export async function runLoop(
   // erfolgreicher Aufruf dieses Laufs fremde Inhalte hat (nur setzen, nie zurücknehmen). Das
   // Kennzeichen setzt die Steuerung nach jedem Schritt selbst; verlassen wird sich darauf nicht
   // allein auf die Vererbung in der Datenbank.
+  // Ist die gesendete Anfrage bedenklich? Im Faden zählt zusätzlich das Kennzeichen am Verlauf,
+  // am Baum und am Faden (`base.fremd`); es geht nie verloren.
+  const anfrageFremd = async (): Promise<boolean> =>
+    base.fremd ||
+    untrustedInput(db, {
+      runId: run.id,
+      historyRunIds: base.runIds,
+      historyMessageIds: base.messageIds,
+    });
+
   const kennzeichne = async (anfrageHatFremdes: boolean): Promise<void> => {
-    const fremd =
-      anfrageHatFremdes ||
-      (await untrustedInput(db, {
-        runId: run.id,
-        historyRunIds: base.runIds,
-        historyMessageIds: base.messageIds,
-      }));
+    const fremd = anfrageHatFremdes || (await anfrageFremd());
     if (fremd) await write(() => repo.messages.markRunUntrusted(db, run.id));
   };
 
@@ -239,11 +255,7 @@ export async function runLoop(
     const history = [...base.history, ...runHistory];
     const specs = offered.map((tool) => tool.spec);
     const inputChars = requestChars(system, history, specs);
-    const untrusted = await untrustedInput(db, {
-      runId: run.id,
-      historyRunIds: base.runIds,
-      historyMessageIds: base.messageIds,
-    });
+    const untrusted = await anfrageFremd();
     const ausgabe = ausgabeGrenze({
       botMaxOutputTokens: context.bot.maxOutputTokens,
       maxRunTokens: settings.maxTokensPerRun,
@@ -269,6 +281,9 @@ export async function runLoop(
         toolCount: offered.length,
         untrustedInput: untrusted,
       }),
+      ...(context.faden === undefined
+        ? {}
+        : { baum: baumFakten(context.faden, stand, deps.clock.now()) }),
     });
     const action: ActionRequest<"modell.anfragen"> = {
       actionId: newId("action"),
@@ -468,6 +483,11 @@ async function runStep(s: StepInput): Promise<{ value: StepResult; result: Recei
           db: deps.db,
           conversationId,
           runId,
+          // Im Faden trägt jede Antwort ihren Autor und ihren Auftrag; sonst stünde im Raum nicht,
+          // wer sie geschrieben hat (die Datenbank lehnt sie dort auch ab).
+          ...(context.faden === undefined
+            ? {}
+            : { botId: context.run.botId, auftragId: context.faden.auftrag.id }),
           flushMs: tuning.deltaFlushMs,
           flushChars: tuning.deltaFlushChars,
         })
