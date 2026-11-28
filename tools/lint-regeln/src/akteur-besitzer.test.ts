@@ -317,6 +317,10 @@ describe("Bestandsliste: wo der Text `besitzer` im Quelltext steht", () => {
       "Auswahlwerte der Spalten: abnahme und herkunft (kein Akteur)",
     "packages/db/src/schema/auftraege.ts":
       "Prüfregel der Spalte geber: eine Wurzel kommt vom Besitzer (kein Akteur fürs Tor)",
+    "packages/db/src/repo/auftraege.ts":
+      "Wert der Spalte geber für eine Wurzel, als Konstante für die Bot-Pakete (kein Akteur fürs Tor)",
+    "packages/db/src/repo/faeden.ts":
+      "Wert der Spalte herkunft eines Fadens, als Konstante für die Bot-Pakete (kein Akteur fürs Tor)",
     // Anzeige und Wegweiser der Web-App.
     "apps/web/src/lib/routen.ts": "Zugang je Route (Sitzung nötig)",
     "apps/web/src/lib/zugang/weiterleitung.ts": "liest den Zugang einer Route",

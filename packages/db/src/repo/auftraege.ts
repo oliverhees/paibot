@@ -41,6 +41,13 @@ export type AuftragStatus = (typeof AUFTRAG_STATUS)[number];
 export type AuftragEndStatus = (typeof AUFTRAG_END_STATUS)[number];
 
 /**
+ * Geber eines Auftrags, den du selbst ausgelöst hast (jede Wurzel; `auftraege_wurzel_vom_besitzer`).
+ * Als Konstante, damit auch Pakete, in denen dieser Text selbst nicht stehen darf (Worker,
+ * Bot-Pakete), die Spalte setzen können; ein Akteur fürs Tor entsteht daraus nie.
+ */
+export const GEBER_PERSON = "besitzer" as const;
+
+/**
  * Erlaubte Wege: Zielstand → Stände, aus denen man dorthin wechseln darf (wie der Trigger
  * `auftraege_regeln`). Aus `fertig` geht es nur für die Wurzel zurück nach `arbeitet`
  * (du gibst das Ergebnis zurück); das prüft `statusSetzen` zusätzlich.

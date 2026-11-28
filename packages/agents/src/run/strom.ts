@@ -9,8 +9,8 @@
  * @since     2026-11-20
  */
 
-import { type Database, repo } from "@paibot/db";
-import type { ConversationId, MessageId, RunId } from "@paibot/shared/ids";
+import { type AuftragId, type Database, repo } from "@paibot/db";
+import type { BotId, ConversationId, MessageId, RunId } from "@paibot/shared/ids";
 
 /**
  * Fehler beim Schreiben in die Datenbank während eines Laufs. Er wird durch das Tor hindurch
@@ -56,10 +56,22 @@ export function createAnswerStream(input: {
   db: Database;
   conversationId: ConversationId;
   runId: RunId;
+  /**
+   * Autor der Antwort. Im Faden Pflicht: Eine Antwort ohne Autor wäre dort nicht zuzuordnen, und
+   * die Datenbank lehnt sie ab (Trigger `messages_bezuege`). Im Direkt-Chat gehört die Antwort
+   * ohnehin dem Bot der Unterhaltung; dort darf der Autor fehlen.
+   */
+  botId?: BotId;
+  /** Auftrag, unter dem die Antwort entsteht; nur im Faden gesetzt. */
+  auftragId?: AuftragId;
   flushMs: number;
   flushChars: number;
 }): AnswerStream {
   const { db, conversationId, runId } = input;
+  const herkunft = {
+    ...(input.botId === undefined ? {} : { botId: input.botId }),
+    ...(input.auftragId === undefined ? {} : { auftragId: input.auftragId }),
+  };
   let buffer = "";
   let full = "";
   let messageId: MessageId | undefined;
@@ -76,6 +88,7 @@ export function createAnswerStream(input: {
           role: "assistant",
           status: "streaming",
           runId,
+          ...herkunft,
         });
         await repo.events.append(tx, {
           conversationId,

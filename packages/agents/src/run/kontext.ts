@@ -10,7 +10,7 @@
  */
 
 import { contextDigest, type DerivedKey } from "@paibot/crypto";
-import { type Database, repo } from "@paibot/db";
+import { type AuftragId, type Database, repo } from "@paibot/db";
 import {
   probeSchleuse,
   providerTargetFacts,
@@ -21,7 +21,7 @@ import {
 import type { ModelChoice } from "@paibot/llm/modell";
 import type { Facts } from "@paibot/shared/aktionen";
 import { targetOrigin } from "@paibot/shared/bindung";
-import type { MessageId, RunId } from "@paibot/shared/ids";
+import type { BotId, MessageId, RunId, TeamId } from "@paibot/shared/ids";
 import type { ToolSpec, TurnMessage } from "@paibot/shared/motor";
 import type {
   Bot,
@@ -34,9 +34,46 @@ import type {
   SchleuseMode,
   Settings,
 } from "@paibot/shared/objekte";
-import { auftragFakten } from "./auftrag-fakten";
-import type { SchrittFakten } from "./nahtstellen";
+import {
+  AUTOR_BOT,
+  AUTOR_PERSON,
+  baueRaumVerlauf,
+  type RaumNachricht,
+  type VerlaufsBot,
+  verlaufEnthaeltFremdenText,
+} from "../raum";
+import { auftragFakten, type LaufAuftrag } from "./auftrag-fakten";
+import type { ChainCounters, SchrittFakten } from "./nahtstellen";
 import type { RunSchleuseStatus } from "./vertrag";
+
+/**
+ * Alles, was nur ein Lauf im Faden braucht. Er läuft nicht für einen Bot der Unterhaltung – ein
+ * Faden hat keinen –, sondern unter einem Auftrag; sein Verlauf ist der Raum des Teams, mit Autor
+ * je Beitrag.
+ */
+export interface FadenKontext {
+  teamId: TeamId;
+  /** Ziel und „fertig, wenn“ des Fadens. */
+  kopf: { ziel: string; fertigWenn: readonly string[] };
+  /**
+   * Der Lauf steht schon vor dem ersten Schritt auf fremden Inhalten: Entweder trug der Lauf das
+   * Kennzeichen beim Anlegen, oder sein Auftrag, dessen Wurzel oder der Faden gilt als belastet.
+   * Das Kennzeichen wird nur gesetzt, nie zurückgenommen – es geht nie verloren.
+   */
+  vorbelastet: boolean;
+  /** Auftrag dieses Laufs mit seiner Wurzel; ohne ihn liefe im Faden nichts (R-016). */
+  auftrag: LaufAuftrag & { id: AuftragId; rootId: AuftragId; wurzelAm: Date };
+  /** Alle Bots des Teams, für die Kennzeichnung fremder Beiträge im Verlauf. */
+  mitglieder: readonly VerlaufsBot[];
+  /** Zeilen des Raums, älteste zuerst, je Zeile mit Autor (Befund: sonst zählt nur die letzte). */
+  zeilen: readonly RaumNachricht[];
+  /** Token aller Läufe des Baums bis zum Start dieses Laufs. */
+  baumTokensVorher: number;
+  /** Zuschläge des Besitzers an diesem Baum (Summe in Token). */
+  zuschlagTokens: number;
+  /** Grenzen des Baums aus den Einstellungen. */
+  grenzen: { maxTokens: number; maxMinuten: number };
+}
 
 /** Alles, was ein Lauf aus der Datenbank braucht, gelesen in einem Lesestand. */
 export interface RunContext {
@@ -44,6 +81,8 @@ export interface RunContext {
   conversation: Conversation;
   bot: Bot;
   settings: Settings;
+  /** Gesetzt genau bei einem Lauf in einer Unterhaltung der Art `faden`. */
+  faden?: FadenKontext;
   /** Modell des Bots; fehlt, wenn keines gewählt ist oder es nicht mehr existiert. */
   model?: Model;
   /** Anbieter des Modells mit verschlüsseltem Schlüssel. */
@@ -85,19 +124,29 @@ export async function loadRunContext(
       if (settings === undefined || settings.setupCompletedAt === undefined) {
         return { found: true, run, missing: "einrichtung_offen" };
       }
-      // Ein Faden (Unterhaltung eines Teams) startet in dieser Fassung keinen Lauf.
-      if (conversation === undefined || bot === undefined || conversation.kind === "faden") {
+      if (conversation === undefined || bot === undefined) {
+        return { found: true, run, missing: "nicht_gefunden" };
+      }
+      const faden =
+        conversation.kind === "faden"
+          ? await ladeFadenKontext(tx, run, conversation, options.historyMaxMessages)
+          : undefined;
+      // Ein Lauf im Faden ohne Auftrag, ohne Kopf oder ohne Team hat keinen Boden: Er läuft nicht.
+      if (conversation.kind === "faden" && faden === undefined) {
         return { found: true, run, missing: "nicht_gefunden" };
       }
       const model = bot.modelId === undefined ? undefined : await repo.models.get(tx, bot.modelId);
       const provider =
         model === undefined ? undefined : await repo.providers.getWithKey(tx, model.providerId);
       // Nur Nachrichten der Person und End-Antworten: Zwischentexte zählen weder für die Grenze
-      // noch gehen sie an das Modell.
-      const recent = await repo.messages.listForConversation(tx, conversation.id, {
-        limit: options.historyMaxMessages,
-        nurAntworten: true,
-      });
+      // noch gehen sie an das Modell. Im Faden tritt `faden.zeilen` an ihre Stelle.
+      const recent =
+        faden === undefined
+          ? await repo.messages.listForConversation(tx, conversation.id, {
+              limit: options.historyMaxMessages,
+              nurAntworten: true,
+            })
+          : [];
       const tokensToday = await repo.messages.tokensSince(
         tx,
         startOfDay(options.now, settings.timezone),
@@ -107,6 +156,7 @@ export async function loadRunContext(
         conversation,
         bot,
         settings,
+        ...(faden === undefined ? {} : { faden }),
         ...(model === undefined ? {} : { model }),
         ...(provider === undefined ? {} : { provider }),
         messages: upToTrigger(recent, run.triggerMessageId),
@@ -122,6 +172,140 @@ export async function loadRunContext(
 function upToTrigger(messages: Message[], triggerId: string): Message[] {
   const index = messages.findIndex((message) => message.id === triggerId);
   return index === -1 ? messages : messages.slice(0, index + 1);
+}
+
+/**
+ * Lädt alles, was nur im Faden gilt, aus demselben Lesestand. `undefined` heißt „dieser Lauf hat
+ * im Faden keinen Boden“: kein Auftrag am Lauf, der Auftrag oder seine Wurzel fehlt, es gibt
+ * keinen Kopf oder die Unterhaltung hängt an keinem Team. Dann läuft nichts – im Faden antwortet
+ * nur, wer einen Auftrag hat.
+ */
+async function ladeFadenKontext(
+  db: Database,
+  run: Run,
+  conversation: Conversation,
+  historyMaxMessages: number,
+): Promise<FadenKontext | undefined> {
+  const teamId = conversation.teamId;
+  if (teamId === undefined) return undefined;
+  const stand = await repo.runs.auftragStand(db, run.id);
+  if (stand?.auftragId == null || stand.auftragRootId == null) return undefined;
+  const [auftrag, wurzel, kopf] = await Promise.all([
+    repo.auftraege.get(db, stand.auftragId),
+    repo.auftraege.get(db, stand.auftragRootId),
+    repo.faeden.get(db, conversation.id),
+  ]);
+  if (auftrag === undefined || wurzel === undefined || kopf === undefined) return undefined;
+  const [mitglieder, zeilen, baumTokensVorher, zuschlag, grenzen] = await Promise.all([
+    repo.bots.listJeTeam(db, teamId),
+    repo.messages.listRaum(db, conversation.id, { limit: historyMaxMessages }),
+    repo.auftraege.baumTokens(db, stand.auftragRootId),
+    repo.auftraege.zuschlaege(db, stand.auftragRootId),
+    repo.settings.auftragsEinstellungen(db),
+  ]);
+  if (grenzen === undefined) return undefined;
+  return {
+    teamId,
+    kopf: { ziel: kopf.goal, fertigWenn: kopf.fertigWenn },
+    vorbelastet:
+      stand.untrustedInput || auftrag.belastet || wurzel.belastet || kopf.belastet === true,
+    auftrag: {
+      id: auftrag.id,
+      rootId: wurzel.id,
+      conversationId: conversation.id,
+      art: auftrag.art,
+      wurzelAm: wurzel.createdAt,
+    },
+    mitglieder: mitglieder.map((bot) => ({ id: bot.id, name: bot.name })),
+    zeilen: raumZeilen(zeilen),
+    baumTokensVorher,
+    zuschlagTokens: zuschlag.tokens,
+    grenzen: { maxTokens: grenzen.maxTokens, maxMinuten: grenzen.maxMinuten },
+  };
+}
+
+/**
+ * Zeilen des Raums in der Form, die `baueRaumVerlauf` erwartet. Antworten ohne brauchbaren Stand
+ * (noch im Fluss, gescheitert) und leere Texte fallen weg – wie im Direkt-Chat (`usableAnswer`).
+ *
+ * Anders als im Direkt-Chat wird **nicht** bei der auslösenden Nachricht abgeschnitten: Im Faden
+ * lösen alle Läufe eines Baums dieselbe Nachricht aus (deine), die Beiträge der Bots stehen
+ * dahinter. Schnitte dort nähmen jedem Lauf genau das, was er sehen soll – den Raum. „Neu
+ * erzeugen“, wofür der Schnitt im Direkt-Chat da ist, gibt es im Faden nicht.
+ */
+function raumZeilen(zeilen: readonly repo.messages.RaumZeile[]): RaumNachricht[] {
+  const ergebnis: RaumNachricht[] = [];
+  for (const zeile of zeilen) {
+    const brauchbar =
+      zeile.role === "user" ||
+      (zeile.role === "assistant" &&
+        (zeile.status === "complete" || zeile.status === "cancelled") &&
+        zeile.content !== "");
+    if (!brauchbar) continue;
+    ergebnis.push({
+      autor: zeile.role === "user" ? AUTOR_PERSON : AUTOR_BOT,
+      botId: zeile.botId,
+      text: zeile.content,
+      laufId: zeile.runId,
+      enthaeltFremdenText: zeile.untrusted,
+    });
+  }
+  return ergebnis;
+}
+
+/**
+ * Verlauf eines Laufs im Faden: der Raum aus Sicht des antwortenden Bots. Eigene frühere Antworten
+ * bleiben `assistant`, alles andere kommt als gekennzeichneter Beitrag mit Autor. Dazu die Läufe
+ * der Beiträge (für die Prüfung auf fremde Inhalte) und der Fakt, ob im gesendeten Verlauf ein
+ * Beitrag mit dem Kennzeichen „aus fremden Inhalten“ steht.
+ */
+export function baueFadenVerlauf(
+  faden: FadenKontext,
+  botId: BotId,
+  maxZeichen: number,
+): { history: TurnMessage[]; runIds: RunId[]; fremd: boolean } {
+  const verlauf = baueRaumVerlauf(faden.zeilen, {
+    aktuellerBotId: botId,
+    bots: faden.mitglieder,
+    maxZeichen,
+  });
+  const runIds: RunId[] = [];
+  for (const eintrag of verlauf) {
+    if (eintrag.laufId !== null) runIds.push(eintrag.laufId as RunId);
+  }
+  return {
+    history: verlauf.map((eintrag) =>
+      eintrag.role === "assistant"
+        ? { role: "assistant", text: eintrag.text }
+        : { role: "user", text: eintrag.text },
+    ),
+    runIds,
+    // Das Kennzeichen geht nie verloren: Stand einmal fremder Text im Raum oder im Baum, bleibt
+    // jeder Lauf darin bedenklich, auch wenn der Beitrag aus dem gesendeten Verlauf gefallen ist.
+    fremd: verlaufEnthaeltFremdenText(verlauf) || faden.vorbelastet,
+  };
+}
+
+/** Fakten des Auftragsbaums (`BAUM_FACTS`) für einen Schritt: Token und Alter wachsen im Lauf mit. */
+export function baumFakten(
+  faden: FadenKontext,
+  stand: ChainCounters,
+  now: Date,
+): {
+  baumTokens: number;
+  maxBaumTokens: number;
+  baumZuschlagTokens: number;
+  baumSekunden: number;
+  maxBaumSekunden: number;
+} {
+  const alter = Math.floor((now.getTime() - faden.auftrag.wurzelAm.getTime()) / 1000);
+  return {
+    baumTokens: Math.min(faden.baumTokensVorher + stand.token, Number.MAX_SAFE_INTEGER),
+    maxBaumTokens: faden.grenzen.maxTokens,
+    baumZuschlagTokens: faden.zuschlagTokens,
+    baumSekunden: Math.max(0, alter),
+    maxBaumSekunden: faden.grenzen.maxMinuten * 60,
+  };
 }
 
 /** Mitternacht des Tages von `now` in der Zeitzone `timezone`, als Zeitpunkt. */
@@ -367,6 +551,8 @@ export function modelFacts(input: {
   schritt: SchrittFakten;
   /** Ob der Bot jetzt pausiert ist, frisch gelesen je Schritt (`readBotPaused`); fehlt er: `true`. */
   botPaused: boolean;
+  /** Fakten des Auftragsbaums (`baumFakten`); nur bei einem Lauf im Faden gesetzt. */
+  baum?: ReturnType<typeof baumFakten>;
 }): Facts<"modell.anfragen"> {
   const { context, route } = input;
   const { provider } = context.provider;
@@ -394,9 +580,14 @@ export function modelFacts(input: {
     killSwitch: context.settings.killSwitch,
     ...target,
     ...input.schritt,
-    // Unterhaltung, Zweck und Auftrag (ab Fassung 5). Aufträge gibt es in diesem Stand noch nicht
-    // (ihre Tabellen kommen später).
-    ...auftragFakten({ conversation: context.conversation }),
+    // Unterhaltung, Zweck und Auftrag (ab Fassung 5): Im Faden steht der Auftrag dieses Laufs
+    // dahinter, im Direkt-Chat bleiben es die Füllwerte („kein Auftrag“).
+    ...auftragFakten({
+      conversation: context.conversation,
+      ...(context.faden === undefined ? {} : { auftrag: context.faden.auftrag }),
+    }),
+    // Grenzen des Baums; ohne Auftrag gibt es keinen Baum und die Fakten entfallen.
+    ...(input.baum ?? {}),
   };
 }
 

@@ -24,9 +24,18 @@ export interface ChainCounters {
   token: number;
 }
 
-/** Nahtstelle 1: alle Werkzeuge, die dieser Lauf anbieten darf. In dieser Fassung: das Register. */
-export function werkzeugeFuerLauf(_run: Run, registry: ToolRegistry): readonly RegisteredTool[] {
-  return registry.tools;
+/**
+ * Nahtstelle 1: alle Werkzeuge, die dieser Lauf anbieten darf. In dieser Fassung das Register –
+ * außer im Faden: Dort bietet kein Lauf Werkzeuge an. Das Tor lehnt unter einem Auftrag ohnehin
+ * jeden Aufruf ab (G-42); angeboten wird erst gar nichts, damit kein Wunsch entsteht, der den
+ * Lauf nur scheitern ließe.
+ */
+export function werkzeugeFuerLauf(
+  _run: Run,
+  registry: ToolRegistry,
+  options: { imFaden?: boolean } = {},
+): readonly RegisteredTool[] {
+  return options.imFaden === true ? [] : registry.tools;
 }
 
 /** Nahtstelle 2: Zähler zu Beginn des Laufs. In dieser Fassung ist jede Kette ein Lauf: alles 0. */
