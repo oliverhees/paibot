@@ -30,7 +30,7 @@ import {
   testUmgebung,
   vorabDose,
 } from "../../zugang/testing";
-import { entwurfAbdruck, pruefeEntwurf, type TeamEntwurf } from "./format";
+import { entwurfAbdruck, pruefeEntwurf, type TeamEntwurf, WIE_PAI } from "./format";
 import {
   ENTWURF_FORMAT_FASSUNG,
   teamEntwurfAnlegen,
@@ -433,6 +433,61 @@ describe("Anlegen", () => {
     const s = await eingerichtet();
     const frisch = await entwurfMitFrist(s, new Date(Date.now() + 60_000));
     expect((await anlegen(s, frisch.id, await mitAbdruck(frisch.inhalt))).status).toBe(201);
+  });
+
+  it("ein Entwurf bleibt anlegbar, wenn sein Modell inzwischen fehlt", async () => {
+    // Der Abgleich „Inhalt gegen Abdruck der Zeile" prüft die Zeile, nicht die Modell-Liste. Würde
+    // er die Zuordnung der Modelle ein zweites Mal anwenden, ergäbe ein fehlendes oder
+    // ausgeschaltetes Modell einen anderen Abdruck als die Spalte – und der Entwurf wäre mit einem
+    // belegfreien 500 dauerhaft zugemauert. Die Bots der Vorlage stehen alle auf „wie PaiBot",
+    // was die Zuordnung abkürzt; nur ein echter Slug löst den Fall aus.
+    //
+    // Gegenprobe: in `teamEntwurfAnlegen` wieder `inhaltLesen(entwurf.content, modelle)` rechnen
+    // → dieser Test wird rot, Status 500 statt 201.
+    const s = await eingerichtet();
+    const entwurf = await entwurfMitInhalt(s, (inhalt) => ({
+      ...inhalt,
+      bots: inhalt.bots.map((bot, i) =>
+        i === 0 ? { ...bot, modell: { slug: "gibt-es-nicht" } } : bot,
+      ),
+    }));
+    const vorher = await stand(s);
+    const r = await anlegen(s, entwurf.id, await mitAbdruck(entwurf.inhalt));
+    expect(r.status).toBe(201);
+    expect(await stand(s)).toEqual({
+      bots: vorher.bots + entwurf.inhalt.bots.length,
+      teams: vorher.teams + 1,
+    });
+  });
+
+  it("ein Entwurf mit fehlendem Modell bleibt auch über die Vorschau anlegbar", async () => {
+    // Derselbe Fall, aber über die ganze Kette der Oberfläche: Die Seite schickt als `seenDigest`
+    // genau den Abdruck, den die Ansicht ihr gegeben hat (`TeamEntwurfSeite.tsx`). Rechnete die
+    // Ansicht ihn über den zugeordneten Inhalt, ginge er nach dem Ausschalten eines Modells am
+    // Abdruck der Zeile vorbei – und das Tor lehnte mit „Entwurf veraltet" ab, obwohl sich an der
+    // Zeile nichts geändert hat. Die Vorschau soll den Rückfall auf „wie PaiBot" trotzdem zeigen.
+    //
+    // Gegenprobe: in `zuAnsicht` den Abdruck wieder aus dem zugeordneten Inhalt rechnen
+    // (`inhaltLesen(entwurf.content, modelle)`) → dieser Test wird rot: der Abdruck der Ansicht
+    // weicht von dem der Zeile ab, und das Anlegen endet mit 409 „Entwurf veraltet" statt 201.
+    const s = await eingerichtet();
+    const entwurf = await entwurfMitInhalt(s, (inhalt) => ({
+      ...inhalt,
+      bots: inhalt.bots.map((bot, i) =>
+        i === 0 ? { ...bot, modell: { slug: "gibt-es-nicht" } } : bot,
+      ),
+    }));
+    const r = await lesen(s, entwurf.id);
+    expect(r.status).toBe(200);
+    const ansicht = (r.body.daten as { entwurf: { inhalt: TeamEntwurf; abdruck: string } }).entwurf;
+    expect(ansicht.inhalt.bots[0]?.modell).toBe(WIE_PAI);
+    expect(ansicht.abdruck).toBe(entwurf.abdruck);
+    const vorher = await stand(s);
+    expect((await anlegen(s, entwurf.id, { seenDigest: ansicht.abdruck })).status).toBe(201);
+    expect(await stand(s)).toEqual({
+      bots: vorher.bots + entwurf.inhalt.bots.length,
+      teams: vorher.teams + 1,
+    });
   });
 
   it("ein gespeicherter Bot-Name wie ein Team wird nie angelegt (fail-closed)", async () => {
