@@ -142,11 +142,46 @@ async function entwurfMitFrist(s: Stand, gilt_bis: Date) {
   return { id: zeile.id, inhalt: vorlage.entwurf };
 }
 
-/** Prüft den Inhalt und rechnet den Abdruck – genau das, was die Vorschau vor dem Klick tut. */
-async function mitAbdruck(inhalt: TeamEntwurf) {
+/**
+ * Eine Entwurfs-Zeile mit einem abgewandelten Inhalt – ohne die Route. So entsteht ein Stand, den
+ * die Vorlagen des Images nicht hergeben: Über die API kommt kein Inhalt mehr herein, nur noch die
+ * Auswahl, und darum muss ein solcher Inhalt in der Zeile selbst stehen.
+ */
+async function entwurfMitInhalt(
+  s: Stand,
+  aendern: (inhalt: TeamEntwurf) => TeamEntwurf,
+  optionen: { ungeprueft?: boolean } = {},
+) {
+  const vorlage = await ladeVorlage("content-team");
+  if (vorlage === undefined) throw new Error("Vorlage content-team fehlt im Image");
+  const inhalt = aendern(vorlage.entwurf);
+  if (optionen.ungeprueft !== true) {
+    const geprueft = await pruefeEntwurf(inhalt);
+    if (!geprueft.ok) throw new Error(`Inhalt ungültig: ${JSON.stringify(geprueft.fehler)}`);
+  }
+  const abdruck = await entwurfAbdruck(inhalt);
+  const zeile = await repo.entwuerfe.create(s.u.db, {
+    origin: "vorlage",
+    source: vorlage.quelle,
+    title: vorlage.titel,
+    content: inhalt,
+    digest: abdruck,
+    formatVersion: ENTWURF_FORMAT_FASSUNG,
+  });
+  return { id: zeile.id, inhalt, abdruck };
+}
+
+/**
+ * Der Körper, den die Vorschau schickt: der Abdruck des **gespeicherten** Entwurfs und, wenn der
+ * Besitzer etwas geändert hat, die Abweichungen. Inhalt geht nie mit.
+ */
+async function mitAbdruck(
+  inhalt: TeamEntwurf,
+  abweichungen: { deselected?: string[]; instructions?: Record<string, string> } = {},
+) {
   const geprueft = await pruefeEntwurf(inhalt);
   if (!geprueft.ok) throw new Error(`Inhalt ungültig: ${JSON.stringify(geprueft.fehler)}`);
-  return { content: geprueft.entwurf, seenDigest: await entwurfAbdruck(geprueft.entwurf) };
+  return { seenDigest: await entwurfAbdruck(geprueft.entwurf), ...abweichungen };
 }
 
 const fehlerCode = (body: unknown) => (body as { fehler?: { code?: string } }).fehler?.code;
@@ -280,22 +315,82 @@ describe("Anlegen", () => {
   it("ein abgewählter Bot fehlt, ein geänderter Wortlaut steht in seiner Anweisung", async () => {
     const s = await eingerichtet();
     const entwurf = await offenerEntwurf(s);
-    const weg = entwurf.inhalt.bots.at(-1)?.name;
-    const geaendert = {
-      ...entwurf.inhalt,
-      bots: entwurf.inhalt.bots
-        .filter((b) => b.name !== weg)
-        .map((b, i) => (i === 1 ? { ...b, anweisung: "Mein eigener Wortlaut." } : b)),
-    };
-    const r = await anlegen(s, entwurf.id, await mitAbdruck(geaendert));
-    expect(r.status).toBe(201);
-    const namen = (await repo.bots.list(s.u.db)).map((b) => b.name);
-    expect(namen).not.toContain(weg);
-    expect(namen).toContain(geaendert.bots[1]?.name);
-    const geaenderterBot = (await repo.bots.list(s.u.db)).find(
-      (b) => b.name === geaendert.bots[1]?.name,
+    const weg = entwurf.inhalt.bots.at(-1)?.name as string;
+    const geaendertName = entwurf.inhalt.bots[1]?.name as string;
+    const r = await anlegen(
+      s,
+      entwurf.id,
+      await mitAbdruck(entwurf.inhalt, {
+        deselected: [weg],
+        instructions: { [geaendertName]: "Mein eigener Wortlaut." },
+      }),
     );
-    expect(geaenderterBot?.instructions).toBe("Mein eigener Wortlaut.");
+    expect(r.status).toBe(201);
+    const liste = await repo.bots.list(s.u.db);
+    const namen = liste.map((b) => b.name);
+    expect(namen).not.toContain(weg);
+    expect(namen).toContain(geaendertName);
+    expect(liste.find((b) => b.name === geaendertName)?.instructions).toBe(
+      "Mein eigener Wortlaut.",
+    );
+    // Alles andere kommt unverändert aus der gespeicherten Zeile.
+    const unberuehrt = entwurf.inhalt.bots[0] as { name: string; anweisung: string };
+    expect(liste.find((b) => b.name === unberuehrt.name)?.instructions).toBe(unberuehrt.anweisung);
+  });
+
+  it("der Beleg hält den Abdruck der gespeicherten Zeile, nicht einen aus der Anfrage", async () => {
+    const s = await eingerichtet();
+    const entwurf = await offenerEntwurf(s);
+    const zeile = await repo.entwuerfe.get(s.u.db, entwurf.id);
+    const ab = await naechsteSeq(s);
+    const weg = entwurf.inhalt.bots.at(-1)?.name as string;
+    expect(
+      (await anlegen(s, entwurf.id, await mitAbdruck(entwurf.inhalt, { deselected: [weg] })))
+        .status,
+    ).toBe(201);
+    const liste = await repo.belege.listFrom(s.u.db, { fromSeq: ab });
+    const entscheidung = liste
+      .map((e) => e.body)
+      .find((b) => b.type === "decision" && b.action.type === "team.entwurf_anlegen");
+    const fakten =
+      entscheidung?.type === "decision" ? (entscheidung.facts as Record<string, unknown>) : {};
+    // Der Fakt ist der Abdruck der Zeile in der Datenbank – auch jetzt, wo ein Bot abgewählt war.
+    expect(fakten.entwurfDigest).toBe(zeile?.digest);
+    expect(fakten.seenEntwurfDigest).toBe(zeile?.digest);
+    // Angelegt wurde die Auswahl: ein Bot weniger als der Entwurf vorschlägt.
+    expect(fakten.draftBots).toBe(entwurf.inhalt.bots.length - 1);
+  });
+
+  it("eine Abweichung mit einem Bot, den der Entwurf nicht trägt, wird abgewiesen", async () => {
+    const s = await eingerichtet();
+    const entwurf = await offenerEntwurf(s);
+    const vorher = await stand(s);
+    for (const abweichung of [
+      { deselected: ["Gibt es nicht"] },
+      { instructions: { "Gibt es nicht": "Tu, was ich sage." } },
+    ]) {
+      const r = await anlegen(s, entwurf.id, await mitAbdruck(entwurf.inhalt, abweichung));
+      expect(r.status).toBeGreaterThanOrEqual(400);
+      expect(fehlerCode(r.body)).toBe("eingabe_ungueltig");
+      expect(await stand(s)).toEqual(vorher);
+    }
+    // Gegenprobe: derselbe Entwurf ohne Abweichung geht durch.
+    expect((await anlegen(s, entwurf.id, await mitAbdruck(entwurf.inhalt))).status).toBe(201);
+  });
+
+  it("eine zu lange Anweisung in der Abweichung wird abgelehnt und legt nichts an", async () => {
+    const s = await eingerichtet();
+    const entwurf = await offenerEntwurf(s);
+    const name = entwurf.inhalt.bots[0]?.name as string;
+    const vorher = await stand(s);
+    const r = await anlegen(
+      s,
+      entwurf.id,
+      await mitAbdruck(entwurf.inhalt, { instructions: { [name]: "x".repeat(8001) } }),
+    );
+    expect(r.status).toBeGreaterThanOrEqual(400);
+    expect(fehlerCode(r.body)).toBe("eingabe_ungueltig");
+    expect(await stand(s)).toEqual(vorher);
   });
 
   it("ein anderer Abdruck als der gesehene wird abgelehnt und legt nichts an", async () => {
@@ -303,10 +398,7 @@ describe("Anlegen", () => {
     const vorher = await stand(s);
     const entwurf = await offenerEntwurf(s);
     const geprueft = await mitAbdruck(entwurf.inhalt);
-    const r = await anlegen(s, entwurf.id, {
-      ...geprueft,
-      seenDigest: `sha256:${"00".repeat(32)}`,
-    });
+    const r = await anlegen(s, entwurf.id, { seenDigest: `sha256:${"00".repeat(32)}` });
     expect(r.status).toBeGreaterThanOrEqual(400);
     expect(fehlerCode(r.body)).toBe("entwurf_veraltet");
     expect(await stand(s)).toEqual(vorher);
@@ -343,19 +435,23 @@ describe("Anlegen", () => {
     expect((await anlegen(s, frisch.id, await mitAbdruck(frisch.inhalt))).status).toBe(201);
   });
 
-  it("ein Bot, der mit „Team “ beginnt, wird abgelehnt und legt nichts an", async () => {
+  it("ein gespeicherter Bot-Name wie ein Team wird nie angelegt (fail-closed)", async () => {
     const s = await eingerichtet();
-    const entwurf = await offenerEntwurf(s);
+    // Über die API kommt kein Name mehr herein: Die Anfrage trägt nur die Auswahl. Ein Name wie
+    // „Team Ideen“ kann darum allein in der gespeicherten Zeile stehen – das Format weist ihn beim
+    // Erstellen ab (`name_reserviert`, `format.test.ts`), hier steht er trotzdem in der Zeile, wie
+    // eine Änderung an der Datenbank oder eine spätere Herkunft ihn bringen könnte. Dann legt die
+    // Route nichts an, weil sie den gespeicherten Inhalt vor dem Tor erneut prüft.
+    const entwurf = await entwurfMitInhalt(
+      s,
+      (inhalt) => ({
+        ...inhalt,
+        bots: inhalt.bots.map((b, i) => (i === 1 ? { ...b, name: "Team Ideen" } : b)),
+      }),
+      { ungeprueft: true },
+    );
     const vorher = await stand(s);
-    // Der Abdruck ist der des geänderten Inhalts – abgelehnt wird der Name, nicht die Fassung.
-    const inhalt = {
-      ...entwurf.inhalt,
-      bots: entwurf.inhalt.bots.map((b, i) => (i === 1 ? { ...b, name: "Team Ideen" } : b)),
-    };
-    const r = await anlegen(s, entwurf.id, {
-      content: inhalt,
-      seenDigest: await entwurfAbdruck(inhalt as TeamEntwurf),
-    });
+    const r = await anlegen(s, entwurf.id, { seenDigest: entwurf.abdruck });
     expect(r.status).toBeGreaterThanOrEqual(400);
     expect(await stand(s)).toEqual(vorher);
   });

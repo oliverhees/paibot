@@ -28,6 +28,8 @@ export const LIMITS = {
   teamNameChars: 60,
   /** Höchstens so viele Team-Entwürfe dürfen gleichzeitig offen sein (Grenze „Entwürfe je Tag“). */
   teamDraftsOpen: 5,
+  /** Höchstens so viele Bots darf ein Team-Entwurf vorschlagen (Grenze „Bots im Entwurf“). */
+  teamDraftBots: 6,
   /** Höchstens so viele Team-Entwürfe darf ein Tag bringen (Grenze „Entwürfe je Tag“). */
   teamDraftsPerDay: 20,
   /** Nach so vielen Tagen verfällt ein offener Team-Entwurf: Er ist dann nur noch lesbar. */

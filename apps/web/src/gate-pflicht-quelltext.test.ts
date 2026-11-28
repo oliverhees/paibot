@@ -93,12 +93,32 @@ function funktionen(text: string): Map<string, { rumpf: string; exportiert: bool
   return karte;
 }
 
+/**
+ * Benannte Importe aus Nachbardateien des Ordners: lokaler Name → `datei#name`. Ohne das wäre ein
+ * Aufruf über `import { x } from "./datei"` für die Auflösung unsichtbar, und eine schreibende
+ * Funktion, die nur so gerufen wird, fiele aus der Prüfung heraus (Sicherheitsbefund S2).
+ */
+function benannteImporte(text: string): Map<string, string> {
+  const lokal = new Map<string, string>();
+  for (const m of text.matchAll(/import\s+(?:type\s+)?\{([^}]*)\}\s*from\s*"\.\/(\w+)"/g)) {
+    const ziel = m[2] as string;
+    for (const teil of (m[1] as string).split(",")) {
+      const rein = teil.replace(/\btype\b/, "").trim();
+      if (rein === "") continue;
+      const [orig, alias] = rein.split(/\s+as\s+/) as [string, string | undefined];
+      lokal.set(alias ?? orig, `${ziel}#${orig}`);
+    }
+  }
+  return lokal;
+}
+
 /** Alle schreibenden Funktionen als `bereich.funktion`, auch über Aufrufe innerhalb von repo. */
 function schreibendeFunktionen(): Set<string> {
   const karte = bereiche();
   const dateiZuBereich = new Map([...karte].map(([b, d]) => [d, b]));
   const alle = new Map<string, { rumpf: string; exportiert: boolean; datei: string }>();
   const importe = new Map<string, Map<string, string>>(); // datei → lokaler Name → datei
+  const benannt = new Map<string, Map<string, string>>(); // datei → lokaler Name → datei#name
   for (const datei of readdirSync(REPO_SRC).filter((d) => d.endsWith(".ts") && !istTest(d))) {
     const basis = datei.replace(/\.ts$/, "");
     const text = ohneKommentare(readFileSync(path.join(REPO_SRC, datei), "utf8"));
@@ -107,6 +127,7 @@ function schreibendeFunktionen(): Set<string> {
       lokal.set(m[1] as string, m[2] as string);
     }
     importe.set(basis, lokal);
+    benannt.set(basis, benannteImporte(text));
     for (const [name, f] of funktionen(text)) alle.set(`${basis}#${name}`, { ...f, datei: basis });
   }
   const schreibend = new Set<string>();
@@ -121,6 +142,9 @@ function schreibendeFunktionen(): Set<string> {
         if (datei === f.datei && new RegExp(`\\b${name}\\(`).test(f.rumpf)) return true;
         for (const [alias, ziel] of importe.get(f.datei) ?? []) {
           if (ziel === datei && f.rumpf.includes(`${alias}.${name}(`)) return true;
+        }
+        for (const [lokal, ziel] of benannt.get(f.datei) ?? []) {
+          if (ziel === s && new RegExp(`\\b${lokal}\\(`).test(f.rumpf)) return true;
         }
         return false;
       });
@@ -300,6 +324,12 @@ describe("Tor-Pflicht im Quelltext: Schreiben nur an erlaubten Stellen", () => {
       "events.append",
       "messages.insert",
       "runs.finish",
+      // Beide schreiben nur mittelbar, über `teams.entwurfStandSetzen`. Lief der Aufruf über einen
+      // benannten Import, waren sie für die Auflösung unsichtbar (Sicherheitsbefund S2).
+      "entwuerfe.mitVerfall",
+      "entwuerfe.verwerfen",
+      "entwuerfe.anwenden",
+      "entwuerfe.zuruecknehmen",
     ]) {
       expect(schreibend, s).toContain(s);
     }
@@ -317,6 +347,31 @@ describe("Tor-Pflicht im Quelltext: Schreiben nur an erlaubten Stellen", () => {
       const modul = (db.repo as unknown as Record<string, Record<string, unknown>>)[bereich];
       expect(modul?.[name], s).toBeTypeOf("function");
     }
+  });
+
+  it("löst benannte Importe innerhalb von repo auf, auch mit anderem Namen", () => {
+    const karte = benannteImporte(
+      'import { type EntwurfStand, entwurfStandSetzen as setzen } from "./teams";\n' +
+        'import { anwenden } from "./entwuerfe";\n' +
+        'import type { Database } from "../client";\n',
+    );
+    expect(karte.get("setzen")).toBe("teams#entwurfStandSetzen");
+    expect(karte.get("anwenden")).toBe("entwuerfe#anwenden");
+    expect(karte.get("EntwurfStand")).toBe("teams#EntwurfStand");
+    // Nachbardateien des Ordners, nicht Pakete oder Eltern-Ordner.
+    expect([...karte.keys()]).not.toContain("Database");
+  });
+
+  it("Gegenprobe: ein Aufruf über einen benannten Import aus @paibot/db/repo fällt auf", () => {
+    const text = [
+      'import { entwuerfe as e } from "@paibot/db/repo";',
+      "await e.verwerfen(db, id);",
+      "await e.mitVerfall(db, id);",
+    ].join("\n");
+    expect(schreibAufrufe(text, schreibend)).toEqual([
+      "entwuerfe.mitVerfall",
+      "entwuerfe.verwerfen",
+    ]);
   });
 
   it("schreibende Zugriffsfunktionen nur in den erlaubten Dateien (Seiten lesen nur)", () => {

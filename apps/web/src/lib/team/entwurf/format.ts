@@ -56,7 +56,7 @@ export const STANDARD_ANTWORTLAENGE = 4096;
 /** Grenzen je Entwurf. Namen, Anweisung und Ausgabegrenze stammen aus `LIMITS` (wie die Tabelle `bots`). */
 export const ENTWURF_GRENZEN = {
   botsMin: 1,
-  botsMax: 6,
+  botsMax: LIMITS.teamDraftBots,
   titelZeichen: 100,
   beschreibungZeichen: 300,
   teamNameZeichen: 60,

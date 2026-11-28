@@ -302,14 +302,24 @@ export const teamDraftCreateInput = z.strictObject({ template: teamTemplateKeySc
 export type TeamDraftCreateInput = z.infer<typeof teamDraftCreateInput>;
 
 /**
- * Ein Team aus einem Entwurf anlegen. `seenDigest` ist der Abdruck, den die Vorschau gezeigt hat;
- * der Server rechnet ihn über den anzulegenden Inhalt nach und lehnt bei Abweichung ab
- * (Vorbedingung „Entwurf-Fassung passt“). `content` ist der in der Vorschau geänderte Inhalt – eine
- * geänderte Anweisung, ein abgewählter Bot. Ohne `content` gilt der gespeicherte Entwurf.
+ * Ein Team aus einem Entwurf anlegen. Aus der Anfrage kommt **kein Inhalt**: Der Server nimmt den
+ * gespeicherten Entwurf und setzt genau die zwei Abweichungen der Vorschau darauf – `deselected`
+ * lässt Bots weg, `instructions` ersetzt die Anweisung eines Bots. Ein Name, den der gespeicherte
+ * Entwurf nicht trägt, wird abgewiesen.
+ *
+ * `seenDigest` ist der Abdruck des Entwurfs, den die Vorschau gezeigt hat. Der Server vergleicht
+ * ihn mit dem Abdruck der **gespeicherten** Zeile (Vorbedingung „Entwurf-Fassung passt“); beide
+ * Seiten der Vorbedingung kommen damit aus verschiedenen Quellen.
  */
 export const teamDraftApplyInput = z.strictObject({
   seenDigest: sha256DigestSchema,
-  content: z.unknown().optional(),
+  deselected: z.array(z.string().max(LIMITS.botNameChars)).max(LIMITS.teamDraftBots).optional(),
+  instructions: z
+    .record(z.string().max(LIMITS.botNameChars), z.string().max(LIMITS.botInstructionsChars))
+    .refine((wert) => Object.keys(wert).length <= LIMITS.teamDraftBots, {
+      message: "zu_viele",
+    })
+    .optional(),
 });
 export type TeamDraftApplyInput = z.infer<typeof teamDraftApplyInput>;
 
