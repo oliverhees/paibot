@@ -31,9 +31,13 @@ vi.mock("@paibot/db/migrate", () => ({
   },
 }));
 
+/** Gesetzt: `prepareQueue` scheitert mit diesem Text. */
+let queueFailure: string | undefined;
+
 vi.mock("@paibot/jobs", () => ({
   prepareQueue: async () => {
     calls.push("warteschlange");
+    if (queueFailure !== undefined) throw new Error(queueFailure);
   },
 }));
 
@@ -50,6 +54,7 @@ const exit = ((code: number) => {
 beforeEach(() => {
   calls.length = 0;
   exits.length = 0;
+  queueFailure = undefined;
 });
 
 describe("wer migriert", () => {
@@ -89,5 +94,34 @@ describe("wer migriert", () => {
     );
     // In der Entwicklung ist die Web-App auch der Migrations-Schritt (samt Warteschlange).
     expect(calls).toEqual(["migrieren", "warteschlange"]);
+  });
+
+  it("scheitert die Warteschlange, nennt das Log den Fehler ohne Passwörter der Adressen", async () => {
+    const app = url("paibot_app");
+    const worker = url("paibot_worker");
+    const appPassword = new URL(app).password;
+    const workerPassword = new URL(worker).password;
+    queueFailure = `Verbindung ${app} scheitert; Passwort ${workerPassword} falsch`;
+    const lines: string[] = [];
+    const log = {
+      info: (m: string) => lines.push(m),
+      warn: (m: string) => lines.push(m),
+      error: (m: string) => lines.push(m),
+    };
+    await prepareStart(
+      {
+        NODE_ENV: "test",
+        PAIBOT_ROLE: "migrate",
+        DATABASE_URL: app,
+        DATABASE_MIGRATION_URL: url("paibot"),
+        DATABASE_WORKER_URL: worker,
+      } as NodeJS.ProcessEnv,
+      { log, exit },
+    );
+    expect(exits).toEqual([1]);
+    const text = lines.join("\n");
+    expect(text).toContain("Warteschlange nicht eingerichtet (Error: Verbindung");
+    expect(text).not.toContain(appPassword);
+    expect(text).not.toContain(workerPassword);
   });
 });

@@ -177,14 +177,45 @@ export interface StartOptions {
   delayMs?: number;
 }
 
+/** Variablen mit Datenbank-Adressen, deren Passwörter nie im Log stehen dürfen. */
+const ADRESS_VARIABLEN = ["DATABASE_URL", "DATABASE_MIGRATION_URL", "DATABASE_WORKER_URL"] as const;
+
+/**
+ * Fehlertext für das Log, in einer Zeile und gekürzt: Zugangsdaten in Adressen
+ * (`postgres://benutzer:passwort@`) und die Passwörter der Adressen aus `env` (wörtlich und
+ * dekodiert) werden durch `***` ersetzt.
+ */
+export function fehlerOhneGeheimnisse(error: unknown, env: NodeJS.ProcessEnv): string {
+  if (!(error instanceof Error)) return typeof error;
+  let text = `${error.name}: ${error.message}`.replace(/\s+/g, " ");
+  const geheim = new Set<string>();
+  for (const name of ADRESS_VARIABLEN) {
+    try {
+      const password = new URL(env[name] ?? "").password;
+      if (password.length < 4) continue;
+      geheim.add(password);
+      geheim.add(decodeURIComponent(password));
+    } catch {
+      // Keine gültige Adresse: nichts zu schwärzen.
+    }
+  }
+  for (const wert of [...geheim].sort((a, b) => b.length - a.length)) {
+    text = text.split(wert).join("***");
+  }
+  text = text.replace(/(\w+:\/\/)[^\s/@:]*:[^\s/@]*@/g, "$1***@");
+  return text.length > 300 ? `${text.slice(0, 300)} …` : text;
+}
+
 /**
  * Richtet nach den Migrationen die Warteschlange mit der App-Rolle ein und gibt der Worker-Rolle
- * (falls eingerichtet) ihre Rechte darin. `true`, wenn es geklappt hat; ein Fehler steht im Log.
+ * (falls eingerichtet) ihre Rechte darin. `true`, wenn es geklappt hat; ein Fehler steht im Log,
+ * ohne Passwörter (`fehlerOhneGeheimnisse`).
  */
 async function warteschlangeEinrichten(
   appUrl: string,
   workerRole: string | undefined,
   log: StartLog,
+  env: NodeJS.ProcessEnv,
 ): Promise<boolean> {
   try {
     await prepareQueue(appUrl, workerRole === undefined ? {} : { workerRole });
@@ -195,8 +226,7 @@ async function warteschlangeEinrichten(
     );
     return true;
   } catch (error) {
-    const art = error instanceof Error ? `${error.name}: ${error.message}` : typeof error;
-    log.error(`Warteschlange nicht eingerichtet (${art}).`);
+    log.error(`Warteschlange nicht eingerichtet (${fehlerOhneGeheimnisse(error, env)}).`);
     return false;
   }
 }
@@ -296,7 +326,7 @@ export async function prepareStart(env: NodeJS.ProcessEnv, options: StartOptions
       exit(1);
       return;
     }
-    if (!(await warteschlangeEinrichten(env.DATABASE_URL ?? "", result.workerRole, log))) {
+    if (!(await warteschlangeEinrichten(env.DATABASE_URL ?? "", result.workerRole, log, env))) {
       log.error("Migrations-Schritt abgebrochen.");
       exit(1);
       return;
@@ -321,5 +351,6 @@ export async function prepareStart(env: NodeJS.ProcessEnv, options: StartOptions
     return;
   }
   // In der Entwicklung ist die Web-App auch der Migrations-Schritt.
-  if (!production) await warteschlangeEinrichten(env.DATABASE_URL ?? "", result.workerRole, log);
+  if (!production)
+    await warteschlangeEinrichten(env.DATABASE_URL ?? "", result.workerRole, log, env);
 }

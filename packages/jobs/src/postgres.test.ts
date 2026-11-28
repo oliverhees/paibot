@@ -343,4 +343,91 @@ describe.skipIf(!url)("Warteschlange mit der Worker-Rolle", () => {
     }
     expect(RUN_QUEUE.name).toBe("run");
   });
+
+  it("der Worker schreibt im Schema der Warteschlange nur Aufträge und seine Anmeldung; alte, weitere Rechte verliert er", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    // Stand einer früheren Fassung: DML auf alle Tabellen, auch künftige, dazu `create`.
+    const owner = adminDb(install.appUrl);
+    await owner.open();
+    try {
+      for (const statement of [
+        `grant usage, create on schema ${QUEUE_SCHEMA} to ${install.workerRole}`,
+        `grant select, insert, update, delete on all tables in schema ${QUEUE_SCHEMA} to ${install.workerRole}`,
+        `alter default privileges in schema ${QUEUE_SCHEMA} grant select, insert, update, delete on tables to ${install.workerRole}`,
+      ]) {
+        await owner.executeSql(statement);
+      }
+    } finally {
+      await owner.close();
+    }
+
+    await prepareQueue(install.appUrl, { workerRole: install.workerRole });
+
+    // Abarbeiten geht weiter: ein Lauf scheitert (fail + deleteJob), der nächste derselben
+    // Unterhaltung läuft danach.
+    const web = queue();
+    const worker = createQueue(install.workerUrl, { rolle: "worker" });
+    open.push(worker);
+    const conversationId = newId("conversation");
+    const failing: RunJob = { runId: newId("run"), conversationId };
+    const next: RunJob = { runId: newId("run"), conversationId };
+    await web.enqueueRun(failing);
+    await web.enqueueRun(next);
+    const seen: string[] = [];
+    await worker.startRunWorker(
+      async (got) => {
+        seen.push(got.runId);
+        if (got.runId === failing.runId) throw new Error("Motor kaputt");
+      },
+      { concurrency: 1 },
+    );
+    await waitFor(() => seen.includes(next.runId), 30_000);
+    await worker.stop({ timeoutMs: 10_000 });
+    // Kein Schritt der Bibliothek (Anmeldung, Freigabe, Zähler) scheiterte an fehlenden Rechten.
+    const verweigert = errors.mock.calls.flat().filter((text) => String(text).includes("42501"));
+    expect(verweigert).toEqual([]);
+
+    const own = adminDb(install.workerUrl);
+    await own.open();
+    try {
+      const recht = await own.executeSql("select has_schema_privilege($1, 'CREATE') as anlegen", [
+        QUEUE_SCHEMA,
+      ]);
+      expect(recht.rows[0]).toEqual({ anlegen: false });
+      for (const statement of [
+        `update ${QUEUE_SCHEMA}.version set version = version`,
+        `delete from ${QUEUE_SCHEMA}.version`,
+        `update ${QUEUE_SCHEMA}.queue set retry_limit = 0 where name = 'run'`,
+        `update ${QUEUE_SCHEMA}.queue set total_count = 0 where name = 'run'`,
+        `delete from ${QUEUE_SCHEMA}.queue where name = 'run'`,
+        `insert into ${QUEUE_SCHEMA}.queue (name) values ('fremd')`,
+        `delete from ${QUEUE_SCHEMA}.schedule`,
+        `delete from ${QUEUE_SCHEMA}.subscription`,
+        `delete from ${QUEUE_SCHEMA}.warning`,
+        `delete from ${QUEUE_SCHEMA}.bam`,
+        `create table ${QUEUE_SCHEMA}.fremd2 (x int)`,
+      ]) {
+        await expect(own.executeSql(statement), statement).rejects.toMatchObject({ code: "42501" });
+      }
+    } finally {
+      await own.close();
+    }
+
+    // Vorgabe-Rechte für künftige Tabellen der App-Rolle: nur lesen.
+    const owner2 = adminDb(install.appUrl);
+    await owner2.open();
+    try {
+      await owner2.executeSql(`create table ${QUEUE_SCHEMA}.kuenftig (x int)`);
+      const rechte = await owner2.executeSql(
+        `select has_table_privilege($1, $2, 'SELECT') as lesen,
+                has_table_privilege($1, $2, 'INSERT') or has_table_privilege($1, $2, 'UPDATE')
+                  or has_table_privilege($1, $2, 'DELETE') as schreiben`,
+        [install.workerRole, `${QUEUE_SCHEMA}.kuenftig`],
+      );
+      expect(rechte.rows[0]).toEqual({ lesen: true, schreiben: false });
+      await owner2.executeSql(`drop table ${QUEUE_SCHEMA}.kuenftig`);
+    } finally {
+      await owner2.close();
+    }
+  });
 });
