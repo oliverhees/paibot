@@ -404,6 +404,20 @@ describe("Tor-Pflicht im Quelltext: Schreiben nur an erlaubten Stellen", () => {
       "entwuerfe.verwerfen",
       "teams.standSetzen",
     ]);
+
+    // Derselbe Aufruf unter anderem Namen (`as`): Die Auflösung geht über den lokalen Namen, nicht
+    // über den ausgeführten. Wer einen Schreibzugriff verstecken will, braucht nur umzubenennen.
+    const mitAnderemNamen = new Map(quellen).set(
+      "entwuerfe",
+      'import { type EntwurfStand, standSetzen as setze } from "./teams";\n' +
+        "export async function verwerfen(db: Database, id: string) {\n" +
+        "  return setze(db, id);\n" +
+        "}\n",
+    );
+    expect([...schreibendeAus(mitAnderemNamen, bereiche)].sort()).toEqual([
+      "entwuerfe.verwerfen",
+      "teams.standSetzen",
+    ]);
   });
 
   it("Gegenprobe: ein Aufruf über einen benannten Import aus @paibot/db/repo fällt auf", () => {
