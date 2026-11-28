@@ -236,7 +236,9 @@ export const teamEntwurfErstellen: RoutenAktion<"teamEntwurfErstellen"> = async 
         tagesbeginn(jetzt, einstellungen?.timezone ?? "UTC"),
       ),
       maxEntwuerfeProTag: LIMITS.teamDraftsPerDay,
-      killSwitch: einstellungen?.killSwitch ?? false,
+      // Fehlt die Einstellungs-Zeile, gilt der Not-Aus als an: Ein fehlender Zustand darf beim
+      // Ausschalter nie „frei“ heißen. Das Tor lehnt dann über G-05 ab.
+      killSwitch: einstellungen?.killSwitch ?? true,
     },
     async () => {
       const entwurf = await repo.entwuerfe.create(k.db, {
@@ -427,7 +429,8 @@ export const teamEntwurfAnlegen: RoutenAktion<"teamEntwurfAnlegen"> = async (k) 
         maxDraftBots: ENTWURF_GRENZEN.botsMax,
         botsAfter: botsVorher + vorhaben.bots.length,
         maxBots: LIMITS.bots,
-        killSwitch: einstellungen?.killSwitch ?? false,
+        // Wie beim Erstellen: fehlende Einstellungen sperren das Anlegen, sie erlauben es nicht.
+        killSwitch: einstellungen?.killSwitch ?? true,
       },
       async (erlaubnis) => {
         const angelegt = await repo.entwuerfe.anwenden(k.db, {

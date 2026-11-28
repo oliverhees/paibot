@@ -11,7 +11,8 @@
  * @since     2026-11-28
  */
 
-import { repo } from "@paibot/db";
+import { type Database, repo } from "@paibot/db";
+import { createTestDb } from "@paibot/db/testing";
 import { verifyChain } from "@paibot/receipts";
 import type { EntwurfId } from "@paibot/shared/ids";
 import { describe, expect, it, vi } from "vitest";
@@ -56,8 +57,8 @@ interface Stand {
  * es leer, der Fakt „Modelle vorhanden“ wird falsch, und das Tor lehnt jedes Anlegen mit der
  * Vorbedingung „Modelle im Entwurf vorhanden“ ab.
  */
-async function eingerichtet(): Promise<Stand> {
-  const u = await testUmgebung();
+async function eingerichtet(optionen: { db?: Database } = {}): Promise<Stand> {
+  const u = await testUmgebung(optionen.db === undefined ? {} : { db: optionen.db });
   u.neuerCode(TEST_CODE);
   const abschluss = u.handler("einrichtungAbschliessen", async (k) => ({
     daten: await einrichtungAbschliessen(k),
@@ -197,12 +198,58 @@ async function belegArten(s: Stand, abSeq: number): Promise<string[]> {
   );
 }
 
+/** Die Fakten der letzten Entscheidung in einer Liste von Belegen. */
+function faktenDerEntscheidung(
+  liste: { body: { type: string; facts?: unknown } }[],
+): Record<string, unknown> {
+  const entscheidungen = liste.map((e) => e.body).filter((b) => b.type === "decision");
+  const letzte = entscheidungen.at(-1);
+  return (letzte?.facts ?? {}) as Record<string, unknown>;
+}
+
 /** Zählt, was nach einem Anlegen in der Datenbank steht. */
 async function stand(s: Stand) {
   return {
     bots: await repo.bots.count(s.u.db),
     teams: (await repo.teams.list(s.u.db)).length,
   };
+}
+
+/**
+ * Name einer Drizzle-Tabelle, ohne das Schema-Paket zu kennen: Jede Tabelle trägt ihn unter diesem
+ * Symbol. So bleibt der Test an der Oberfläche der App (nur `repo`), wie der Rest dieser Datei.
+ */
+const TABELLEN_NAME = Symbol.for("drizzle:Name");
+
+/**
+ * Dieselbe Datenbank, aber mit einem Fehler mitten im Schreiben: Solange `scharf()` wahr ist,
+ * scheitert in einer Transaktion genau der `insert` in `team_anlagen`. Der liegt **nach** dem Team
+ * und allen Bots (`packages/db/src/repo/entwuerfe.ts`, `anwenden`), also fällt der Fehler erst,
+ * wenn echt geschrieben wurde – nicht in einer Prüfung davor. Alles andere geht unverändert durch.
+ */
+function mitFehlerBeimAnlegen(db: Database, scharf: () => boolean): Database {
+  // Derselbe Umschlag für die Datenbank und für jede Transaktion daraus. Beide Ebenen werfen, sonst
+  // ginge die Gegenprobe „Transaktion ausgebaut“ ins Leere: Ohne Transaktion schreibt `anwenden`
+  // direkt auf der Datenbank, und ein Fehler nur in der Transaktion fiele dort nie.
+  const umschlag = (ziel: Database): Database =>
+    new Proxy(ziel, {
+      get(zielObjekt, feld) {
+        if (feld === "insert") {
+          return (tabelle: unknown) => {
+            const name = (tabelle as Record<symbol, string>)[TABELLEN_NAME];
+            if (name === "team_anlagen" && scharf()) throw new Error("Platte voll");
+            return zielObjekt.insert(tabelle as never);
+          };
+        }
+        if (feld === "transaction") {
+          return (arbeit: (tx: Database) => Promise<unknown>, ...rest: unknown[]) =>
+            zielObjekt.transaction((tx) => arbeit(umschlag(tx as Database)), ...(rest as []));
+        }
+        const wert = Reflect.get(zielObjekt, feld) as unknown;
+        return typeof wert === "function" ? wert.bind(zielObjekt) : wert;
+      },
+    }) as Database;
+  return umschlag(db);
 }
 
 describe("Vorlagen und Entwürfe lesen", () => {
@@ -416,6 +463,104 @@ describe("Anlegen", () => {
     expect(await stand(s)).toEqual(vorher);
     expect((await lesen(s, entwurf.id)).status).toBe(200);
     expect((await verwerfen(s, entwurf.id)).status).toBe(200);
+  });
+
+  it("fehlende Einstellungen sperren das Anlegen wie ein eingeschalteter Not-Aus", async () => {
+    // Fehlender Zustand heißt am Ausschalter nie „frei“: `repo.settings.get` gibt ohne die Zeile
+    // `undefined`, und der Fakt `killSwitch` steht dann auf an. Das Tor lehnt über G-05 ab.
+    //
+    // Gegenprobe: in `verwaltung.ts` (`teamEntwurfAnlegen`) `?? true` wieder auf `?? false`
+    // setzen → dieser Test wird rot: Status 201, Team und Bots stehen in der Datenbank.
+    const s = await eingerichtet();
+    const entwurf = await offenerEntwurf(s);
+    const geprueft = await mitAbdruck(entwurf.inhalt);
+    const vorher = await stand(s);
+    const ab = await naechsteSeq(s);
+    await s.u.db.execute("delete from settings");
+    expect(await repo.settings.get(s.u.db)).toBeUndefined();
+    const r = await anlegen(s, entwurf.id, geprueft);
+    expect(r.status).toBeGreaterThanOrEqual(400);
+    expect(await stand(s)).toEqual(vorher);
+    expect((await repo.entwuerfe.get(s.u.db, entwurf.id))?.status).toBe("offen");
+    // Der Fakt selbst ist der Nachweis: Ohne die Zeile steht der Not-Aus auf an. Geprüft wird er
+    // im Beleg, nicht über den Fehlercode: Ohne die Einstellungs-Zeile fehlt auch der Standard-Bot,
+    // und das Tor nennt von mehreren verletzten Vorbedingungen die erste.
+    expect(await belegArten(s, ab)).toContain("team.entwurf_anlegen");
+    expect(
+      faktenDerEntscheidung(await repo.belege.listFrom(s.u.db, { fromSeq: ab })).killSwitch,
+    ).toBe(true);
+    expect((await verifyChain(await repo.belege.listFrom(s.u.db, { fromSeq: 1 }))).ok).toBe(true);
+  });
+
+  it("fehlende Einstellungen sperren auch das Erstellen eines Entwurfs", async () => {
+    // Gegenprobe: in `verwaltung.ts` (`teamEntwurfErstellen`) `?? true` wieder auf `?? false`
+    // setzen → dieser Test wird rot: Status 201, und eine Entwurfs-Zeile entsteht.
+    const s = await eingerichtet();
+    await s.u.db.execute("delete from settings");
+    const ab = await naechsteSeq(s);
+    const r = await erstellen(s);
+    expect(r.status).toBeGreaterThanOrEqual(400);
+    expect(fehlerCode(r.body)).toBe("angehalten");
+    expect((await repo.entwuerfe.list(s.u.db)).length).toBe(0);
+    expect(
+      faktenDerEntscheidung(await repo.belege.listFrom(s.u.db, { fromSeq: ab })).killSwitch,
+    ).toBe(true);
+  });
+
+  it("ein Fehler mitten im erlaubten Anlegen lässt keine Zeile übrig und belegt „gescheitert“", async () => {
+    // Das Tor erlaubt die Aktion (Entscheidungs-Beleg liegt vor); der Fehler fällt erst in der
+    // Ausführung, nach dem Schreiben von Team und allen Bots. Dann darf nichts übrig bleiben, der
+    // Entwurf bleibt offen, und genau dieser Versuch hat einen Ergebnis-Beleg „error“.
+    //
+    // Zwei Gegenproben, beide gemessen:
+    // 1. `withTransaction` in `anwenden` (`packages/db/src/repo/entwuerfe.ts`) durch einen
+    //    direkten Aufruf mit `db` ersetzen → rot: Team und Bots bleiben stehen.
+    // 2. `receipts.appendResult` im `catch` von `packages/gate/src/gate.ts` entfernen → rot: der
+    //    Ergebnis-Beleg „error“ fehlt.
+    let scharf = false;
+    const echt = (await createTestDb()).db;
+    const s = await eingerichtet({ db: mitFehlerBeimAnlegen(echt, () => scharf) });
+    const entwurf = await offenerEntwurf(s);
+    const geprueft = await mitAbdruck(entwurf.inhalt);
+    const vorher = await stand(s);
+    const anlagenVorher = (await repo.entwuerfe.anlagen(s.u.db, entwurf.id)).length;
+    const ab = await naechsteSeq(s);
+
+    scharf = true;
+    const r = await anlegen(s, entwurf.id, geprueft);
+    scharf = false;
+
+    expect(r.status).toBe(500);
+    expect(fehlerCode(r.body)).toBe("intern");
+    // Keine Zeile übrig: keine Bots, kein Team, keine Anlage-Zeile.
+    expect(await stand(s)).toEqual(vorher);
+    expect((await repo.entwuerfe.anlagen(s.u.db, entwurf.id)).length).toBe(anlagenVorher);
+    // Der Entwurf ist nicht verbraucht: Er steht weiter offen.
+    expect((await repo.entwuerfe.get(s.u.db, entwurf.id))?.status).toBe("offen");
+    // Genau ein Ergebnis-Beleg zu dieser Aktion, und der sagt „gescheitert“.
+    const belege = await repo.belege.listFrom(s.u.db, { fromSeq: ab });
+    const ergebnisse = belege
+      .map((e) => e.body)
+      .filter((b) => b.type === "result" && b.action.type === "team.entwurf_anlegen");
+    expect(ergebnisse.length).toBe(1);
+    expect(ergebnisse[0]?.type === "result" ? ergebnisse[0].result : undefined).toEqual({
+      status: "error",
+      code: "intern",
+    });
+    // Zur Entscheidung gehört ein Ergebnis: beide Belege, eine prüfbare Kette.
+    expect(
+      belege.filter(
+        (e) => e.body.type === "decision" && e.body.action.type === "team.entwurf_anlegen",
+      ).length,
+    ).toBe(1);
+    expect((await verifyChain(await repo.belege.listFrom(s.u.db, { fromSeq: 1 }))).ok).toBe(true);
+
+    // Gegenprobe im Test selbst: ohne den eingestreuten Fehler legt derselbe Entwurf an.
+    expect((await anlegen(s, entwurf.id, geprueft)).status).toBe(201);
+    expect(await stand(s)).toEqual({
+      bots: vorher.bots + entwurf.inhalt.bots.length,
+      teams: vorher.teams + 1,
+    });
   });
 
   it("ein Entwurf, dessen Frist um ist, wird abgelehnt und auf verfallen gesetzt", async () => {
