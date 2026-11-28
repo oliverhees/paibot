@@ -96,6 +96,21 @@ jobs:
       - name: Sicherheitsmeldungen der Abhängigkeiten (Betrieb)
         run: pnpm audit --prod --audit-level high
 
+  # Geheimnisse: gitleaks über die ganze Git-Historie (nicht nur den Stand des Zweigs). Image mit
+  # Digest gepinnt, keine Action. Ausnahmen stehen begründet in .gitleaks.toml.
+  geheimnisse:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: gitleaks über die ganze Historie
+        run: |
+          set -eu
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
+            git /repo --config /repo/.gitleaks.toml --redact --no-banner --exit-code 1
+
   # Ende-zu-Ende-Prüfung im Produktions-Build (tools/e2e): Browser-Ablauf mit Netz-Sperre in
   # Web-App, Worker und Migrations-Schritt, dazu die beiden Gegenproben, die rot werden müssen.
   e2e:
@@ -404,6 +419,15 @@ jobs:
         run: |
           sh deploy/env-erzeugen.sh deploy/.env
           docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
+      # Schwachstellen: Trivy über das eben gebaute Image. CRITICAL oder HIGH mit verfügbarer Korrektur
+      # macht die Prüfung rot. Image mit Digest gepinnt; Ausnahmen stehen begründet in .trivyignore.
+      - name: Trivy über das Image (CRITICAL/HIGH mit Korrektur)
+        run: |
+          set -eu
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/.trivyignore:/.trivyignore:ro" \
+            aquasec/trivy:0.70.0@sha256:be1190afcb28352bfddc4ddeb71470835d16462af68d310f9f4bca710961a41e \
+            image --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --ignorefile /.trivyignore \
+            --exit-code 1 --skip-version-check paibot:lokal
       - name: Healthcheck mit Datenbank prüfen
         run: |
           for i in $(seq 1 30); do
