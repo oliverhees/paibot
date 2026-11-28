@@ -22,6 +22,7 @@ import {
   ENTWURF_GRENZEN,
   type EntwurfBot,
   type ModellEintrag,
+  ordneModelleZu,
   pruefeEntwurf,
   type TeamEntwurf,
   WIE_PAI,
@@ -49,7 +50,8 @@ async function modellListe(db: Database): Promise<ModellEintrag[]> {
 
 /**
  * Ein Entwurf, wie die Oberfläche ihn bekommt: der geprüfte Inhalt (also mit zugeordneten
- * Modellen), sein Abdruck, der Stand, die Frist und – nach dem Anlegen – was entstanden ist.
+ * Modellen), der Abdruck der **gespeicherten Zeile**, der Stand, die Frist und – nach dem
+ * Anlegen – was entstanden ist.
  */
 export interface EntwurfAnsicht {
   id: EntwurfId;
@@ -58,6 +60,12 @@ export interface EntwurfAnsicht {
   quelle: string;
   titel: string;
   inhalt: TeamEntwurf;
+  /**
+   * Abdruck der gespeicherten Zeile, **ohne** erneute Zuordnung der Modelle. Die Oberfläche
+   * schickt ihn beim Anlegen als `seenDigest` zurück, und das Tor vergleicht ihn dort mit dem
+   * Abdruck, den der Server aus derselben Zeile rechnet. Beide Seiten müssen ihn darum gleich
+   * rechnen – siehe `teamEntwurfAnlegen`.
+   */
   abdruck: string;
   validUntil?: string;
   createdAt: string;
@@ -73,9 +81,9 @@ export interface EntwurfAnsicht {
  */
 async function inhaltLesen(
   roh: unknown,
-  modelle: readonly ModellEintrag[],
+  modelle?: readonly ModellEintrag[],
 ): Promise<{ inhalt: TeamEntwurf; abdruck: string }> {
-  const geprueft = await pruefeEntwurf(roh, { modelle });
+  const geprueft = await pruefeEntwurf(roh, modelle === undefined ? {} : { modelle });
   if (!geprueft.ok) throw new PaiBotError("intern");
   return { inhalt: geprueft.entwurf, abdruck: geprueft.abdruck };
 }
@@ -114,14 +122,27 @@ async function zuAnsicht(
   entwurf: repo.entwuerfe.Entwurf,
   modelle: readonly ModellEintrag[],
 ): Promise<EntwurfAnsicht> {
-  const gelesen = await inhaltLesen(entwurf.content, modelle);
+  // Zwei getrennte Dinge, und genau darum zwei Schritte:
+  //
+  // 1. Der **Abdruck** gehört der gespeicherten Zeile. Er wird ohne Zuordnung der Modelle
+  //    gerechnet, weil die Zeile den schon zugeordneten Inhalt enthält (`teamEntwurfErstellen`
+  //    speichert `vorlage.entwurf`/`vorlage.abdruck` nach der Zuordnung). Ein zweites Zuordnen
+  //    ergäbe nach dem Ausschalten eines Modells einen anderen Abdruck als die Spalte – die
+  //    Oberfläche schickte ihn als `seenDigest`, und das Tor lehnte mit „Entwurf veraltet“ ab,
+  //    obwohl sich an der Zeile nichts geändert hat. Weicht er von der Spalte ab, sind Inhalt und
+  //    Abdruck der Zeile auseinandergelaufen: dann nichts zeigen (fail-closed).
+  // 2. Der **angezeigte Inhalt** wird zugeordnet, denn die Vorschau soll den Rückfall auf
+  //    „wie Pai“ sehen, bevor jemand anlegt. Angelegt wird später aus derselben Zeile mit
+  //    derselben Zuordnung (`teamEntwurfAnlegen`).
+  const gespeichert = await inhaltLesen(entwurf.content);
+  if (gespeichert.abdruck !== entwurf.digest) throw new PaiBotError("intern");
   return {
     id: entwurf.id,
     status: entwurf.status,
     quelle: entwurf.source,
     titel: entwurf.title,
-    inhalt: gelesen.inhalt,
-    abdruck: gelesen.abdruck,
+    inhalt: ordneModelleZu(gespeichert.inhalt, modelle).entwurf,
+    abdruck: gespeichert.abdruck,
     ...(entwurf.validUntil === undefined ? {} : { validUntil: entwurf.validUntil }),
     createdAt: entwurf.createdAt,
     ...(entwurf.status === "angelegt"
@@ -357,7 +378,14 @@ export const teamEntwurfAnlegen: RoutenAktion<"teamEntwurfAnlegen"> = async (k) 
     // Der Abdruck des gespeicherten Entwurfs, Zeichen für Zeichen aus der gespeicherten Zeile
     // gerechnet. Er muss dem Abdruck in der Spalte entsprechen; sonst sind Inhalt und Abdruck der
     // Zeile auseinandergelaufen, und dann wird nichts angelegt (fail-closed).
-    const gespeichert = await inhaltLesen(entwurf.content, modelle);
+    //
+    // **Ohne** Modell-Liste: Die Spalte entstand über genau diesen gespeicherten Inhalt, nachdem
+    // die Zuordnung der Modelle einmal darauf angewandt war. Ein zweites Zuordnen würde einen
+    // anderen Inhalt ergeben, sobald ein Modell inzwischen aus ist oder fehlt – der Abgleich würde
+    // dann nicht die Zeile prüfen, sondern die Modell-Liste, und ein offener Entwurf wäre nach dem
+    // Ausschalten eines Modells nie mehr anlegbar. Zugeordnet wird darum erst der anzulegende
+    // Inhalt, weiter unten.
+    const gespeichert = await inhaltLesen(entwurf.content);
     if (gespeichert.abdruck !== entwurf.digest) throw new PaiBotError("intern");
     const gesetzt = mitAbweichungen(gespeichert.inhalt, k.eingabe);
     if (!gesetzt.ok) {
