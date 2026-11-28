@@ -41,7 +41,8 @@ describe("entwurfSeite", () => {
     const { db } = await createTestDb();
     const daten = await entwurfSeite(db);
     expect(daten.entwuerfe).toEqual([]);
-    expect(daten.notAus).toBe(false);
+    // Eine blanke Datenbank hat noch keine Einstellungs-Zeile: Dann steht der Not-Aus an.
+    expect(daten.notAus).toBe(true);
     const kennungen = daten.vorlagen.map((v) => v.kennung);
     expect(kennungen).toContain("content-team");
     const content = daten.vorlagen.find((v) => v.kennung === "content-team");
@@ -90,9 +91,15 @@ describe("entwurfSeite", () => {
     expect((await repo.entwuerfe.get(db, entwurf.id))?.status).toBe("offen");
   });
 
-  it("der Not-Aus steht in den Daten der Seite", async () => {
+  it("der Not-Aus steht in den Daten der Seite; ohne Einstellungen steht er an", async () => {
+    // Fehlt die Einstellungs-Zeile, zeigt die Seite den Not-Aus als an – denselben Stand, mit dem
+    // das Tor rechnet. Sonst stünde hier ein Knopf, den die Aktion gleich darauf ablehnt.
+    //
+    // Gegenprobe: in `seite.ts` `?? true` wieder auf `?? false` setzen → dieser Test wird rot.
     const { db } = await createTestDb();
     await mitEntwurf(db);
+    expect((await entwurfSeite(db)).notAus).toBe(true);
+    await repo.settings.ensure(db);
     expect((await entwurfSeite(db)).notAus).toBe(false);
     await repo.settings.update(db, { killSwitch: true });
     expect((await entwurfSeite(db)).notAus).toBe(true);

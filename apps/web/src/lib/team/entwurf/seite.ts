@@ -127,6 +127,8 @@ export async function entwurfSeite(db: Database, jetzt = new Date()): Promise<En
   return {
     vorlagen: vorlagen.map(vorlageEintrag),
     entwuerfe,
-    notAus: einstellungen?.killSwitch ?? false,
+    // Fehlen die Einstellungen, zeigt die Seite den Not-Aus als an — denselben Stand, mit dem das
+    // Tor rechnet. Sonst stünde ein Knopf da, den die Aktion gleich darauf ablehnt.
+    notAus: einstellungen?.killSwitch ?? true,
   };
 }

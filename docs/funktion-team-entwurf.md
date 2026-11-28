@@ -59,6 +59,8 @@ Die Bilder zu den einzelnen Schritten stehen oben in der Anleitung (Beispiel-Dat
 | Not-Aus        | [Einstellungen](funktion-einstellungen.md) | Ist er an, lehnt das Tor das Öffnen einer neuen Vorschau und das Anlegen ab. Lesen, Ändern am offenen Entwurf, Verwerfen und Rückgängig gehen | aus                  |
 | Verfall        | –                                          | Nach dieser Zeit lässt sich der Entwurf nicht mehr anlegen                                                                                    | 7 Tage               |
 
+Sind die Einstellungen deiner Installation noch nicht angelegt oder nicht lesbar, gilt der Not-Aus als **an**: PaiBot sperrt dann das Öffnen einer Vorschau und das Anlegen, statt sie aus Mangel an Daten zu erlauben.
+
 ## So funktioniert es
 
 - Die Vorlagen liegen **als Dateien in der Installation**, nicht im Netz. Zum Anzeigen wird nichts abgerufen; die App käme auch ohne Internet an sie heran.
@@ -89,4 +91,5 @@ Die Bilder zu den einzelnen Schritten stehen oben in der Anleitung (Beispiel-Dat
 | Der Knopf „Team anlegen“ ist grau, darüber steht ein Hinweis                | Der Not-Aus ist an                                                             | Wie oben; den offenen Entwurf lesen und ändern, ihn verwerfen und „Rückgängig“ gehen weiter |
 | „Dieser Entwurf wurde schon benutzt.“ bei „Rückgängig“                      | Jemand hat einem der neuen Bots geschrieben                                    | Die Bots einzeln auf der Seite [Bots und Teams](funktion-bots-und-teams.md) löschen         |
 | Der Entwurf lässt sich nicht mehr anlegen, obwohl er noch da ist            | Die 7 Tage sind um                                                             | „Entwurf wieder öffnen“ und die Vorlage noch einmal nehmen                                  |
+| „PaiBot ist angehalten.“, obwohl der Not-Aus aus ist                        | Die Einstellungen der Installation fehlen oder sind nicht lesbar               | Die Einrichtung abschließen; hilft das nicht, ins Log von PaiBot schauen                    |
 | „Es gibt hier keine Vorlagen.“                                              | Im Installations-Abbild fehlt der Ordner mit den Vorlagen                      | Das Abbild neu bauen oder aktualisieren ([Aktualisieren](aktualisieren.md))                 |
