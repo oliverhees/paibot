@@ -80,6 +80,12 @@ export type StepEnd =
 export interface StepValue {
   end: StepEnd;
   messageId?: MessageId;
+  /**
+   * Abschluss-Grund des Motors aus dem letzten Schritt, der einen gemeldet hat (`stop`, `length`,
+   * `tool-calls`, …). Er wird beim Beenden des Laufs gespeichert; fehlt er, meldete der Motor
+   * keinen (Abbruch, Fehler, Ablehnung).
+   */
+  finishReason?: string;
 }
 
 /** Ohne angebotene Werkzeuge: ein Schritt, Text live. Mit: alle Schritte nur vorläufiger Text. */
@@ -93,6 +99,8 @@ interface StepResult {
   tokens: { input: number; output: number };
   messageId?: MessageId;
   model: ResolvedModel;
+  /** Abschluss-Grund des Motors dieses Schritts; fehlt, wenn der Motor keinen gemeldet hat. */
+  finishReason?: string;
 }
 
 /** Ein Wunsch-Ereignis des Motors ohne die Art. */
@@ -192,9 +200,12 @@ export async function runLoop(
   const runHistory: TurnMessage[] = [];
   let lastMessageId: MessageId | undefined;
   let lastModel: { route: Route; label: string } | undefined;
+  // Der Abschluss-Grund des zuletzt gemeldeten Schritts; ein Schritt ohne Meldung lässt ihn stehen.
+  let lastFinishReason: string | undefined;
   const withMessage = (end: StepEnd): StepValue => ({
     end,
     ...(lastMessageId === undefined ? {} : { messageId: lastMessageId }),
+    ...(lastFinishReason === undefined ? {} : { finishReason: lastFinishReason }),
   });
 
   // Alle Nachrichten dieses Laufs als „fremder Inhalt“ kennzeichnen, sobald die Anfrage oder ein
@@ -346,6 +357,7 @@ export async function runLoop(
 
     lastModel = { route: value.model.route, label: value.model.label };
     if (value.messageId !== undefined) lastMessageId = value.messageId;
+    if (value.finishReason !== undefined) lastFinishReason = value.finishReason;
     await kennzeichne(untrusted);
     if (value.end.kind !== "succeeded" || value.calls.length === 0) return withMessage(value.end);
 
@@ -558,6 +570,7 @@ async function runStep(s: StepInput): Promise<{ value: StepResult; result: Recei
     tokens,
     model: s.input.model,
     ...(messageId === undefined ? {} : { messageId }),
+    ...(finish === undefined ? {} : { finishReason: finish.finishReason }),
   };
   const result: ReceiptResult =
     end.kind === "succeeded"
@@ -948,7 +961,11 @@ async function recordDenial(
   return closed ? code : undefined;
 }
 
-/** Statuswechsel und Ereignisse in einer Transaktion; `false`, wenn der Lauf schon beendet war. */
+/**
+ * Statuswechsel und Ereignisse in einer Transaktion; `false`, wenn der Lauf schon beendet war.
+ * `finishReason` ist der Abschluss-Grund des Motors; er wird in derselben Transaktion gespeichert,
+ * die den Lauf schließt, damit nie ein beendeter Lauf ohne seinen Grund dasteht.
+ */
 export async function closeRun(
   db: Database,
   run: Run,
@@ -956,6 +973,7 @@ export async function closeRun(
   code: ErrorCode | undefined,
   events: (tx: Database) => Promise<void>,
   now: Date = new Date(),
+  finishReason?: string,
 ): Promise<boolean> {
   try {
     await write(() =>
@@ -964,6 +982,7 @@ export async function closeRun(
           status,
           now,
           ...(code === undefined ? {} : { errorCode: code }),
+          ...(finishReason === undefined ? {} : { finishReason }),
         });
         await events(tx);
       }),

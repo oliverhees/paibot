@@ -115,7 +115,7 @@ async function runSteps(runId: RunId, deps: RunDeps, signal: AbortSignal): Promi
     const end = await runLoop(context, deps, tuning, guard);
     if (end.end.kind === "lost") return current(db, runId);
     if (end.end.kind === "denied") return { runId, status: "denied", code: end.end.code };
-    const finished = await finishRun(db, context.run, end.end, clock.now());
+    const finished = await finishRun(db, context.run, end.end, clock.now(), end.finishReason);
     if (finished === undefined) return current(db, runId);
     return { ...finished, ...(end.messageId === undefined ? {} : { messageId: end.messageId }) };
   } finally {
@@ -155,10 +155,19 @@ async function finishRun(
   run: Run,
   end: StepEnd,
   now: Date,
+  finishReason?: string,
 ): Promise<RunOutcome | undefined> {
   const conversationId = run.conversationId;
   if (end.kind === "succeeded") {
-    const done = await closeRun(db, run, "succeeded", undefined, async () => undefined, now);
+    const done = await closeRun(
+      db,
+      run,
+      "succeeded",
+      undefined,
+      async () => undefined,
+      now,
+      finishReason,
+    );
     return done ? { runId: run.id, status: "succeeded" } : undefined;
   }
   if (end.kind === "cancelled") {
@@ -176,6 +185,7 @@ async function finishRun(
         });
       },
       now,
+      finishReason,
     );
     return done ? cancelled(run.id, code) : undefined;
   }
@@ -201,6 +211,7 @@ async function finishRun(
       });
     },
     now,
+    finishReason,
   );
   return done ? { runId: run.id, status: "failed", code } : undefined;
 }

@@ -1191,6 +1191,41 @@ describe("Chat ohne Werkzeuge", () => {
   });
 });
 
+describe("Abschluss-Grund des Motors", () => {
+  // Der Grund des letzten Schritts, der einen meldete, steht nach dem Lauf am Lauf. Er wird in
+  // derselben Transaktion geschrieben, die den Lauf schließt – ein beendeter Lauf ohne Grund
+  // soll es nicht geben.
+  const grund = async (env: Env, runId: RunId) =>
+    (await repo.runs.auftragStand(env.db, runId))?.finishReason;
+
+  // Gegenprobe: `finishReason` in `ausfuehren.ts` nicht an `finishRun` übergeben → rot (null).
+  it("Lauf ohne Werkzeuge: Grund „stop“ am Lauf gespeichert", async () => {
+    const env = await setup(SCRIPTS.nurText, { tools: false });
+    const { runId, outcome } = await env.ask();
+    expect(outcome).toMatchObject({ status: "succeeded" });
+    expect(await grund(env, runId)).toBe("stop");
+  });
+
+  // Gegenprobe: in `runStep` statt des gemeldeten Grundes fest `"tool-calls"` setzen → rot.
+  it("Aufruf, dann Antwort: gespeichert wird der Grund des letzten Schritts, nicht „tool-calls“", async () => {
+    const env = await setup(SCRIPTS.zweiSchritteMitAufruf, {
+      tools: { allowedByR010: "test_lesen" },
+    });
+    const { runId, outcome } = await env.ask();
+    expect(outcome).toMatchObject({ status: "succeeded" });
+    expect(chats()).toHaveLength(3);
+    expect(await grund(env, runId)).toBe("stop");
+  });
+
+  // Gegenprobe: `finishReason` nur im Zweig `succeeded` von `finishRun` durchreichen → rot (null).
+  it("Lauf am Ende der Schritte: Grund „tool-calls“ auch am gescheiterten Lauf gespeichert", async () => {
+    const env = await setup(SCRIPTS.endlos, { tools: { allowedByR010: "test_lesen" } });
+    const { runId, outcome } = await env.ask();
+    expect(outcome).toMatchObject({ status: "failed", code: "schritte_aufgebraucht" });
+    expect(await grund(env, runId)).toBe("tool-calls");
+  });
+});
+
 describe("Denk-Text", () => {
   // Der echte Motor gibt Denk-Text gar nicht heraus; die Steuerung verwirft ihn zusätzlich
   // (Gegenprobe mit Motor-Attrappe in `schleife-attrappe.test.ts`).
