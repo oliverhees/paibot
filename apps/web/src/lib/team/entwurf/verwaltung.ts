@@ -131,9 +131,13 @@ async function zuAnsicht(
   //    Oberfläche schickte ihn als `seenDigest`, und das Tor lehnte mit „Entwurf veraltet“ ab,
   //    obwohl sich an der Zeile nichts geändert hat. Weicht er von der Spalte ab, sind Inhalt und
   //    Abdruck der Zeile auseinandergelaufen: dann nichts zeigen (fail-closed).
-  // 2. Der **angezeigte Inhalt** wird zugeordnet, denn die Vorschau soll den Rückfall auf
-  //    „wie Pai“ sehen, bevor jemand anlegt. Angelegt wird später aus derselben Zeile mit
-  //    derselben Zuordnung (`teamEntwurfAnlegen`).
+  // 2. Der **angezeigte Inhalt** wird zugeordnet, damit die Antwort den Entwurf so beschreibt, wie
+  //    er heute entstünde: Ein Modell, das es nicht mehr gibt, steht hier schon als „wie Pai“ und
+  //    nicht als eine Kennung, die niemand mehr auflösen kann. Angelegt wird später aus derselben
+  //    Zeile mit derselben Zuordnung (`teamEntwurfAnlegen`). Die Vorschau **zeigt** das Modell
+  //    heute noch nicht (`packages/ui/src/teams/Entwurf.tsx`; sichtbar wird es erst im Steckbrief
+  //    des angelegten Bots, `packages/ui/src/teams/Steckbrief.tsx`) – die Zuordnung gehört
+  //    trotzdem hierher, weil sie den Inhalt der Antwort betrifft, nicht ihre Darstellung.
   const gespeichert = await inhaltLesen(entwurf.content);
   if (gespeichert.abdruck !== entwurf.digest) throw new PaiBotError("intern");
   return {

@@ -93,8 +93,14 @@ export type VorschauErgebnis =
 
 /**
  * Prüft den Inhalt der Vorschau und rechnet seinen Abdruck. Beides läuft im Browser mit demselben
- * Format wie auf dem Server (nur Web Crypto, kein Netz): Der Abdruck gehört damit zu genau dem
- * Inhalt, den der Besitzer gesehen hat, und der Server lehnt jede Abweichung ab.
+ * Format wie auf dem Server (nur Web Crypto, kein Netz).
+ *
+ * Der **Abdruck gehört nicht in die Anfrage**: Die Seite schickt den Abdruck der gespeicherten
+ * Zeile (`EntwurfAnsicht.abdruck`) und dazu ihre Abweichungen; was sie anlegt, bildet der Server
+ * selbst. Gebraucht wird hier allein `ok`/`stelle` – die Vorab-Prüfung, die eine zu lange
+ * Anweisung oder einen leeren Namen nennt, bevor eine Anfrage hinausgeht. Der Abdruck bleibt im
+ * Ergebnis, weil die Funktion rein ist und ihre Tests ihn als Bindung an den Inhalt prüfen; er
+ * wird auf dem Weg zum Server nicht benutzt.
  */
 export async function geprueftMitAbdruck(inhalt: TeamEntwurf): Promise<VorschauErgebnis> {
   const geprueft = await pruefeEntwurf(inhalt);
