@@ -147,6 +147,14 @@ Zwei Prüfungen in `.github/workflows/ci.yml` messen, ob das Projekt Geheimnisse
 
 Die Tests dazu stehen in `tools/lint-regeln/src/doku-check.test.ts`.
 
+## Besitzer sicherheitsrelevanter Dateien (CODEOWNERS)
+
+`.github/CODEOWNERS` verlangt eine Freigabe von `@oliverhees` für Dateien, bei denen ein Pull Request (auch aus einem Fork) sonst unbemerkt eine eigene Fassung mitbringen könnte: `.github/` (Workflows, Vorlagen), die Ausnahme-Listen der Sicherheits-Scanner (`.gitleaks.toml`, `.trivyignore*`), `deploy/` (Compose-Stack, Geheimnisse) und die Vertragsdateien des Tors (`packages/gate/`, `packages/shared/src/tor-fassung-*.ts`).
+
+`pnpm codeowners:check` (`scripts/codeowners-check.mjs`) prüft, dass jedes Muster in `.github/CODEOWNERS` zu mindestens einem vorhandenen Pfad passt; die CI führt das bei jedem Pull Request aus. Tests dazu stehen in `tools/lint-regeln/src/codeowners-check.test.ts`.
+
+**Wichtig:** Damit GitHub die Freigabepflicht tatsächlich durchsetzt, muss im Regelsatz von `main` die Einstellung „Require review from Code Owners“ eingeschaltet sein. Das ist eine Einstellung auf GitHub, keine Datei in diesem Repo, und muss vom Besitzer des Repositorys einmal gesetzt werden.
+
 ## Neue Entwickler-Seite anlegen
 
 1. `docs/entwickler/VORLAGE.md` nach `docs/entwickler/<name>.md` kopieren; `<name>` wie bei `docs/funktion-<name>.md`.
