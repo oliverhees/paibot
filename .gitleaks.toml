@@ -22,6 +22,6 @@ description = "Erfundene Test-Werte in Testdateien, Korpus des Tors und Browser-
 targetRules = ["generic-api-key"]
 paths = [
   '''\.test\.(ts|tsx|mjs)$''',
-  '''^packages/gate/src/fassungen/fassung-\d+\.korpus\.json$''',
-  '''^scripts/apps-browser\.mjs$''',
+  '''(^|/)packages/gate/src/fassungen/fassung-\d+\.korpus\.json$''',
+  '''(^|/)scripts/apps-browser\.mjs$''',
 ]
