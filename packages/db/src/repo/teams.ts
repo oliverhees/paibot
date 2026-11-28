@@ -19,7 +19,7 @@ import {
   type TeamId,
   t,
 } from "@paibot/shared";
-import { asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import type { Database } from "../client";
 import { bots, teamEntwuerfe, teams } from "../schema";
 import type { ENTWURF_STATUS, FADEN_ABNAHMEN, TEAM_ZUSAMMENARBEIT } from "../schema/werte";
@@ -201,10 +201,24 @@ export function wechselErlaubt(von: EntwurfStand, nach: EntwurfStand): boolean {
   return (ENTWURF_WECHSEL[von] as readonly EntwurfStand[]).includes(nach);
 }
 
+/** Der Entwurf steht nicht so da, wie der Wechsel es braucht: abgelehnt, nichts geändert. */
+function nichtOffen(): PaiBotError {
+  return new PaiBotError("abgelehnt", {
+    text: t("teams.fehler.entwurf_nicht_offen"),
+    ausweg: t("teams.fehler.entwurf_nicht_offen.ausweg"),
+  });
+}
+
 /**
  * Setzt den Stand eines Entwurfs, aber nur in der erlaubten Reihenfolge (`ENTWURF_WECHSEL`). Ein
  * verbotener Wechsel meldet `abgelehnt` und ändert nichts; den Entwurf gibt es nicht: `undefined`.
  * `actionId` wird je Stand in die passende Spalte geschrieben (angelegt bzw. zurückgenommen).
+ *
+ * Der gelesene Stand steht in der Bedingung des UPDATE. Sonst gewinnt bei zwei gleichzeitigen
+ * Wechseln der spätere Schreibzugriff, auch wenn er von einem Stand ausgeht, den es nicht mehr
+ * gibt: Ein Verwerfen, das neben dem Anlegen läuft, würde ein bereits angelegtes Team auf
+ * `verworfen` setzen, und „Rückgängig als Ganzes“ wäre dauerhaft weg (es verlangt `angelegt`).
+ * Keine betroffene Zeile heißt darum dasselbe wie ein verbotener Wechsel: abgelehnt.
  */
 export async function entwurfStandSetzen(
   db: Database,
@@ -218,12 +232,7 @@ export async function entwurfStandSetzen(
     .where(eq(teamEntwuerfe.id, id))
     .limit(1);
   if (vorher === undefined) return undefined;
-  if (!wechselErlaubt(vorher.status, nach)) {
-    throw new PaiBotError("abgelehnt", {
-      text: t("teams.fehler.entwurf_nicht_offen"),
-      ausweg: t("teams.fehler.entwurf_nicht_offen.ausweg"),
-    });
-  }
+  if (!wechselErlaubt(vorher.status, nach)) throw nichtOffen();
   const [row] = await uebersetzen(
     () =>
       db
@@ -239,9 +248,10 @@ export async function entwurfStandSetzen(
                 : {}),
           updatedAt: sql`pg_catalog.now()`,
         })
-        .where(eq(teamEntwuerfe.id, id))
+        .where(and(eq(teamEntwuerfe.id, id), eq(teamEntwuerfe.status, vorher.status)))
         .returning({ status: teamEntwuerfe.status }),
     standardFehler,
   );
-  return row?.status;
+  if (row === undefined) throw nichtOffen();
+  return row.status;
 }

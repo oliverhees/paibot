@@ -69,8 +69,11 @@ describe("entwurfSeite", () => {
     const entwurf = await mitEntwurf(db, new Date(Date.now() - 1));
     const daten = await entwurfSeite(db);
     expect(daten.entwuerfe[0]?.stand).toBe("verworfen");
-    // Der Verfall ist festgeschrieben, nicht nur anders angezeigt.
-    expect((await repo.entwuerfe.get(db, entwurf.id))?.status).toBe("verfallen");
+    // Die Seite liest nur: Der Verfall wirkt in der Anzeige, geschrieben wird er nicht. Sonst
+    // änderte ein Anzeige-Pfad Daten, ohne Tor-Entscheidung und ohne Beleg.
+    expect((await repo.entwuerfe.get(db, entwurf.id))?.status).toBe("offen");
+    // Er zählt trotzdem nicht mehr gegen die Grenze „höchstens N offen“.
+    expect(await repo.entwuerfe.zaehleOffen(db)).toBe(0);
   });
 
   it("Gegenprobe: innerhalb der Frist bleibt derselbe Entwurf offen", async () => {
@@ -83,7 +86,8 @@ describe("entwurfSeite", () => {
     expect((await entwurfSeite(db, new Date(Date.now() + 8 * TAG))).entwuerfe[0]?.stand).toBe(
       "verworfen",
     );
-    expect((await repo.entwuerfe.get(db, entwurf.id))?.status).toBe("verfallen");
+    // Auch zweimal gelesen bleibt die Zeile, wie sie ist – lesen schreibt nicht.
+    expect((await repo.entwuerfe.get(db, entwurf.id))?.status).toBe("offen");
   });
 
   it("der Not-Aus steht in den Daten der Seite", async () => {

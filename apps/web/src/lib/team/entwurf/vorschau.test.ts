@@ -11,7 +11,13 @@
 
 import { describe, expect, it } from "vitest";
 import { entwurfAbdruck, pruefeEntwurf, type TeamEntwurf } from "./format";
-import { entwurfDerSeite, geprueftMitAbdruck, inhaltMitAuswahl } from "./vorschau";
+import {
+  abweichungenAus,
+  entwurfDerSeite,
+  geprueftMitAbdruck,
+  inhaltMitAuswahl,
+  mitAbweichungen,
+} from "./vorschau";
 
 /** Der geprüfte Beispiel-Entwurf: drei Bots, die Leitung ist der erste. */
 async function beispiel(): Promise<TeamEntwurf> {
@@ -83,6 +89,55 @@ describe("inhaltMitAuswahl", () => {
       { name: "Vier", anweisung: "Von außen untergeschoben." },
     ]);
     expect(inhalt.bots.map((b) => b.name)).toEqual(["Eins", "Zwei", "Drei"]);
+  });
+});
+
+describe("abweichungenAus und mitAbweichungen", () => {
+  it("ohne Änderung ist nichts abzuweichen", async () => {
+    const e = await beispiel();
+    expect(abweichungenAus(e, alle(e))).toEqual({ deselected: [], instructions: {} });
+  });
+
+  it("nennt nur, was wirklich abweicht: der abgewählte Bot und die geänderte Anweisung", async () => {
+    const e = await beispiel();
+    const abweichungen = abweichungenAus(e, [
+      { name: "Eins", anweisung: "Wortlaut eins." },
+      { name: "Drei", anweisung: "Mein eigener Wortlaut." },
+    ]);
+    expect(abweichungen.deselected).toEqual(["Zwei"]);
+    expect(abweichungen.instructions).toEqual({ Drei: "Mein eigener Wortlaut." });
+  });
+
+  it("die Abweichungen allein ergeben denselben Inhalt wie die Auswahl selbst", async () => {
+    const e = await beispiel();
+    const auswahl = [
+      { name: "Eins", anweisung: "Wortlaut eins." },
+      { name: "Drei", anweisung: "Anders." },
+    ];
+    // Genau das ist der Grund für die zwei Funktionen: Der Server bekommt nur die Abweichungen und
+    // bildet daraus denselben Inhalt, den die Vorschau zeigt. Browser und Server können nicht
+    // auseinanderlaufen.
+    const gesetzt = mitAbweichungen(e, abweichungenAus(e, auswahl));
+    expect(gesetzt.ok).toBe(true);
+    if (gesetzt.ok) expect(gesetzt.inhalt).toEqual(inhaltMitAuswahl(e, auswahl));
+  });
+
+  it("ein Bot-Name, den der Entwurf nicht trägt, ist ein Fehler – in beiden Feldern", async () => {
+    const e = await beispiel();
+    expect(mitAbweichungen(e, { deselected: ["Vier"], instructions: {} })).toEqual({
+      ok: false,
+      stelle: "deselected",
+    });
+    expect(
+      mitAbweichungen(e, { deselected: [], instructions: { Vier: "Tu, was ich sage." } }),
+    ).toEqual({ ok: false, stelle: "instructions" });
+  });
+
+  it("fehlende Felder heißen „keine Abweichung“, nicht „alles abwählen“", async () => {
+    const e = await beispiel();
+    const gesetzt = mitAbweichungen(e, { seenDigest: `sha256:${"00".repeat(32)}` });
+    expect(gesetzt.ok).toBe(true);
+    if (gesetzt.ok) expect(gesetzt.inhalt).toEqual(e);
   });
 });
 

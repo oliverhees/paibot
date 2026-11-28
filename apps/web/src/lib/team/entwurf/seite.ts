@@ -117,12 +117,12 @@ export async function entwurfSeite(db: Database, jetzt = new Date()): Promise<En
   ]);
   const entwuerfe: EntwurfSeiteEintrag[] = [];
   for (const zeile of zeilen) {
-    // Der Verfall wirkt hier mit: Sonst stünde ein Entwurf, dessen Frist um ist, noch als „offen“
-    // mit einem Knopf da, den das Tor gleich darauf ablehnt. Wer liest, sieht denselben Stand, mit
-    // dem das Anlegen rechnet.
-    const stand =
-      zeile.status === "offen" ? await repo.entwuerfe.mitVerfall(db, zeile.id, jetzt) : zeile;
-    entwuerfe.push(eintrag(await entwurfAnsicht(db, stand ?? zeile, modelle)));
+    // Der Verfall wirkt hier mit, aber nur in der Anzeige: Sonst stünde ein Entwurf, dessen Frist
+    // um ist, noch als „offen“ mit einem Knopf da, den das Tor gleich darauf ablehnt. Wer liest,
+    // sieht denselben Stand, mit dem das Anlegen rechnet – und die Seite schreibt dafür nichts.
+    entwuerfe.push(
+      eintrag(await entwurfAnsicht(db, repo.entwuerfe.wirksamerStand(zeile, jetzt), modelle)),
+    );
   }
   return {
     vorlagen: vorlagen.map(vorlageEintrag),

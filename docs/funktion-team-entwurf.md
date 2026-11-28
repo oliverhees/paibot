@@ -63,7 +63,7 @@ Die Bilder zu den einzelnen Schritten stehen oben in der Anleitung (Beispiel-Dat
 
 - Die Vorlagen liegen **als Dateien in der Installation**, nicht im Netz. Zum Anzeigen wird nichts abgerufen; die App käme auch ohne Internet an sie heran.
 - Jeder Schritt geht durch das Tor und bekommt zwei [Belege](funktion-belege.md) – einen für die Entscheidung und einen für das Ergebnis: Vorschau öffnen, verwerfen, anlegen, zurücknehmen ([Das Tor](funktion-tor.md)).
-- Beim Anlegen schickt die Seite den Inhalt mit, den sie dir gezeigt hat, und dazu dessen Fingerabdruck. Der Server rechnet den Abdruck selbst nach. Stimmen beide nicht überein, legt er nichts an. So bestätigst du genau das, was auf dem Schirm stand – und beide Abdrücke stehen im Beleg.
+- Beim Anlegen schickt die Seite **keinen Inhalt**, sondern nur, was du geändert hast: welche Bots du abgewählt hast und welche Anweisungen du neu geschrieben hast. Dazu kommt der Fingerabdruck des Entwurfs, der dir gezeigt wurde. Den Rest nimmt der Server aus dem gespeicherten Entwurf und rechnet dessen Abdruck selbst. Passt der Abdruck nicht – hat sich der Entwurf also inzwischen geändert –, legt er nichts an. So bestätigst du genau das, was auf dem Schirm stand, und beide Abdrücke stehen im Beleg.
 - Team, Bots und der Vermerk, was zu diesem Entwurf gehört, entstehen in **einer** Datenbank-Transaktion. Es gibt keinen Zwischenstand mit halbem Team.
 - „Rückgängig“ prüft vorher, ob mit den neuen Bots schon gearbeitet wurde: ein Lauf, eine Nachricht, ein Faden im neuen Team oder eine Änderung an einem der Teile. Trifft etwas davon zu, lehnt das Tor ab.
 - Ein Bot-Name, der mit „Team “ beginnt, wird abgelehnt: Er würde sich wie die Anrede eines ganzen Teams lesen.
@@ -75,7 +75,7 @@ Die Bilder zu den einzelnen Schritten stehen oben in der Anleitung (Beispiel-Dat
 - Ein Team aus einem Zuruf an Pai („bau mir ein Team für …“) ist geplant und noch nicht gebaut. Entwürfe kommen bisher nur aus einer Vorlage.
 - „Zusammenarbeit: Leitung führt“ und die Abnahme werden gespeichert und angezeigt; **ausgeführt werden sie noch nicht** (geplant, siehe [Bots und Teams](funktion-bots-und-teams.md)). In einem Team antwortet heute jeder Bot für sich.
 - Der Name des Teams und die Namen der Bots lassen sich in der Vorschau nicht ändern; Häkchen und Anweisung schon. Umbenennen geht nachher auf der Seite des Teams.
-- Ein Entwurf verfällt nach 7 Tagen. Danach ist er nur noch zum Nachlesen da; einen neuen öffnest du aus derselben Vorlage.
+- Ein Entwurf verfällt nach 7 Tagen. Danach ist er nur noch zum Nachlesen da; einen neuen öffnest du aus derselben Vorlage. Ein verfallener Entwurf belegt keinen der fünf Plätze für offene Entwürfe mehr.
 - „Rückgängig“ gibt es nur für das ganze Team. Einen einzelnen Bot daraus entfernst du auf der Seite [Bots und Teams](funktion-bots-und-teams.md).
 
 ## Fehlerbehebung

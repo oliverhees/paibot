@@ -21,13 +21,13 @@ import { nacheinander } from "../../teams/reihe";
 import {
   ENTWURF_GRENZEN,
   type EntwurfBot,
-  entwurfAbdruck,
   type ModellEintrag,
   pruefeEntwurf,
   type TeamEntwurf,
   WIE_PAI,
 } from "./format";
 import { ladeVorlage, ladeVorlagen, type TeamVorlage } from "./vorlagen";
+import { mitAbweichungen } from "./vorschau";
 
 /** Format, in dem Entwürfe geschrieben werden; es steht in jeder Zeile der Tabelle. */
 export const ENTWURF_FORMAT_FASSUNG = 2;
@@ -175,10 +175,15 @@ export const teamEntwuerfeListe: RoutenAktion<"teamEntwuerfeListe"> = async (k) 
   };
 };
 
-/** `GET /api/team-entwuerfe/:id`: ein Entwurf. Der Verfall wirkt beim Lesen mit. */
+/**
+ * `GET /api/team-entwuerfe/:id`: ein Entwurf. Der Verfall wirkt in der Antwort mit, aber nur dort:
+ * Die Route verändert nichts (`veraendernd: false`), also rechnet sie den geltenden Stand und
+ * schreibt ihn nicht. Geschrieben wird er im Anlegen, in der Ausführung der Aktion.
+ */
 export const teamEntwurfLesen: RoutenAktion<"teamEntwurfLesen"> = async (k) => {
-  const entwurf = await repo.entwuerfe.mitVerfall(k.db, entwurfsId(k.params));
-  if (entwurf === undefined) throw new PaiBotError("nicht_gefunden");
+  const zeile = await repo.entwuerfe.get(k.db, entwurfsId(k.params));
+  if (zeile === undefined) throw new PaiBotError("nicht_gefunden");
+  const entwurf = repo.entwuerfe.wirksamerStand(zeile);
   return { daten: { entwurf: await zuAnsicht(k.db, entwurf, await modellListe(k.db)) } };
 };
 
@@ -328,11 +333,16 @@ async function vorhabenAus(db: Database, inhalt: TeamEntwurf): Promise<Vorhaben>
 /**
  * `POST /api/team-entwuerfe/:id/anlegen`: legt Team und Bots in **einer** Transaktion an.
  *
- * Die Seite schickt den Inhalt mit, den sie zeigt (`content`): eine geänderte Anweisung, ein
- * abgewählter Bot. Der Server prüft ihn mit dem Format und rechnet seinen Abdruck selbst; der
- * Abdruck aus der Anfrage (`seenDigest`) muss dazu passen, sonst lehnt das Tor mit
- * „Entwurf veraltet“ ab (Vorbedingung „Entwurf-Fassung passt“). Beide Abdrücke stehen damit in der
- * Entscheidung, und die Transaktion schreibt genau diesen Inhalt in den Entwurf.
+ * Aus der Anfrage kommt **kein Inhalt**, nur die Auswahl der Vorschau: `deselected` lässt Bots weg,
+ * `instructions` ersetzt Anweisungen. Den anzulegenden Inhalt bildet der Server aus der
+ * gespeicherten Zeile und diesen Abweichungen (`mitAbweichungen`, dieselbe Funktion wie die
+ * Vorschau) und prüft ihn danach noch einmal mit dem Format.
+ *
+ * Deshalb kommen die beiden Abdrücke der Entscheidung aus verschiedenen Quellen: `entwurfDigest`
+ * ist der Abdruck der **gespeicherten** Zeile, aus der Datenbank gerechnet, `seenEntwurfDigest` der
+ * Abdruck, den der Besitzer in der Vorschau gesehen hat. Stimmen sie nicht überein, hat sich die
+ * Zeile unter ihm geändert, und das Tor lehnt mit „Entwurf veraltet“ ab (Vorbedingung
+ * „Entwurf-Fassung passt“).
  *
  * Reihe (`nacheinander`): Die gezählte Zahl der Bots muss bis zum Einfügen gelten. Über Prozesse
  * hinweg hält zusätzlich die Sperre der Datenbank (`repo.entwuerfe.anwenden`).
@@ -344,8 +354,18 @@ export const teamEntwurfAnlegen: RoutenAktion<"teamEntwurfAnlegen"> = async (k) 
     const entwurf = await repo.entwuerfe.mitVerfall(k.db, entwurfId);
     if (entwurf === undefined) throw new PaiBotError("nicht_gefunden");
 
-    const roh = k.eingabe.content === undefined ? entwurf.content : k.eingabe.content;
-    const geprueft = await pruefeEntwurf(roh, { modelle });
+    // Der Abdruck des gespeicherten Entwurfs, Zeichen für Zeichen aus der gespeicherten Zeile
+    // gerechnet. Er muss dem Abdruck in der Spalte entsprechen; sonst sind Inhalt und Abdruck der
+    // Zeile auseinandergelaufen, und dann wird nichts angelegt (fail-closed).
+    const gespeichert = await inhaltLesen(entwurf.content, modelle);
+    if (gespeichert.abdruck !== entwurf.digest) throw new PaiBotError("intern");
+    const gesetzt = mitAbweichungen(gespeichert.inhalt, k.eingabe);
+    if (!gesetzt.ok) {
+      throw new PaiBotError("eingabe_ungueltig", {
+        felder: [{ feld: `${gesetzt.stelle}: unbekannter_bot`, code: "ungueltig" as const }],
+      });
+    }
+    const geprueft = await pruefeEntwurf(gesetzt.inhalt, { modelle });
     if (!geprueft.ok) {
       // Der Grund jeder Fundstelle steht im Feldnamen (`bots[1].anweisung: zu_lang`): Die Codes des
       // Formats sind feiner als die der API-Hülle, und der Besitzer soll die Stelle sehen.
@@ -357,7 +377,6 @@ export const teamEntwurfAnlegen: RoutenAktion<"teamEntwurfAnlegen"> = async (k) 
       });
     }
     const inhalt = geprueft.entwurf;
-    const abdruck = await entwurfAbdruck(inhalt);
     const vorhaben = await vorhabenAus(k.db, inhalt);
     const einstellungen = await repo.settings.get(k.db);
     const botsVorher = await repo.bots.count(k.db);
@@ -367,7 +386,7 @@ export const teamEntwurfAnlegen: RoutenAktion<"teamEntwurfAnlegen"> = async (k) 
       { type: "team.entwurf_anlegen", target: { entwurfId } },
       {
         entwurfOffen: entwurf.status === "offen",
-        entwurfDigest: abdruck,
+        entwurfDigest: gespeichert.abdruck,
         seenEntwurfDigest: k.eingabe.seenDigest,
         namesFree: vorhaben.namesFree,
         modelsAvailable: vorhaben.modelsAvailable,

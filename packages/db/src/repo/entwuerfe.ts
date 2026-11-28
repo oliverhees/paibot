@@ -33,7 +33,7 @@ import {
   t,
   toIsoTime,
 } from "@paibot/shared";
-import { and, asc, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, gt, gte, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Database } from "../client";
 import {
   bots as botsTabelle,
@@ -48,8 +48,10 @@ import type { ENTWURF_HERKUENFTE, TEAM_ANLAGE_ARTEN } from "../schema/werte";
 import { BOTS_LOCK_KEY, TEAMS_LOCK_KEY } from "../sperren";
 import * as bots from "./bots";
 import { standardFehler, uebersetzen } from "./fehler";
+// Nur der Typ benannt: Jeder Aufruf läuft über den Namensraum `teams`, damit
+// `apps/web/src/gate-pflicht-quelltext.test.ts` den mittelbaren Schreibzugriff sieht.
+import type { EntwurfStand } from "./teams";
 import * as teams from "./teams";
-import { type EntwurfStand, entwurfStandSetzen } from "./teams";
 import { withTransaction } from "./transaktion";
 
 export type EntwurfHerkunft = (typeof ENTWURF_HERKUENFTE)[number];
@@ -215,13 +217,34 @@ export async function list(db: Database): Promise<Entwurf[]> {
   return rows.map(toEntwurf);
 }
 
-/** Wie viele Entwürfe offen sind (Fakt `offeneEntwuerfe` der Grenze G-34). */
-export async function zaehleOffen(db: Database): Promise<number> {
+/**
+ * Wie viele Entwürfe offen sind (Fakt `offeneEntwuerfe` der Grenze G-34). Ein Entwurf, dessen Frist
+ * um ist, zählt nicht mit: Er ist nicht mehr anlegbar, und sonst sperrten fünf abgelaufene Zeilen
+ * das Erstellen für immer. Gezählt wird, was gilt – ohne dafür zu schreiben.
+ */
+export async function zaehleOffen(db: Database, jetzt: Date = new Date()): Promise<number> {
   const [row] = await db
     .select({ anzahl: sql<number>`count(*)::int` })
     .from(teamEntwuerfe)
-    .where(eq(teamEntwuerfe.status, "offen"));
+    .where(
+      and(
+        eq(teamEntwuerfe.status, "offen"),
+        or(isNull(teamEntwuerfe.validUntil), gt(teamEntwuerfe.validUntil, jetzt)),
+      ),
+    );
   return row?.anzahl ?? 0;
+}
+
+/**
+ * Der Stand, der **gilt**: `verfallen`, sobald die Frist eines offenen Entwurfs um ist. Rein, ohne
+ * Datenbank – damit Lese-Pfade (Seite, Lese-Route) denselben Stand zeigen, mit dem das Anlegen
+ * rechnet, **ohne** dafür zu schreiben. Geschrieben wird der Verfall allein im Anlegen
+ * (`mitVerfall`), also in der Ausführung einer Aktion mit Beleg.
+ */
+export function wirksamerStand(entwurf: Entwurf, jetzt: Date = new Date()): Entwurf {
+  if (entwurf.status !== "offen" || entwurf.validUntil === undefined) return entwurf;
+  if (new Date(entwurf.validUntil).getTime() > jetzt.getTime()) return entwurf;
+  return { ...entwurf, status: "verfallen" };
 }
 
 /** Wie viele Entwürfe seit `ab` entstanden sind (Fakt `entwuerfeHeute` der Grenze G-34). */
@@ -248,7 +271,7 @@ export async function mitVerfall(
   if (entwurf === undefined) return undefined;
   if (entwurf.status !== "offen" || entwurf.validUntil === undefined) return entwurf;
   if (new Date(entwurf.validUntil).getTime() > jetzt.getTime()) return entwurf;
-  await entwurfStandSetzen(db, id, "verfallen");
+  await teams.entwurfStandSetzen(db, id, "verfallen");
   return get(db, id);
 }
 
@@ -405,7 +428,7 @@ export async function anwenden(db: Database, eingabe: AnwendenEingabe): Promise<
     // (`packages/db/src/rollen.ts`: „Inhalt und Abdruck eines Entwurfs ändert die App nie“). Was
     // wirklich angelegt wurde, steht in den Zeilen selbst, in `team_anlagen` und als Abdruck im
     // Beleg der Aktion.
-    await entwurfStandSetzen(tx, eingabe.entwurfId, "angelegt", eingabe.actionId);
+    await teams.entwurfStandSetzen(tx, eingabe.entwurfId, "angelegt", eingabe.actionId);
 
     return { team, bots: angelegt };
   });
@@ -443,14 +466,14 @@ export async function zuruecknehmen(
     for (const teamId of teamIds) {
       if (!(await teams.remove(tx, teamId))) throw new PaiBotError("nicht_gefunden");
     }
-    await entwurfStandSetzen(tx, entwurfId, "zurueckgenommen", actionId);
+    await teams.entwurfStandSetzen(tx, entwurfId, "zurueckgenommen", actionId);
     return { bots: botIds, teams: teamIds };
   });
 }
 
 /** Verwirft einen offenen Entwurf; der Inhalt bleibt lesbar. */
 export async function verwerfen(db: Database, id: EntwurfId): Promise<EntwurfStand | undefined> {
-  return entwurfStandSetzen(db, id, "verworfen");
+  return teams.entwurfStandSetzen(db, id, "verworfen");
 }
 
 /** Nur für Tests und die Oberfläche: Zahl der Zeilen, die ein Entwurf angelegt hat. */

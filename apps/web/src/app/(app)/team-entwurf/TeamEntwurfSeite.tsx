@@ -19,6 +19,7 @@ import { useState } from "react";
 import { apiFetch } from "../../../lib/api/client";
 import type { EntwurfSeiteDaten, EntwurfSeiteEintrag } from "../../../lib/team/entwurf/seite";
 import {
+  abweichungenAus,
   entwurfDerSeite,
   geprueftMitAbdruck,
   inhaltMitAuswahl,
@@ -55,9 +56,12 @@ export function TeamEntwurfSeite({ daten }: { daten: EntwurfSeiteDaten }) {
   }
 
   /**
-   * „Team anlegen“: Die Vorschau prüft ihren Inhalt, rechnet den Abdruck und schickt beides mit.
-   * Der Server rechnet den Abdruck über denselben Inhalt nach; stimmen die beiden nicht, legt er
-   * nichts an. So bindet die Bestätigung genau das, was auf dem Schirm stand.
+   * „Team anlegen“: Die Vorschau prüft, was sie zeigt, und schickt dann **nur** ihre Abweichungen
+   * mit – abgewählte Bots, geänderte Anweisungen – dazu den Abdruck des Entwurfs, den sie
+   * angezeigt hat. Den anzulegenden Inhalt bildet der Server selbst aus der gespeicherten Zeile und
+   * diesen Abweichungen; hat sich die Zeile inzwischen geändert, passt der Abdruck nicht mehr und
+   * er legt nichts an. So bindet die Bestätigung genau das, was auf dem Schirm stand, ohne dass der
+   * Browser Inhalt liefert.
    */
   async function anlegen(eintrag: EntwurfSeiteEintrag, bots: readonly EntwurfAuswahlBot[]) {
     const ergebnis = await geprueftMitAbdruck(inhaltMitAuswahl(eintrag.inhalt, bots));
@@ -65,9 +69,11 @@ export function TeamEntwurfSeite({ daten }: { daten: EntwurfSeiteDaten }) {
       setFehler(t("teams.entwurf.inhalt_ungueltig", { stelle: ergebnis.stelle }));
       return;
     }
+    const abweichungen = abweichungenAus(eintrag.inhalt, bots);
     await rufe("POST", TEAM_PFADE.teamEntwurfAnlegen(eintrag.id), {
-      seenDigest: ergebnis.abdruck,
-      content: ergebnis.inhalt,
+      seenDigest: eintrag.abdruck,
+      deselected: abweichungen.deselected,
+      instructions: abweichungen.instructions,
     });
   }
 
