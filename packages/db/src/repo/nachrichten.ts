@@ -25,8 +25,9 @@ import {
   type ServedBy,
 } from "@paibot/shared";
 import { and, asc, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { Database } from "../client";
-import { type AuftragId, conversations, messages } from "../schema";
+import { type AuftragId, auftraege, conversations, messages } from "../schema";
 import type { NACHRICHT_HERKUENFTE } from "../schema/werte";
 import { toMessage } from "./abbildung";
 import { StatuswechselError, standardFehler, uebersetzen } from "./fehler";
@@ -169,6 +170,87 @@ export async function listForConversation(
     .orderBy(desc(messages.createdAt), desc(messages.id))
     .limit(options.limit);
   return rows.reverse().map(toMessage);
+}
+
+/** Eine Nachricht im Faden, wie der Raum-Verlauf sie braucht: mit Autor, Lauf und Kennzeichen. */
+export interface RaumZeile {
+  id: MessageId;
+  role: MessageRole;
+  status: MessageStatus;
+  content: string;
+  /** Autor einer Antwort; `null` bei Nachrichten der Person und festen Texten ohne Bot. */
+  botId: BotId | null;
+  runId: RunId | null;
+  auftragId: AuftragId | null;
+  /** Die Nachricht enthält oder stützt sich auf fremde Inhalte. */
+  untrusted: boolean;
+  frageBezug: MessageId | null;
+}
+
+/**
+ * Nachrichten eines Fadens für den Verlauf eines Laufs, älteste zuerst, mit Autor je Zeile.
+ * Zwischentexte eines Laufs mit Werkzeugen (`step` gesetzt) bleiben weg; im Faden gibt es sie
+ * ohnehin nicht. `limit` zählt von hinten, damit der jüngste Teil des Fadens erhalten bleibt.
+ */
+export async function listRaum(
+  db: Database,
+  conversationId: ConversationId,
+  options: { limit?: number } = {},
+): Promise<RaumZeile[]> {
+  const spalten = {
+    id: messages.id,
+    role: messages.role,
+    status: messages.status,
+    content: messages.content,
+    botId: messages.botId,
+    runId: messages.runId,
+    auftragId: messages.auftragId,
+    untrusted: messages.untrusted,
+    frageBezug: messages.frageBezug,
+  };
+  const bedingung = and(eq(messages.conversationId, conversationId), isNull(messages.step));
+  if (options.limit === undefined) {
+    return db
+      .select(spalten)
+      .from(messages)
+      .where(bedingung)
+      .orderBy(asc(messages.createdAt), asc(messages.id));
+  }
+  const rows = await db
+    .select(spalten)
+    .from(messages)
+    .where(bedingung)
+    .orderBy(desc(messages.createdAt), desc(messages.id))
+    .limit(options.limit);
+  return rows.reverse();
+}
+
+/**
+ * Die jüngste offene Frage eines Bots in diesem Faden: eine Antwort unter einem Auftrag, der auf
+ * dich wartet, auf die noch keine Nachricht der Person Bezug nimmt. `undefined`, wenn keine
+ * Frage offen ist.
+ */
+export async function offeneFrage(
+  db: Database,
+  conversationId: ConversationId,
+): Promise<{ messageId: MessageId; auftragId: AuftragId } | undefined> {
+  const antwort = alias(messages, "antwort");
+  const [row] = await db
+    .select({ messageId: antwort.id, auftragId: antwort.auftragId })
+    .from(antwort)
+    .innerJoin(auftraege, eq(auftraege.id, antwort.auftragId))
+    .where(
+      and(
+        eq(antwort.conversationId, conversationId),
+        eq(antwort.role, "assistant"),
+        eq(auftraege.status, "wartet_auf_dich"),
+        sql`not exists (select 1 from ${messages} m where m.frage_bezug = ${antwort.id})`,
+      ),
+    )
+    .orderBy(desc(antwort.createdAt), desc(antwort.id))
+    .limit(1);
+  if (row === undefined || row.auftragId === null) return undefined;
+  return { messageId: row.messageId, auftragId: row.auftragId };
 }
 
 /**

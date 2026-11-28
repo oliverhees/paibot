@@ -17,6 +17,7 @@ export * as bots from "./bots";
 export * as settings from "./einstellungen";
 export * as entwuerfe from "./entwuerfe";
 export * as events from "./ereignisse";
+export * as faeden from "./faeden";
 export { type PgFehler, pgFehler, StatuswechselError } from "./fehler";
 export * as geraete from "./geraete";
 export * as runs from "./laeufe";
