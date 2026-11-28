@@ -420,15 +420,6 @@ jobs:
         run: |
           sh deploy/env-erzeugen.sh deploy/.env
           docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
-      # Schwachstellen: Trivy über das eben gebaute Image. CRITICAL oder HIGH mit verfügbarer Korrektur
-      # macht die Prüfung rot. Image mit Digest gepinnt; Ausnahmen stehen begründet in .trivyignore.
-      - name: Trivy über das Image (CRITICAL/HIGH mit Korrektur)
-        run: |
-          set -eu
-          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/.trivyignore:/.trivyignore:ro" \
-            aquasec/trivy:0.70.0@sha256:be1190afcb28352bfddc4ddeb71470835d16462af68d310f9f4bca710961a41e \
-            image --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --ignorefile /.trivyignore \
-            --exit-code 1 --skip-version-check paibot:lokal
       - name: Healthcheck mit Datenbank prüfen
         run: |
           for i in $(seq 1 30); do
@@ -690,6 +681,43 @@ jobs:
             node:26-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 \
             sh -c 'mkdir /tmp/corepack-gesperrt && cp deploy/corepack/package.json deploy/corepack/package-lock.json /tmp/corepack-gesperrt/ && { npm ci --prefix /tmp/corepack-gesperrt --no-audit --no-fund --ignore-scripts > /tmp/npm-corepack.log 2>&1 || { cat /tmp/npm-corepack.log; exit 1; }; } && export PATH=/tmp/corepack-gesperrt/node_modules/.bin:$PATH && corepack enable && { pnpm install --frozen-lockfile --filter "@paibot/durchstich..." > /tmp/pnpm-install.log 2>&1 || { cat /tmp/pnpm-install.log; exit 1; }; } && pnpm --filter @paibot/durchstich exec vitest run src/schleuse-vertrag.test.ts'
           $testcompose down -v
+      # Schwachstellen: Trivy über alle im Stack gebauten Images (auch Datenschleuse, Profil schleuse).
+      # CRITICAL oder HIGH mit verfügbarer Korrektur macht die Prüfung rot. Ohne Docker-Socket: jedes Image
+      # wird als Tar übergeben. Image mit Digest gepinnt; Ausnahmen stehen begründet in .trivyignore.
+      - name: Trivy über die gebauten Images (CRITICAL/HIGH mit Korrektur)
+        run: |
+          set -eu
+          compose="docker compose -f deploy/docker-compose.yml --env-file deploy/.env --profile schleuse"
+          bilder=$(mktemp)
+          trap 'rm -f "$bilder"' EXIT
+          $compose config --format json | node -e '
+            let input = "";
+            process.stdin.setEncoding("utf8");
+            process.stdin.on("data", (teil) => { input += teil; });
+            process.stdin.on("end", () => {
+              const config = JSON.parse(input);
+              const images = Object.values(config.services)
+                .filter((dienst) => dienst.build && dienst.image)
+                .map((dienst) => dienst.image)
+                .sort();
+              for (const image of [...new Set(images)]) console.log(image);
+            });
+          ' > "$bilder"
+          while IFS= read -r bild; do
+            [ -n "$bild" ] || continue
+            if ! docker image inspect "$bild" > /dev/null 2>&1; then
+              echo "Trivy überspringt $bild: in diesem Lauf nicht gebaut"
+              continue
+            fi
+            archiv="$RUNNER_TEMP/$(echo "$bild" | tr '/:' '__').tar"
+            echo "Trivy prüft $bild"
+            docker save --output "$archiv" "$bild"
+            docker run --rm -v "$archiv:/image.tar:ro" -v "$PWD/.trivyignore:/.trivyignore:ro" \
+              aquasec/trivy:0.70.0@sha256:be1190afcb28352bfddc4ddeb71470835d16462af68d310f9f4bca710961a41e \
+              image --input /image.tar --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed \
+              --ignorefile /.trivyignore --exit-code 1 --skip-version-check
+            rm -f "$archiv"
+          done < "$bilder"
       - name: Protokolle der Dienste im Fehlerfall
         if: failure()
         run: docker compose -f deploy/docker-compose.yml --env-file deploy/.env --profile schleuse logs --no-color --tail 150 || true
