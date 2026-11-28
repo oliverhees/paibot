@@ -107,7 +107,9 @@ export const APP_TABLE_RIGHTS: Readonly<Record<string, string>> = {
  * Der Worker führt Läufe aus. Er liest Bots, Modelle, Anbieter, Regeln, Apps und Teams, schreibt
  * aber nur, was ein Lauf erzeugt:
  *
- * - `runs`: lesen und fortschreiben; Läufe legt die Web-App an.
+ * - `runs`: lesen und nur den Fortschritt schreiben (Status, Start, Herzschlag, Ende, Fehlercode;
+ *   `markRunning`, `heartbeat`, `finish` in `repo/laeufe.ts`). Läufe legt die Web-App an; Unterhaltung,
+ *   Bot, Auslöser, Auftrag und Abbruchwunsch eines Laufs ändert der Worker nie.
  * - `messages`, `tool_calls`, `auftraege`: wie die App-Rolle (anlegen, nur Lauf-Spalten ändern).
  * - `conversations`: lesen, nur „letzte Nachricht“ und Zeit fortschreiben (beim Anlegen einer
  *   Nachricht); Titel, Bot und Team ändert er nie.
@@ -142,7 +144,7 @@ export const WORKER_TABLE_RIGHTS: Readonly<Record<string, string>> = {
   providers: "select",
   rate_limits: "",
   rules: "select",
-  runs: "select, update",
+  runs: "select, update (status, started_at, heartbeat_at, finished_at, error_code)",
   schleuse_zustand: "select, insert, update",
   sessions: "",
   settings: "select",
@@ -193,7 +195,9 @@ export type RoleIssue =
   | "schatten_tabellen"
   | "suchpfad"
   | "besitzer_tabellen_schreibbar"
-  | "warteschlange_besitzer";
+  | "zusatzrechte"
+  | "warteschlange_besitzer"
+  | "warteschlange_anlegen";
 
 /** Ergebnis der Rechte-Prüfung einer Verbindung. */
 export interface RoleCheck {
@@ -221,6 +225,9 @@ export const ROLE_ISSUE_TEXT: Readonly<Record<RoleIssue, string>> = {
   suchpfad: "die Verbindung sucht Tabellen nicht nur in pg_catalog und public",
   besitzer_tabellen_schreibbar:
     "darf Bots, Teams, Team-Entwürfe oder den Kopf eines Fadens ändern oder Daten der Anmeldung lesen (das darf nur die Web-App)",
+  zusatzrechte:
+    "darf im Schema public löschen, leeren, Trigger oder Fremdschlüssel anlegen oder Sichten benutzen (das sieht die Rechte-Liste des Workers nicht vor)",
+  warteschlange_anlegen: "darf im Schema der Warteschlange Objekte anlegen",
   warteschlange_besitzer:
     "ist Besitzer des Schemas der Warteschlange (kann Trigger anlegen, die mit den Rechten der Web-App laufen)",
 };
@@ -228,12 +235,17 @@ export const ROLE_ISSUE_TEXT: Readonly<Record<RoleIssue, string>> = {
 /**
  * Prüft die Verbindung des Workers: alles aus `checkAppRole`, dazu darf sie nicht in die Tabellen
  * des Besitzers schreiben (`WORKER_READ_ONLY_TABLES`, Kopf-Felder von `faeden`), die Tabellen der
- * Anmeldung nicht sehen (`WORKER_HIDDEN_TABLES`) und nichts im Schema der Warteschlange besitzen.
- * Mit der App-Rolle verbunden meldet sie deshalb `zu_viele_rechte`.
+ * Anmeldung nicht sehen (`WORKER_HIDDEN_TABLES`), in `public` nichts löschen, leeren, mit Triggern
+ * oder Fremdschlüsseln belegen und keine Sicht, materialisierte Sicht oder Fremdtabelle benutzen
+ * (die liefen mit den Rechten ihrer Besitzerin, an der Rechte-Liste vorbei); im Schema der
+ * Warteschlange nichts besitzen und nichts anlegen. Geprüft wird das wirksame Recht, also auch, was
+ * an `PUBLIC` vergeben ist. Mit der App-Rolle verbunden meldet sie deshalb `zu_viele_rechte`.
  */
 export async function checkWorkerRole(sql: postgres.Sql): Promise<RoleCheck> {
   const base = await checkAppRole(sql);
-  const [row] = await sql<{ schreibbar: boolean; warteschlange: boolean }[]>`
+  const [row] = await sql<
+    { schreibbar: boolean; zusatz: boolean; warteschlange: boolean; anlegen: boolean }[]
+  >`
     select
       exists (
         select 1 from pg_catalog.unnest(${WORKER_READ_ONLY_TABLES as unknown as string[]}::text[]) t
@@ -241,7 +253,9 @@ export async function checkWorkerRole(sql: postgres.Sql): Promise<RoleCheck> {
           and (pg_catalog.has_table_privilege('public.' || t, 'INSERT')
             or pg_catalog.has_any_column_privilege('public.' || t, 'UPDATE')
             or pg_catalog.has_table_privilege('public.' || t, 'DELETE')
-            or pg_catalog.has_table_privilege('public.' || t, 'TRUNCATE'))
+            or pg_catalog.has_table_privilege('public.' || t, 'TRUNCATE')
+            or pg_catalog.has_table_privilege('public.' || t, 'TRIGGER')
+            or pg_catalog.has_any_column_privilege('public.' || t, 'REFERENCES'))
       )
       or exists (
         select 1 from pg_catalog.unnest(${WORKER_HIDDEN_TABLES as unknown as string[]}::text[]) t
@@ -249,7 +263,10 @@ export async function checkWorkerRole(sql: postgres.Sql): Promise<RoleCheck> {
           and (pg_catalog.has_any_column_privilege('public.' || t, 'SELECT')
             or pg_catalog.has_table_privilege('public.' || t, 'INSERT')
             or pg_catalog.has_any_column_privilege('public.' || t, 'UPDATE')
-            or pg_catalog.has_table_privilege('public.' || t, 'DELETE'))
+            or pg_catalog.has_table_privilege('public.' || t, 'DELETE')
+            or pg_catalog.has_table_privilege('public.' || t, 'TRUNCATE')
+            or pg_catalog.has_table_privilege('public.' || t, 'TRIGGER')
+            or pg_catalog.has_any_column_privilege('public.' || t, 'REFERENCES'))
       )
       or exists (
         select 1 from pg_catalog.pg_class c
@@ -258,12 +275,33 @@ export async function checkWorkerRole(sql: postgres.Sql): Promise<RoleCheck> {
           and (pg_catalog.has_table_privilege(c.oid, 'INSERT')
             or pg_catalog.has_table_privilege(c.oid, 'DELETE')
             or pg_catalog.has_table_privilege(c.oid, 'TRUNCATE')
+            or pg_catalog.has_table_privilege(c.oid, 'TRIGGER')
+            or pg_catalog.has_any_column_privilege(c.oid, 'REFERENCES')
             or exists (
               select 1 from pg_catalog.pg_attribute a
               where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
                 and a.attname <> all(${WORKER_FADEN_COLUMNS as unknown as string[]}::name[])
                 and pg_catalog.has_column_privilege(c.oid, a.attnum, 'UPDATE')))
       ) as schreibbar,
+      exists (
+        select 1 from pg_catalog.pg_class c
+        join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+        where n.nspname = 'public'
+          and (
+            (c.relkind in ('r', 'p')
+              and (pg_catalog.has_table_privilege(c.oid, 'DELETE')
+                or pg_catalog.has_table_privilege(c.oid, 'TRUNCATE')
+                or pg_catalog.has_table_privilege(c.oid, 'TRIGGER')
+                or pg_catalog.has_any_column_privilege(c.oid, 'REFERENCES')))
+            or (c.relkind in ('v', 'm', 'f')
+              and (pg_catalog.has_any_column_privilege(c.oid, 'SELECT')
+                or pg_catalog.has_table_privilege(c.oid, 'INSERT')
+                or pg_catalog.has_any_column_privilege(c.oid, 'UPDATE')
+                or pg_catalog.has_table_privilege(c.oid, 'DELETE')
+                or pg_catalog.has_table_privilege(c.oid, 'TRUNCATE')
+                or pg_catalog.has_table_privilege(c.oid, 'TRIGGER')))
+          )
+      ) as zusatz,
       exists (
         select 1 from pg_catalog.pg_namespace n
         where n.nspname = ${QUEUE_SCHEMA_NAME}
@@ -274,10 +312,17 @@ export async function checkWorkerRole(sql: postgres.Sql): Promise<RoleCheck> {
         join pg_catalog.pg_namespace n on n.oid = c.relnamespace
         where n.nspname = ${QUEUE_SCHEMA_NAME}
           and pg_catalog.pg_has_role(current_user, c.relowner, 'USAGE')
-      ) as warteschlange`;
+      ) as warteschlange,
+      exists (
+        select 1 from pg_catalog.pg_namespace n
+        where n.nspname = ${QUEUE_SCHEMA_NAME}
+          and pg_catalog.has_schema_privilege(n.oid, 'CREATE')
+      ) as anlegen`;
   const issues: RoleIssue[] = [...base.issues];
   if (row?.schreibbar !== false) issues.push("besitzer_tabellen_schreibbar");
+  if (row?.zusatz !== false) issues.push("zusatzrechte");
   if (row?.warteschlange !== false) issues.push("warteschlange_besitzer");
+  if (row?.anlegen !== false) issues.push("warteschlange_anlegen");
   return {
     ...base,
     status: issues.length === 0 ? "eingeschraenkt" : "zu_viele_rechte",
@@ -640,6 +685,16 @@ export async function prepareWorkerRole(
     );
   }
   const created = await ensureLoginRole(sql, user, password, "Worker-Rolle", "DATABASE_WORKER_URL");
+  // Eine vorhandene Rolle mit Sonderrechten (etwa `postgres`) wird nicht umgebaut und bekommt
+  // kein neues Passwort: Die Adresse zeigt dann auf die falsche Rolle.
+  const [special] = await sql<{ ok: boolean }[]>`
+    select (rolsuper or rolcreaterole or rolcreatedb or rolreplication or rolbypassrls) as ok
+    from pg_catalog.pg_roles where rolname = ${user}`;
+  if (special?.ok !== false) {
+    throw new Error(
+      "DATABASE_WORKER_URL zeigt auf eine Rolle mit Sonderrechten (Superuser, Rollen oder Datenbanken anlegen, Replikation, Zeilen-Regeln umgehen). Die Worker-Rolle braucht eine eigene Rolle ohne Sonderrechte (POSTGRES_WORKER_USER).",
+    );
+  }
 
   await sql.begin(async (tx) => {
     const role = tx(user);
@@ -650,15 +705,24 @@ export async function prepareWorkerRole(
     await tx`grant connect on database ${tx(database)} to ${role}`;
     await tx`grant usage on schema public to ${role}`;
     await tx`revoke create on schema public from ${role}`;
+    // Vorgabe-Rechte der Migrations-Rolle für künftige Objekte: keine für den Worker.
+    await tx`alter default privileges in schema public revoke all on tables from ${role}`;
+    await tx`alter default privileges in schema public revoke all on sequences from ${role}`;
+    await tx`alter default privileges in schema public revoke all on functions from ${role}`;
 
-    const tables = await tx<{ name: string }[]>`
-      select c.relname as name from pg_class c
+    // Auch Sichten, materialisierte Sichten und Fremdtabellen: Sie laufen mit den Rechten ihrer
+    // Besitzerin und stehen nie in der Rechte-Liste, bekommen also nur den Entzug.
+    const tables = await tx<{ name: string; kind: string }[]>`
+      select c.relname as name, c.relkind::text as kind from pg_class c
       join pg_namespace n on n.oid = c.relnamespace
-      where n.nspname = 'public' and c.relkind in ('r', 'p')
+      where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm', 'f')
       order by c.relname`;
     await tx`revoke all on all sequences in schema public from ${role}`;
-    for (const { name } of tables) {
-      const rights = WORKER_TABLE_RIGHTS[name] ?? "";
+    for (const { name, kind } of tables) {
+      const rights =
+        (kind === "r" || kind === "p") && Object.hasOwn(WORKER_TABLE_RIGHTS, name)
+          ? (WORKER_TABLE_RIGHTS[name] ?? "")
+          : "";
       await tx`revoke all on table ${tx("public")}.${tx(name)} from ${role}`;
       if (rights === "") continue;
       await tx.unsafe(`grant ${rights} on table public.${quoteIdent(name)} to ${quoteIdent(user)}`);

@@ -199,6 +199,25 @@ describe.skipIf(BASE_URL === undefined)("Worker-Rolle gegen echtes Postgres", ()
     );
     expect(await codeOf(worker`delete from conversations where id = ${chat}`)).toBe(RECHTE);
     expect(await codeOf(worker`insert into runs (id) values ('x')`)).toBe(RECHTE);
+    await worker`update runs set heartbeat_at = now() where id = ${lauf}`;
+    // Einen Lauf umhängen oder seine Herkunft ändern darf der Worker nicht, nur fortschreiben.
+    for (const spalte of [
+      "conversation_id",
+      "bot_id",
+      "trigger_message_id",
+      "auftrag_id",
+      "auftrag_root_id",
+      "untrusted_input",
+      "resumes_run_id",
+      "cancel_requested_at",
+      "created_at",
+      "id",
+    ]) {
+      expect(
+        await codeOf(worker.unsafe(`update runs set ${spalte} = ${spalte} where id = $1`, [lauf])),
+        spalte,
+      ).toBe(RECHTE);
+    }
     expect(await codeOf(worker`delete from conversation_events`)).toBe(RECHTE);
   });
 
@@ -266,7 +285,95 @@ describe.skipIf(BASE_URL === undefined)("Worker-Rolle gegen echtes Postgres", ()
     });
     const mitAppRolle = await checkWorkerRole(app);
     expect(mitAppRolle.status).toBe("zu_viele_rechte");
-    expect(mitAppRolle.issues).toEqual(["besitzer_tabellen_schreibbar", "warteschlange_besitzer"]);
+    expect(mitAppRolle.issues).toEqual(
+      expect.arrayContaining(["besitzer_tabellen_schreibbar", "zusatzrechte"]),
+    );
+  });
+
+  it("checkWorkerRole bemerkt Rechte, die von außen vergeben wurden", async () => {
+    const faelle: [string, string, string][] = [
+      [
+        "Trigger auf bots",
+        `grant trigger on bots to ${workerRole}`,
+        "besitzer_tabellen_schreibbar",
+      ],
+      [
+        "Fremdschlüssel auf owner",
+        `grant references on owner to ${workerRole}`,
+        "besitzer_tabellen_schreibbar",
+      ],
+      ["Trigger auf runs", `grant trigger on runs to ${workerRole}`, "zusatzrechte"],
+      ["Löschen über PUBLIC", "grant delete on messages to public", "zusatzrechte"],
+      [
+        "Sicht",
+        `create view public.fremd_sicht as select 1 as x; grant select on public.fremd_sicht to ${workerRole}`,
+        "zusatzrechte",
+      ],
+      [
+        "Anlegen im Schema der Warteschlange",
+        `grant create on schema pgboss to ${workerRole}`,
+        "warteschlange_anlegen",
+      ],
+    ];
+    for (const [name, statement, issue] of faelle) {
+      await owner.unsafe(statement);
+      try {
+        const check = await checkWorkerRole(worker);
+        expect(check.status, name).toBe("zu_viele_rechte");
+        expect(check.issues, name).toContain(issue);
+      } finally {
+        // Der nächste Migrations-Schritt nimmt Rechte der Worker-Rolle in public zurück. Was an
+        // PUBLIC vergeben ist, und das Schema der Warteschlange (dort setzt die Warteschlange die
+        // Rechte selbst, Paket jobs) räumt der Test von Hand auf.
+        await owner.unsafe("revoke delete on messages from public");
+        await owner.unsafe("drop view if exists public.fremd_sicht");
+        await owner.unsafe(`revoke create on schema pgboss from ${workerRole}`);
+        await runMigrations(database.url, MIGRATIONS_FOLDER, { appUrl, workerUrl });
+      }
+      expect((await checkWorkerRole(worker)).status, `${name} nach dem Zurücksetzen`).toBe(
+        "eingeschraenkt",
+      );
+    }
+  }, 120_000);
+
+  it("der Migrations-Schritt entzieht Rechte auf Sichten und Vorgabe-Rechte für künftige Tabellen", async () => {
+    await owner.unsafe(`create view public.fremd_owner as select * from owner`);
+    try {
+      await owner.unsafe(`grant select on public.fremd_owner to ${workerRole}`);
+      await owner.unsafe(
+        `alter default privileges in schema public grant select, insert, update, delete on tables to ${workerRole}`,
+      );
+      await runMigrations(database.url, MIGRATIONS_FOLDER, { appUrl, workerUrl });
+      expect(await codeOf(worker`select 1 from public.fremd_owner`)).toBe(RECHTE);
+      const [vorgabe] = await owner<{ n: number }[]>`
+        select count(*)::int as n from pg_default_acl d, pg_catalog.aclexplode(d.defaclacl) a
+        where a.grantee = ${workerRole}::regrole`;
+      expect(vorgabe?.n).toBe(0);
+    } finally {
+      await owner.unsafe(`drop view if exists public.fremd_owner`);
+    }
+  });
+
+  it("eine Worker-Adresse auf eine Rolle mit Sonderrechten lehnt der Migrations-Schritt ab, ohne ihr Passwort zu ändern", async () => {
+    await owner.unsafe(`alter role ${workerRole} createrole`);
+    const passwort = async () =>
+      (
+        await owner<
+          { p: string }[]
+        >`select rolpassword as p from pg_authid where rolname = ${workerRole}`
+      )[0]?.p;
+    const vorher = await passwort();
+    try {
+      await expect(
+        runMigrations(database.url, MIGRATIONS_FOLDER, {
+          appUrl,
+          workerUrl: withUser(database.url, workerRole, randomBytes(24).toString("hex")),
+        }),
+      ).rejects.toThrow(/Sonderrechte/);
+      expect(await passwort()).toBe(vorher);
+    } finally {
+      await owner.unsafe(`alter role ${workerRole} nocreaterole`);
+    }
   });
 
   it("die Worker-Rolle liest den Stand der Migrationen und besitzt nichts", async () => {

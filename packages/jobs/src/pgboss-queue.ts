@@ -146,10 +146,81 @@ function quoteIdent(name: string): string {
 }
 
 /**
+ * Tabelle im Schema der Warteschlange, in die der Worker schreiben darf, mit den Rechten.
+ * Belegt am Code von pg-boss 12.38.2 für einen Prozess ohne Migration, Wartung und Zeitpläne
+ * (`migrate`, `supervise`, `schedule` aus):
+ *
+ * - `job` und alle Teil-Tabellen: Aufträge holen, abschließen, scheitern lassen, wiederholen und
+ *   löschen (`fetchNextJob`, `completeJobs`, `failJobsById`, `insertRetryJob`, `deleteJobsById`).
+ * - `instance`: Anmeldung des Prozesses (`registerInstance`, `heartbeatInstance`, `stopInstance`,
+ *   `countCrashRestarts`, `pruneInstanceLives`).
+ *
+ * Alle anderen Tabellen (`version`, `queue`, `schedule`, `subscription`, `bam`, `warning`,
+ * `job_dependency`, `queue_stats` mit Teil-Tabellen) darf er nur lesen. Auch die Zähler in
+ * `queue` braucht er nicht: `deleteJob` setzt sie nur für abgeschlossene oder abgebrochene
+ * Aufträge herab (`reduceRetainedCount`), der Worker löscht aber nur gescheiterte; und ein
+ * Fehler dort meldet die Bibliothek nur, statt den Auftrag scheitern zu lassen.
+ */
+const WORKER_QUEUE_WRITES = {
+  instance: "select, insert, update, delete",
+} as const;
+
+/** Rechte auf `job` und jede Teil-Tabelle davon. */
+const WORKER_JOB_RIGHTS = "select, insert, update, delete";
+
+/**
+ * Anweisungen, die die Rechte der Worker-Rolle im Schema der Warteschlange setzen. Sie nehmen
+ * zuerst alles zurück (auch Rechte einer früheren Fassung und `create` auf dem Schema) und
+ * vergeben dann genau: lesen überall, schreiben nur nach `WORKER_QUEUE_WRITES` und auf den
+ * Auftrags-Tabellen `jobTables`. Künftige Tabellen der App-Rolle sind nur lesbar; eine neue
+ * Teil-Tabelle von `job` bekommt ihre Rechte beim nächsten Lauf (Warteschlangen legt nur dieser
+ * Schritt an).
+ */
+export function workerQueueGrants(role: string, jobTables: readonly string[]): string[] {
+  const r = quoteIdent(role);
+  const s = QUEUE_SCHEMA;
+  return [
+    `revoke all on all tables in schema ${s} from ${r}`,
+    `revoke all on all sequences in schema ${s} from ${r}`,
+    `revoke all on all functions in schema ${s} from ${r}`,
+    `revoke all on schema ${s} from ${r}`,
+    `alter default privileges in schema ${s} revoke all on tables from ${r}`,
+    `alter default privileges in schema ${s} revoke all on sequences from ${r}`,
+    `alter default privileges in schema ${s} revoke all on functions from ${r}`,
+    `grant usage on schema ${s} to ${r}`,
+    `grant select on all tables in schema ${s} to ${r}`,
+    ...Object.entries(WORKER_QUEUE_WRITES).map(
+      ([table, rights]) => `grant ${rights} on table ${s}.${quoteIdent(table)} to ${r}`,
+    ),
+    ...jobTables.map(
+      (table) => `grant ${WORKER_JOB_RIGHTS} on table ${s}.${quoteIdent(table)} to ${r}`,
+    ),
+    `alter default privileges in schema ${s} grant select on tables to ${r}`,
+  ];
+}
+
+/** `job` und alle (auch verschachtelten) Teil-Tabellen davon. */
+async function jobTablesOf(db: ReturnType<PgBoss["getDb"]>): Promise<string[]> {
+  const { rows } = await db.executeSql(
+    `with recursive teile(oid) as (
+       select to_regclass($1)::oid
+       union
+       select i.inhrelid from pg_catalog.pg_inherits i join teile t on i.inhparent = t.oid
+     )
+     select c.relname as name from teile t join pg_catalog.pg_class c on c.oid = t.oid
+     where c.relnamespace = to_regnamespace($2)
+     order by c.relname`,
+    [`${QUEUE_SCHEMA}.job`, QUEUE_SCHEMA],
+  );
+  return (rows as { name: string }[]).map((row) => row.name);
+}
+
+/**
  * Einrichtung durch die Besitzerin (App-Rolle): Schema prüfen, Bibliothek starten (installiert oder
  * hebt ihre Tabellen an), Warteschlange `run` anlegen, Rechte der Worker-Rolle setzen, beenden.
- * Die Rechte vergibt die Besitzerin, weil nur sie das für ihre Tabellen darf. `alter default
- * privileges` gilt für Tabellen, die sie später anlegt (etwa Teil-Tabellen der Statistik).
+ * Die Rechte vergibt die Besitzerin, weil nur sie das für ihre Tabellen darf; alle Anweisungen
+ * gehen in einer Abfrage an den Server und laufen damit in einer Transaktion (bricht eine ab,
+ * bleibt der alte Stand).
  */
 export async function prepareQueueWith(
   boss: PgBoss,
@@ -163,17 +234,14 @@ export async function prepareQueueWith(
     await boss.start();
     await ensureRunQueue(boss);
     if (options.workerRole !== undefined) {
-      const role = quoteIdent(options.workerRole);
       const db = boss.getDb();
-      for (const statement of [
-        `grant usage on schema ${QUEUE_SCHEMA} to ${role}`,
-        `grant select, insert, update, delete on all tables in schema ${QUEUE_SCHEMA} to ${role}`,
-        `grant usage, select on all sequences in schema ${QUEUE_SCHEMA} to ${role}`,
-        `alter default privileges in schema ${QUEUE_SCHEMA} grant select, insert, update, delete on tables to ${role}`,
-        `alter default privileges in schema ${QUEUE_SCHEMA} grant usage, select on sequences to ${role}`,
-      ]) {
-        await db.executeSql(statement);
+      const jobTables = await jobTablesOf(db);
+      if (!jobTables.includes("job")) {
+        throw new Error(`Die Tabelle ${QUEUE_SCHEMA}.job fehlt nach dem Start der Warteschlange.`);
       }
+      // Mehrere Anweisungen in einer Abfrage ohne Parameter: Postgres führt sie als eine
+      // Transaktion aus.
+      await db.executeSql(`${workerQueueGrants(options.workerRole, jobTables).join(";\n")};`);
     }
   } finally {
     await boss.stop({ graceful: false, close: true, timeout: 5_000 });

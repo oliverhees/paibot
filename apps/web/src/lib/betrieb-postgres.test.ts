@@ -321,4 +321,89 @@ describe.skipIf(BASE_URL === undefined)("Start mit getrennten Rollen gegen echte
     // 5. Die Web-App startet danach weiter mit der App-Rolle.
     await roundTrip(appUrl);
   }, 90_000);
+
+  it("Update einer Installation mit Worker-Rolle der ersten Fassung: migrate nimmt die weiteren Rechte zurück", async () => {
+    const db = await createPostgresTestDatabase(BASE_URL ?? "", { migrate: false });
+    opened.push(db);
+    const appUrl = newRole(db);
+    const workerUrl = newRole(db);
+    const workerName = new URL(workerUrl).username;
+    const exitCodes: number[] = [];
+    const exit = ((code: number) => {
+      exitCodes.push(code);
+    }) as (code: number) => never;
+    const migrate = {
+      NODE_ENV: "test",
+      PAIBOT_ROLE: "migrate",
+      DATABASE_URL: appUrl,
+      DATABASE_MIGRATION_URL: db.url,
+      DATABASE_WORKER_URL: workerUrl,
+      MIGRATIONS_DIR: MIGRATIONS_FOLDER,
+    } as NodeJS.ProcessEnv;
+    await prepareStart(migrate, { log: silent, exit, attempts: 1 });
+
+    // Stand der ersten Fassung: im Schema der Warteschlange DML auf alle Tabellen (auch künftige)
+    // und Nummern, auf `runs` Ändern aller Spalten.
+    const app = createDb(appUrl);
+    const owner = createDb(db.url);
+    try {
+      await app.sql.unsafe(`
+        grant select, insert, update, delete on all tables in schema pgboss to ${workerName};
+        grant usage, select on all sequences in schema pgboss to ${workerName};
+        alter default privileges in schema pgboss grant select, insert, update, delete on tables to ${workerName};
+        alter default privileges in schema pgboss grant usage, select on sequences to ${workerName}`);
+      await owner.sql.unsafe(`grant update on runs to ${workerName}`);
+    } finally {
+      await owner.sql.end({ timeout: 2 });
+    }
+
+    await prepareStart(migrate, { log: silent, exit, attempts: 1 });
+    expect(exitCodes).toEqual([0, 0]);
+
+    const worker = createDb(workerUrl);
+    const queue = createQueue(workerUrl, { rolle: "worker" });
+    const codeOf = (statement: string) =>
+      worker.sql.unsafe(statement).then(
+        () => undefined,
+        (error: { code?: string }) => error.code,
+      );
+    try {
+      for (const statement of [
+        "update pgboss.queue set retry_limit = 0",
+        "update pgboss.version set version = version",
+        "delete from pgboss.schedule",
+        "update runs set bot_id = bot_id",
+      ]) {
+        expect(await codeOf(statement), statement).toBe("42501");
+      }
+      const [vorgabe] = await app.sql<{ n: number }[]>`
+        select count(*)::int as n from pg_default_acl d, pg_catalog.aclexplode(d.defaclacl) a
+        where a.grantee = ${workerName}::regrole and a.privilege_type <> 'SELECT'`;
+      expect(vorgabe?.n).toBe(0);
+      expect(await checkWorkerRole(worker.sql)).toMatchObject({ status: "eingeschraenkt" });
+
+      // Der Worker arbeitet weiter.
+      const seen: RunJob[] = [];
+      await queue.start();
+      await queue.startRunWorker(
+        async (job) => {
+          seen.push(job);
+        },
+        { concurrency: 1 },
+      );
+      const job = { runId: newId("run"), conversationId: newId("conversation") };
+      const web = createQueue(appUrl);
+      try {
+        await web.enqueueRun(job);
+      } finally {
+        await web.stop({ timeoutMs: 1000 });
+      }
+      await waitFor(() => seen.length > 0);
+      expect(seen[0]).toEqual(job);
+    } finally {
+      await queue.stop({ timeoutMs: 1000 });
+      await worker.sql.end({ timeout: 2 });
+      await app.sql.end({ timeout: 2 });
+    }
+  }, 90_000);
 });

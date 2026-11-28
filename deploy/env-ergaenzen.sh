@@ -40,6 +40,8 @@ anhaengen() {
 }
 
 umask 077
+# Die Datei enthält Passwörter: nur der Besitzer darf sie lesen, auch wenn sie bisher offener war.
+chmod 600 "$ziel"
 vorhanden POSTGRES_WORKER_USER || anhaengen POSTGRES_WORKER_USER paibot_worker
 vorhanden POSTGRES_WORKER_PASSWORD || anhaengen POSTGRES_WORKER_PASSWORD "$(zufall_hex)"
 
