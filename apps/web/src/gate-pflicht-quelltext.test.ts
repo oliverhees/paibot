@@ -96,7 +96,7 @@ function funktionen(text: string): Map<string, { rumpf: string; exportiert: bool
 /**
  * Benannte Importe aus Nachbardateien des Ordners: lokaler Name → `datei#name`. Ohne das wäre ein
  * Aufruf über `import { x } from "./datei"` für die Auflösung unsichtbar, und eine schreibende
- * Funktion, die nur so gerufen wird, fiele aus der Prüfung heraus (Sicherheitsbefund S2).
+ * Funktion, die nur so gerufen wird, fiele aus der Prüfung heraus.
  */
 function benannteImporte(text: string): Map<string, string> {
   const lokal = new Map<string, string>();
@@ -112,16 +112,19 @@ function benannteImporte(text: string): Map<string, string> {
   return lokal;
 }
 
-/** Alle schreibenden Funktionen als `bereich.funktion`, auch über Aufrufe innerhalb von repo. */
-function schreibendeFunktionen(): Set<string> {
-  const karte = bereiche();
-  const dateiZuBereich = new Map([...karte].map(([b, d]) => [d, b]));
+/**
+ * Die Auflösung selbst, über übergebene Quelltexte (Datei ohne Endung → Text). Getrennt von den
+ * Dateien auf der Platte, damit eine Gegenprobe sie mit erfundenen Dateien treffen kann.
+ */
+function schreibendeAus(
+  quellen: ReadonlyMap<string, string>,
+  dateiZuBereich: ReadonlyMap<string, string>,
+): Set<string> {
   const alle = new Map<string, { rumpf: string; exportiert: boolean; datei: string }>();
   const importe = new Map<string, Map<string, string>>(); // datei → lokaler Name → datei
   const benannt = new Map<string, Map<string, string>>(); // datei → lokaler Name → datei#name
-  for (const datei of readdirSync(REPO_SRC).filter((d) => d.endsWith(".ts") && !istTest(d))) {
-    const basis = datei.replace(/\.ts$/, "");
-    const text = ohneKommentare(readFileSync(path.join(REPO_SRC, datei), "utf8"));
+  for (const [basis, rohtext] of quellen) {
+    const text = ohneKommentare(rohtext);
     const lokal = new Map<string, string>();
     for (const m of text.matchAll(/import \* as (\w+) from "\.\/(\w+)"/g)) {
       lokal.set(m[1] as string, m[2] as string);
@@ -162,6 +165,16 @@ function schreibendeFunktionen(): Set<string> {
   }
   // `repo.withTransaction` schreibt selbst nichts, `repo.StatuswechselError` ist ein Fehler-Typ.
   return ergebnis;
+}
+
+/** Alle schreibenden Funktionen als `bereich.funktion`, auch über Aufrufe innerhalb von repo. */
+function schreibendeFunktionen(): Set<string> {
+  const karte = bereiche();
+  const quellen = new Map<string, string>();
+  for (const datei of readdirSync(REPO_SRC).filter((d) => d.endsWith(".ts") && !istTest(d))) {
+    quellen.set(datei.replace(/\.ts$/, ""), readFileSync(path.join(REPO_SRC, datei), "utf8"));
+  }
+  return schreibendeAus(quellen, new Map([...karte].map(([b, d]) => [d, b])));
 }
 
 /** Aufrufe schreibender Funktionen in einer Datei: `repo.x.y(`, `x.y(` nach Import aus `/repo`. */
@@ -325,7 +338,7 @@ describe("Tor-Pflicht im Quelltext: Schreiben nur an erlaubten Stellen", () => {
       "messages.insert",
       "runs.finish",
       // Beide schreiben nur mittelbar, über `teams.entwurfStandSetzen`. Lief der Aufruf über einen
-      // benannten Import, waren sie für die Auflösung unsichtbar (Sicherheitsbefund S2).
+      // benannten Import, waren sie für die Auflösung unsichtbar.
       "entwuerfe.mitVerfall",
       "entwuerfe.verwerfen",
       "entwuerfe.anwenden",
@@ -360,6 +373,37 @@ describe("Tor-Pflicht im Quelltext: Schreiben nur an erlaubten Stellen", () => {
     expect(karte.get("EntwurfStand")).toBe("teams#EntwurfStand");
     // Nachbardateien des Ordners, nicht Pakete oder Eltern-Ordner.
     expect([...karte.keys()]).not.toContain("Database");
+  });
+
+  it("ein Schreiber, der nur über einen benannten Import gerufen wird, zählt mit", () => {
+    // Dieselbe Lage wie in `repo/entwuerfe.ts`: Die schreibende Funktion liegt in einer anderen
+    // Datei und wird über `import { … } from "./…"` gerufen, nicht über einen Namensraum.
+    // Gegenprobe: in `schreibendeAus` die Schleife über `benannt` entfernen → dieser Test wird rot,
+    // und ein ungetorter Schreibzugriff über einen benannten Import bliebe unsichtbar.
+    const quellen = new Map([
+      [
+        "teams",
+        'import type { Database } from "../client";\n' +
+          "export async function standSetzen(db: Database, id: string) {\n" +
+          "  return db.update(teamEntwuerfe).set({ status: id });\n" +
+          "}\n",
+      ],
+      [
+        "entwuerfe",
+        'import { type EntwurfStand, standSetzen } from "./teams";\n' +
+          "export async function verwerfen(db: Database, id: string) {\n" +
+          "  return standSetzen(db, id);\n" +
+          "}\n",
+      ],
+    ]);
+    const bereiche = new Map([
+      ["teams", "teams"],
+      ["entwuerfe", "entwuerfe"],
+    ]);
+    expect([...schreibendeAus(quellen, bereiche)].sort()).toEqual([
+      "entwuerfe.verwerfen",
+      "teams.standSetzen",
+    ]);
   });
 
   it("Gegenprobe: ein Aufruf über einen benannten Import aus @paibot/db/repo fällt auf", () => {
