@@ -23,6 +23,7 @@ import { and, asc, desc, eq, inArray, lt, or, sql } from "drizzle-orm";
 import type { Database } from "../client";
 import { ACTIVE_RUN_STATUSES, type AuftragId, runs } from "../schema";
 import { toRun } from "./abbildung";
+import { statusSetzen } from "./auftraege";
 import {
   AKTIVER_LAUF_INDEX,
   AKTIVER_LAUF_JE_BAUM_INDEX,
@@ -31,6 +32,7 @@ import {
   standardFehler,
   uebersetzen,
 } from "./fehler";
+import { withTransaction } from "./transaktion";
 
 export type FinalRunStatus = Extract<RunStatus, "succeeded" | "failed" | "cancelled" | "denied">;
 
@@ -107,6 +109,24 @@ export async function create(db: Database, input: RunCreate): Promise<Run> {
   );
   if (row === undefined) throw new PaiBotError("intern");
   return toRun(row);
+}
+
+/**
+ * Legt einen Lauf an und setzt seinen Auftrag in **derselben** Transaktion auf `arbeitet`. Beides
+ * gehört zusammen: Der Fakt `botHatAuftrag` (R-016) gilt nur für einen laufenden Auftrag – gäbe es
+ * den Lauf schon, während der Auftrag noch `gefragt` ist, dürfte sein eigener Lauf nicht antworten.
+ * Steht der Auftrag nicht mehr auf `gefragt` (abgebrochen, schon gestartet), scheitert die
+ * Transaktion und es entsteht auch kein Lauf.
+ */
+export async function createFuerAuftrag(
+  db: Database,
+  input: RunCreate & { auftrag: NonNullable<RunCreate["auftrag"]> },
+): Promise<Run> {
+  return withTransaction(db, async (tx) => {
+    const lauf = await create(tx, input);
+    await statusSetzen(tx, input.auftrag.id, { von: "gefragt", nach: "arbeitet" });
+    return lauf;
+  });
 }
 
 export async function get(db: Database, id: RunId): Promise<Run | undefined> {

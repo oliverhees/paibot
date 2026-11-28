@@ -17,6 +17,13 @@ import type { AuftragArt } from "@paibot/shared/tor-fassung-5";
 export interface LaufAuftrag {
   conversationId: ConversationId;
   art: Exclude<AuftragArt, "keiner">;
+  /**
+   * Der Auftrag trägt diesen Lauf wirklich: Der Empfänger ist der Bot des Laufs, der Auftrag
+   * arbeitet gerade, und der Bot gehört zum Team des Fadens und ist nicht pausiert. Fehlt eine
+   * dieser Bedingungen, ist `botHatAuftrag` falsch und R-016 greift nicht – der Lauf endet, statt
+   * mit geliehenem Recht zu antworten.
+   */
+  gueltig: boolean;
 }
 
 export interface AuftragFakten {
@@ -36,9 +43,13 @@ export interface AuftragFakten {
  *   läuft in Unterhaltung Y, ist `botHatAuftrag = false` und `auftragArt = keiner` – der Lauf in Y
  *   steht nicht unter dem Auftrag, dort gelten weder R-016 noch die Grenzen des Baums, wohl aber
  *   die Regeln eines Direkt-Chats.
+ * - `botHatAuftrag` verlangt zusätzlich einen **gültigen** Auftrag (siehe `LaufAuftrag.gueltig`).
+ *   `auftragArt` nennt dagegen die Art jedes Auftrags, der den Lauf trägt, auch eines ungültigen:
+ *   So bleibt G-42 („kein Werkzeug unter einem Auftrag“) streng, statt sich durch einen
+ *   erloschenen Auftrag öffnen zu lassen.
  *
- * Ohne Auftrag (in diesem Stand immer: die Tabellen für Aufträge kommen später) sind das im
- * Direkt-Chat die Füllwerte der Fassung 5: `direkt`, `chat`, `false`, `keiner`.
+ * Ohne Auftrag sind das im Direkt-Chat die Füllwerte der Fassung 5: `direkt`, `chat`, `false`,
+ * `keiner`.
  */
 export function auftragFakten(input: {
   conversation: { id: ConversationId; kind: ConversationKind };
@@ -49,7 +60,7 @@ export function auftragFakten(input: {
   return {
     conversationKind: conversation.kind === "faden" ? "faden" : "direkt",
     zweck: conversation.kind === "entwurf" ? "team_entwurf" : "chat",
-    botHatAuftrag: hier,
+    botHatAuftrag: hier && auftrag.gueltig,
     auftragArt: hier ? auftrag.art : "keiner",
   };
 }
