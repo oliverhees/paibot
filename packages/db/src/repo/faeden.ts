@@ -11,17 +11,29 @@
  */
 
 import {
+  ACTIVE_RUN_STATUSES,
   type ActionId,
   type Actor,
   type ConversationId,
   LIMITS,
   newId,
   PaiBotError,
+  type RunId,
   type TeamId,
 } from "@paibot/shared";
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, lt, notExists, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { Database } from "../client";
-import { conversations, type Faden, fadenPunkte, faeden } from "../schema";
+import {
+  AUFTRAG_OFFENE_STATUS,
+  type AuftragId,
+  auftraege,
+  conversations,
+  type Faden,
+  fadenPunkte,
+  faeden,
+  runs,
+} from "../schema";
 import type { FADEN_ABNAHMEN, FADEN_HERKUENFTE, FADEN_STAENDE } from "../schema/werte";
 import { standardFehler, uebersetzen } from "./fehler";
 import { withTransaction } from "./transaktion";
@@ -185,6 +197,95 @@ export async function standSetzen(
     standardFehler,
   );
   return row;
+}
+
+/** Ein Faden, dessen Lauf endete, ohne dass der Folge-Lauf entstanden ist. */
+export interface UnterbrochenerFaden {
+  conversationId: ConversationId;
+  /** Wurzel des offenen Auftragsbaums. */
+  rootId: AuftragId;
+  /** Der zuletzt beendete Lauf des Baums – an ihm setzt das Nachholen an. */
+  runId: RunId;
+  finishedAt: Date;
+}
+
+/**
+ * Fäden, in denen ein Lauf zu Ende ging, aber kein Folge-Lauf entstand und der Stab auch nicht
+ * sichtbar zurückgegeben wurde. Das passiert nur nach einem Absturz: Der Faden steht auf
+ * `laufend`, seine Wurzel ist offen, und trotzdem läuft nichts mehr.
+ *
+ * Gesucht wird über den Stand des Kopfes, nicht über den Stand der Aufträge. Grund: Wer den Stab
+ * ordentlich zurückgegeben hat, hat dabei `stand` gesetzt (`wartet_auf_dich`, `fertig`,
+ * `abgebrochen`); nur wer mittendrin starb, lässt `laufend` stehen. Ein fertiger Faden fällt damit
+ * nie in diese Liste, auch wenn seine Wurzel noch auf eine Abnahme wartet.
+ *
+ * `vor` hält Abstand zum laufenden Betrieb: Zwischen dem Ende eines Laufs und dem Folge-Lauf
+ * liegen im Normalfall Millisekunden. Erst wer länger als `vor` stillsteht, gilt als unterbrochen.
+ * Ohne `conversationId` über alle Fäden (Aufräum-Takt des Workers), mit einer nur über diesen
+ * einen (Anzeige im Kopf).
+ */
+export async function unterbrochene(
+  db: Database,
+  input: { vor: Date; conversationId?: ConversationId; limit?: number },
+): Promise<UnterbrochenerFaden[]> {
+  const letzter = alias(runs, "letzter");
+  const laufend = alias(runs, "laufend");
+  const rows = await db
+    .select({
+      conversationId: faeden.conversationId,
+      rootId: auftraege.id,
+      runId: letzter.id,
+      finishedAt: letzter.finishedAt,
+    })
+    .from(faeden)
+    .innerJoin(
+      auftraege,
+      and(
+        eq(auftraege.conversationId, faeden.conversationId),
+        eq(auftraege.art, "wurzel"),
+        inArray(auftraege.status, [...AUFTRAG_OFFENE_STATUS]),
+      ),
+    )
+    // Der zuletzt beendete Lauf des Baums. Über das Maximum statt über `order by … limit 1`:
+    // So bleibt es eine Abfrage über alle Fäden, nicht eine je Faden.
+    .innerJoin(
+      letzter,
+      and(
+        eq(letzter.auftragRootId, auftraege.id),
+        sql`${letzter.finishedAt} = (select max(zuletzt.finished_at) from ${runs} zuletzt
+             where zuletzt.auftrag_root_id = ${auftraege.id})`,
+      ),
+    )
+    .where(
+      and(
+        eq(faeden.stand, "laufend"),
+        lt(letzter.finishedAt, input.vor),
+        input.conversationId === undefined
+          ? undefined
+          : eq(faeden.conversationId, input.conversationId),
+        notExists(
+          db
+            .select({ one: sql`1` })
+            .from(laufend)
+            .where(
+              and(
+                eq(laufend.auftragRootId, auftraege.id),
+                inArray(laufend.status, [...ACTIVE_RUN_STATUSES]),
+              ),
+            ),
+        ),
+      ),
+    )
+    .orderBy(asc(letzter.finishedAt))
+    .limit(input.limit ?? 50);
+  // Zwei Läufe desselben Baums mit genau derselben Endzeit gibt es im Betrieb nicht (je Baum läuft
+  // nur einer). Käme es doch dazu, zählt der erste – nachgeholt wird je Baum höchstens einmal.
+  const jeBaum = new Map<AuftragId, UnterbrochenerFaden>();
+  for (const r of rows) {
+    if (r.finishedAt === null || jeBaum.has(r.rootId)) continue;
+    jeBaum.set(r.rootId, { ...r, finishedAt: r.finishedAt });
+  }
+  return [...jeBaum.values()];
 }
 
 /**

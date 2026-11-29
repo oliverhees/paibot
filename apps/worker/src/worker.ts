@@ -12,6 +12,7 @@
 import path from "node:path";
 import {
   type executeRun as executeRunFn,
+  type fadenNachholen as fadenNachholenFn,
   type fadenWeiter as fadenWeiterFn,
   type failStaleRuns as failStaleRunsFn,
   RUN_TUNING,
@@ -25,6 +26,7 @@ import {
   type RoleCheck,
 } from "@paibot/db/migrate";
 import { type Queue, RUN_QUEUE, textSqlExecutor } from "@paibot/jobs";
+import type { ConversationId, RunId } from "@paibot/shared/ids";
 import { type Heartbeat, startHeartbeat } from "./herzschlag";
 import { createRunHandler } from "./lauf";
 import { consoleLog, describeError, secretsOf, type WorkerLog } from "./protokoll";
@@ -122,6 +124,8 @@ export interface WorkerDeps {
   executeRun: typeof executeRunFn;
   /** Gibt den Staffelstab im Faden weiter, nachdem ein Lauf geschlossen ist. */
   fadenWeiter: typeof fadenWeiterFn;
+  /** Holt im Aufräum-Takt nach, was ein Absturz zwischen Lauf-Ende und Folge-Lauf liegen ließ. */
+  fadenNachholen: typeof fadenNachholenFn;
   failStaleRuns: typeof failStaleRunsFn;
   buildRunDeps(db: Database, env: Env): RunDepsSource;
   /** Prüft die Datenschleuse und meldet ihren Zustand in die Datenbank (für die Web-App). */
@@ -346,36 +350,62 @@ export async function runWorker(
       { staleAfterMs: RUN_TUNING.staleAfterMs },
     );
     log.info(`Veraltete Läufe aufgeräumt: ${stale.length}.`);
+
+    const laufendeWarteschlange = queue;
+    // Der Folge-Lauf im Faden wird in derselben Transaktion eingereiht, in der er entsteht:
+    // Gibt es ihn, steht er auch in der Warteschlange; scheitert die Transaktion, keines von beidem.
+    const einreihen = {
+      lauf: async (job: { runId: RunId; conversationId: ConversationId }, tx: Database) => {
+        await laufendeWarteschlange.enqueueRun(job, {
+          executor: textSqlExecutor((text) => tx.execute(text)),
+        });
+      },
+    };
+
     const staleCleanup = startStaleCleanup(
-      () =>
-        deps.failStaleRuns(
+      async () => {
+        const beendet = await deps.failStaleRuns(
           {
             db: database.db,
             clock: prepared.clock,
             ...(prepared.receipts === undefined ? {} : { receipts: prepared.receipts }),
           },
           { staleAfterMs: RUN_TUNING.staleAfterMs },
-        ),
+        );
+        // Erst aufräumen, dann nachholen – in dieser Reihenfolge: Ein hängender Lauf muss beendet
+        // sein, bevor sein Faden weitergehen darf, sonst gilt der Baum noch als beschäftigt.
+        // Stirbt der Worker zwischen dem Ende eines Laufs und dem Folge-Lauf, findet `failStaleRuns`
+        // nichts (der Lauf ist schon beendet); ohne diesen Schritt stünde der Faden für immer.
+        const nachgeholt = await deps.fadenNachholen(
+          {
+            db: database.db,
+            gate: prepared.gate,
+            now: () => prepared.clock.now(),
+            einreihen,
+          },
+          { stillSeitMs: RUN_TUNING.staleAfterMs },
+        );
+        for (const faden of nachgeholt) {
+          if (faden.fehler === undefined) continue;
+          log.warn(
+            `Unterbrochener Faden ${faden.conversationId} ging nicht weiter: ${describeError(faden.fehler, secrets)}`,
+          );
+        }
+        const weiter = nachgeholt.filter((f) => f.fehler === undefined);
+        if (weiter.length > 0) log.info(`Unterbrochene Fäden fortgesetzt: ${weiter.length}.`);
+        return beendet;
+      },
       timing.staleIntervalMs,
       log,
       secrets,
     );
 
-    const laufendeWarteschlange = queue;
     const runs = createRunHandler({
       db: database.db,
       executeRun: deps.executeRun,
       prepareRunDeps: () => runDeps.prepare(),
       fadenWeiter: deps.fadenWeiter,
-      // Der Folge-Lauf im Faden wird in derselben Transaktion eingereiht, in der er entsteht:
-      // Gibt es ihn, steht er auch in der Warteschlange; scheitert die Transaktion, keines von beidem.
-      einreihen: {
-        lauf: async (job, tx) => {
-          await laufendeWarteschlange.enqueueRun(job, {
-            executor: textSqlExecutor((text) => tx.execute(text)),
-          });
-        },
-      },
+      einreihen,
       log,
       secrets,
     });

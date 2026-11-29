@@ -25,7 +25,7 @@ import {
   offeneWurzel,
   statusSetzen,
 } from "./auftraege";
-import { anlegen, belasten, get, listeJeTeam, punkte, standSetzen } from "./faeden";
+import { anlegen, belasten, get, listeJeTeam, punkte, standSetzen, unterbrochene } from "./faeden";
 import { bots, messages, runs, settings, teams } from "./index";
 import { listRaum, offeneFrage } from "./nachrichten";
 import { mitCode } from "./testhilfe";
@@ -405,6 +405,82 @@ describe("faeden", () => {
       frageBezug: frage.id,
     });
     expect(await offeneFrage(db, kopf.conversationId)).toBeUndefined();
+  });
+
+  describe("unterbrochene Fäden (Absturz zwischen Lauf-Ende und Folge-Lauf)", () => {
+    /** Ein Faden mit laufender Wurzel, dessen Lauf vor `sekunden` Sekunden endete. */
+    async function abgestuerzt(sekunden: number) {
+      const kopf = await faden();
+      await standSetzen(db, kopf.conversationId, { stand: "laufend", stabBei: `bot:${leitung}` });
+      const w = await wurzel(kopf.conversationId);
+      const lauf = await laufZu(kopf.conversationId, w);
+      await statusSetzen(db, w.id, { von: "gefragt", nach: "arbeitet" });
+      await runs.finish(db, lauf.id, {
+        status: "succeeded",
+        finishReason: "stop",
+        now: new Date(JETZT.getTime() - sekunden * 1000),
+      });
+      return { kopf, wurzel: w, lauf };
+    }
+
+    const JETZT = new Date("2026-11-29T12:00:00.000Z");
+    const vorEinerMinute = () => ({ vor: new Date(JETZT.getTime() - 60_000) });
+
+    it("findet den Faden, dessen Lauf seit über einer Minute beendet ist", async () => {
+      const { kopf, wurzel: w, lauf } = await abgestuerzt(90);
+      expect(await unterbrochene(db, vorEinerMinute())).toEqual([
+        {
+          conversationId: kopf.conversationId,
+          rootId: w.id,
+          runId: lauf.id,
+          finishedAt: expect.any(Date),
+        },
+      ]);
+      // Mit `conversationId` nur dieser eine Faden – die Anzeige im Kopf fragt so.
+      expect(
+        await unterbrochene(db, { ...vorEinerMinute(), conversationId: kopf.conversationId }),
+      ).toHaveLength(1);
+      expect(
+        await unterbrochene(db, { ...vorEinerMinute(), conversationId: newId("conversation") }),
+      ).toEqual([]);
+    });
+
+    it("lässt einen gerade beendeten Lauf in Ruhe: die Übergabe läuft noch", async () => {
+      await abgestuerzt(5);
+      expect(await unterbrochene(db, vorEinerMinute())).toEqual([]);
+    });
+
+    it("ein Faden, der den Stab sichtbar zurückgegeben hat, gilt nie als unterbrochen", async () => {
+      const { kopf } = await abgestuerzt(90);
+      await standSetzen(db, kopf.conversationId, {
+        stand: "wartet_auf_dich",
+        stabBei: "besitzer",
+      });
+      expect(await unterbrochene(db, vorEinerMinute())).toEqual([]);
+    });
+
+    it("ein geschlossener Baum gilt nie als unterbrochen", async () => {
+      const { wurzel: w } = await abgestuerzt(90);
+      await statusSetzen(db, w.id, { von: "arbeitet", nach: "abgebrochen", grund: "stopp" });
+      expect(await unterbrochene(db, vorEinerMinute())).toEqual([]);
+    });
+
+    it("läuft im Baum noch ein Lauf, ist nichts nachzuholen", async () => {
+      const { kopf, wurzel: w } = await abgestuerzt(90);
+      await laufZu(kopf.conversationId, w);
+      expect(await unterbrochene(db, vorEinerMinute())).toEqual([]);
+    });
+
+    it("nennt je Baum den zuletzt beendeten Lauf, nicht den ersten", async () => {
+      const { kopf, wurzel: w } = await abgestuerzt(90);
+      const zweiter = await laufZu(kopf.conversationId, w);
+      await runs.finish(db, zweiter.id, {
+        status: "succeeded",
+        finishReason: "stop",
+        now: new Date(JETZT.getTime() - 70_000),
+      });
+      expect(await unterbrochene(db, vorEinerMinute())).toMatchObject([{ runId: zweiter.id }]);
+    });
   });
 
   it("speichert den Abschluss-Grund des Motors am Lauf", async () => {

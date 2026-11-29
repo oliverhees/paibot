@@ -246,6 +246,13 @@ export async function setupFaden(
       });
       if (optionen.mitLauf === false) return { messageId: nachricht.id, auftrag };
       const runId = await lauf({ botId, triggerMessageId: nachricht.id, auftrag });
+      // Wie der Besitzer-Weg der Web-App (`apps/web/src/lib/faden/senden.ts`): Mit dem Lauf wandert
+      // der Stab zum Bot und der Kopf steht auf „laufend“. Daran erkennt das Nachholen später,
+      // dass hier jemand arbeiten sollte.
+      await repo.faeden.standSetzen(db, conversationId, {
+        stand: "laufend",
+        stabBei: `bot:${botId}`,
+      });
       return { messageId: nachricht.id, auftrag, runId };
     },
     async beitrag(input) {
