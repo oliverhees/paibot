@@ -32,6 +32,7 @@ import { checkAppRole, runMigrations } from "@paibot/db/migrate";
 import {
   createPostgresTestDatabase,
   MIGRATIONS_FOLDER,
+  migrationsAnzahl,
   migrationsUpTo,
   newPostgresTestRole,
   type PostgresTestDatabase,
@@ -848,7 +849,8 @@ describe.skipIf(bereit.grund !== undefined)(
         );
         const neu = await zaehlen(ziel.url);
         expect(neu["public.rules"]).toBe((altZeilen["public.rules"] ?? 0) + 8);
-        expect(neu["drizzle.__drizzle_migrations"]).toBe(21);
+        // Erwartet wird der vollständige Aufstieg: alle Migrationen des Ordners (aus dem Journal).
+        expect(neu["drizzle.__drizzle_migrations"]).toBe(migrationsAnzahl());
         for (const tabelle of Object.keys(altZeilen).filter(
           (t) => t !== "public.rules" && t !== "drizzle.__drizzle_migrations",
         )) {
