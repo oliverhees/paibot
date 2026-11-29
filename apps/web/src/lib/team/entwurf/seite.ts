@@ -10,6 +10,7 @@
  */
 
 import { type Database, repo } from "@paibot/db";
+import type { SchleuseMode } from "@paibot/shared/objekte";
 import type { EntwurfHerkunft, EntwurfStatus, Vorlage, VorlageBot } from "@paibot/ui";
 import type { TeamEntwurf } from "./format";
 import {
@@ -60,6 +61,12 @@ export interface EntwurfSeiteDaten {
   /** Die Entwürfe, neueste zuerst. */
   entwuerfe: readonly EntwurfSeiteEintrag[];
   notAus: boolean;
+  /**
+   * Der Modus der Datenschleuse, der für eine neue Unterhaltung gilt: der Standard des Besitzers.
+   * Mit ihm geht der Satz an Pai hinaus — die Seite setzt die Schutzschicht vor den Modellen nicht
+   * selbst aus, sonst ginge der Freitext der Person unmaskiert an den Anbieter.
+   */
+  schleuseStandard: SchleuseMode;
   /**
    * Der Bot, mit dem die Seite entwirft: der Standard-Bot (Pai). Fehlt er, fehlt der Abschnitt
    * „Mit Pai entwerfen“ – ohne Bot gibt es keine Unterhaltung, in der Pai entwerfen könnte.
@@ -142,6 +149,8 @@ export async function entwurfSeite(db: Database, jetzt = new Date()): Promise<En
     // Fehlen die Einstellungen, zeigt die Seite den Not-Aus als an — denselben Stand, mit dem das
     // Tor rechnet. Sonst stünde ein Knopf da, den die Aktion gleich darauf ablehnt.
     notAus: einstellungen?.killSwitch ?? true,
+    // Fehlen die Einstellungen, gilt dieselbe Vorgabe wie im Chat (`chat/laden.ts`, `schleuseVon`).
+    schleuseStandard: einstellungen?.schleuseModeDefault ?? "off",
     ...(pai === undefined ? {} : { paiBotId: pai.id }),
   };
 }

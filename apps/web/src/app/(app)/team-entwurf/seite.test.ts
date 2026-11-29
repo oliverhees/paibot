@@ -9,6 +9,7 @@
  * @since     2026-11-28
  */
 
+import { readFileSync } from "node:fs";
 import { newId } from "@paibot/shared/ids";
 import { t } from "@paibot/shared/texte";
 import type { Vorlage } from "@paibot/ui";
@@ -17,7 +18,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { TeamEntwurf } from "../../../lib/team/entwurf/format";
 import type { EntwurfSeiteDaten, EntwurfSeiteEintrag } from "../../../lib/team/entwurf/seite";
-import { PaiFehler, TeamEntwurfSeite } from "./TeamEntwurfSeite";
+import { PaiFehler, paiNachricht, TeamEntwurfSeite } from "./TeamEntwurfSeite";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => undefined, replace: () => undefined, refresh: () => undefined }),
@@ -80,6 +81,7 @@ const seite = (teil: Partial<EntwurfSeiteDaten> = {}) =>
         vorlagen: [{ kennung: "content-team", titel: VORLAGE.titel, vorlage: VORLAGE }],
         entwuerfe: [],
         notAus: false,
+        schleuseStandard: "off",
         ...teil,
       },
     }),
@@ -232,5 +234,33 @@ describe("Vorschau eines Entwurfs von Pai", () => {
     );
     // Gegenprobe: Mit `leitung_fuehrt` in der Vorlage stünde dort der andere Wert.
     expect(seite({ entwuerfe: [eintrag()] })).toContain(t("teams.verwaltung.fuehrt"));
+  });
+});
+
+describe("Der Satz an Pai geht mit der Datenschleuse des Besitzers", () => {
+  // Die Datenschleuse ist die Schutzschicht vor den Modellen. In dieses Feld schreibt die Person
+  // Freitext, in dem typischerweise Namen und Kunden stehen. Wer sie als Standard „an“ hat, darf
+  // sich darauf verlassen, dass auch dieser Weg maskiert — die Seite setzt den Modus nicht selbst.
+  // Gegenprobe: in `paiNachricht` `schleuse: "off"` festnageln → der erste Fall ist rot.
+  it("Standard „an“: der Körper der Nachricht trägt `on`", () => {
+    expect(
+      paiNachricht("Team für die Betreuung von Frau Berg", { schleuseStandard: "on" }),
+    ).toEqual({ text: "Team für die Betreuung von Frau Berg", schleuse: "on" });
+  });
+
+  it("Standard „aus“: der Körper trägt `off`, nichts wird heimlich eingeschaltet", () => {
+    expect(paiNachricht("Ein Team für Texte", { schleuseStandard: "off" })).toEqual({
+      text: "Ein Team für Texte",
+      schleuse: "off",
+    });
+  });
+
+  // Der Fall oben prüft die Funktion; dieser prüft, dass die Seite sie auch benutzt und den Modus
+  // nirgends als Festwert schreibt. Gegenprobe: `schleuse: "off"` in die Seite zurückschreiben →
+  // rot.
+  it("die Seite baut den Körper nur über `paiNachricht` und nennt keinen festen Modus", () => {
+    const quelle = readFileSync(new URL("./TeamEntwurfSeite.tsx", import.meta.url), "utf8");
+    expect(quelle).toContain("paiNachricht(text, daten)");
+    expect(quelle).not.toMatch(/schleuse:\s*"(on|off)"/u);
   });
 });

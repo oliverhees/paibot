@@ -63,6 +63,17 @@ export function PaiFehler(p: { text: string; laeuft: boolean; nochmal: () => voi
   );
 }
 
+/**
+ * Der Körper der Nachricht, mit der Pai entwirft. Der Modus der Datenschleuse kommt aus den
+ * Einstellungen des Besitzers und wird hier nicht festgelegt: Hat er „immer durch die
+ * Datenschleuse“ gewählt, geht auch dieser Satz maskiert hinaus. In das Feld schreibt die Person
+ * Freitext, in dem typischerweise Namen und Kunden stehen – die Seite darf die Schutzschicht vor
+ * den Modellen nicht stillschweigend abschalten.
+ */
+export function paiNachricht(text: string, daten: Pick<EntwurfSeiteDaten, "schleuseStandard">) {
+  return { text, schleuse: daten.schleuseStandard };
+}
+
 export function TeamEntwurfSeite({ daten }: { daten: EntwurfSeiteDaten }) {
   const router = useRouter();
   const [sendet, setSendet] = useState(false);
@@ -140,10 +151,11 @@ export function TeamEntwurfSeite({ daten }: { daten: EntwurfSeiteDaten }) {
     }
     // Erst hören, dann schicken: Sonst könnte die Antwort vor der Verbindung fertig sein.
     setPaiUnterhaltung(neu.daten.id);
-    const gesendet = await apiFetch<unknown>("POST", CHAT_PFADE.nachrichten(neu.daten.id), {
-      text,
-      schleuse: "off",
-    });
+    const gesendet = await apiFetch<unknown>(
+      "POST",
+      CHAT_PFADE.nachrichten(neu.daten.id),
+      paiNachricht(text, daten),
+    );
     if (!gesendet.ok) {
       setPaiLaeuft(false);
       setPaiUnterhaltung(undefined);

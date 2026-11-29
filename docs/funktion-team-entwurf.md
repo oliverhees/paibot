@@ -63,6 +63,7 @@ Was dabei festgelegt ist, egal was Pai schreibt:
 - **Keine Rechte, keine Apps, keine Regeln.** Der Entwurf kann keinen App-Zugriff und keine eigene Regel mitbringen.
 - Hat Pai in der Unterhaltung mit **fremden Inhalten** gearbeitet – etwa mit dem Inhalt einer Seite –, steht das als Warnung über dem Entwurf: „In dieser Unterhaltung waren fremde Inhalte im Spiel. Lies den Wortlaut, bevor du anlegst.“ Die Warnung hängt am Entwurf selbst.
 - In den [Belegen](funktion-belege.md) steht, dass dieser Entwurf von **Pai** kommt. Aus welcher Antwort er stammt, steht am Entwurf selbst.
+- **Dein Satz geht durch die [Datenschleuse](funktion-datenschleuse.md), wenn du sie als Standard an hast.** Dieser Weg schaltet sie nicht aus: Steht dein Standard auf „An“, verlässt der Satz PaiBot maskiert – das ist wichtig, weil in so einem Satz leicht Namen von Kunden oder Angehörigen stehen. Ist die Datenschleuse an, aber nicht bereit, holt PaiBot keinen Entwurf und sagt dir den Grund, statt den Satz ungeschützt zu schicken.
 
 Antwortet Pai etwas, das kein Entwurf ist, steht da: **„Pai hat keinen lesbaren Entwurf geliefert.“** Dazu zwei Wege: **„Nochmal“** fragt Pai erneut, **„Leer von Hand“** bringt dich auf [Bots und Teams](funktion-bots-und-teams.md), wo du ein Team selbst anlegst. Angelegt wurde in diesem Fall nichts.
 
@@ -78,6 +79,7 @@ Die Bilder zu den einzelnen Schritten stehen oben in der Anleitung (Beispiel-Dat
 | -------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
 | Vorlage        | Seite „Team aus Vorlage“                   | Welches Team vorgeschlagen wird                                                                                                               | Content-Team         |
 | Satz an Pai    | Abschnitt „Mit Pai entwerfen“              | Woraus Pai den Entwurf schreibt                                                                                                               | leer                 |
+| Datenschleuse  | [Datenschleuse](funktion-datenschleuse.md) | Dein Standard gilt auch für den Satz an Pai; dieser Weg setzt keinen eigenen Wert                                                             | aus                  |
 | Anweisung      | Vorschau, „Anweisung im vollen Wortlaut“   | Der Text, mit dem der neue Bot arbeitet                                                                                                       | Wortlaut der Vorlage |
 | Häkchen je Bot | Vorschau                                   | Ob dieser Bot angelegt wird; die Leitung ist fest                                                                                             | alle Bots gewählt    |
 | Not-Aus        | [Einstellungen](funktion-einstellungen.md) | Ist er an, lehnt das Tor das Öffnen einer neuen Vorschau und das Anlegen ab. Lesen, Ändern am offenen Entwurf, Verwerfen und Rückgängig gehen | aus                  |
