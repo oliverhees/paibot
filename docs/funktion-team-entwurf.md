@@ -58,8 +58,8 @@ Was dabei festgelegt ist, egal was Pai schreibt:
 - **Zusammenarbeit steht immer auf „Aus“.** Schreibt Pai etwas anderes, wird es auf „Aus“ gesetzt. Ein Team, in dem die Leitung führt, stellst du nachher selbst ein.
 - **Pai legt nie etwas an.** Der Entwurf ist ein Vorschlag; Team und Bots entstehen nur durch deinen Klick.
 - **Keine Rechte, keine Apps, keine Regeln.** Der Entwurf kann keinen App-Zugriff und keine eigene Regel mitbringen.
-- Hat Pai in der Unterhaltung mit **fremden Inhalten** gearbeitet – etwa mit dem Inhalt einer Seite –, steht das als Warnung über dem Entwurf: „In dieser Unterhaltung waren fremde Inhalte im Spiel. Lies den Wortlaut, bevor du anlegst.“ In den [Belegen](funktion-belege.md) ist dasselbe vermerkt.
-- In den Belegen steht außerdem, dass dieser Entwurf von **Pai** kommt, und aus welcher Antwort.
+- Hat Pai in der Unterhaltung mit **fremden Inhalten** gearbeitet – etwa mit dem Inhalt einer Seite –, steht das als Warnung über dem Entwurf: „In dieser Unterhaltung waren fremde Inhalte im Spiel. Lies den Wortlaut, bevor du anlegst.“ Die Warnung hängt am Entwurf selbst.
+- In den [Belegen](funktion-belege.md) steht, dass dieser Entwurf von **Pai** kommt. Aus welcher Antwort er stammt, steht am Entwurf selbst.
 
 Antwortet Pai etwas, das kein Entwurf ist, steht da: **„Pai hat keinen lesbaren Entwurf geliefert.“** Dazu zwei Wege: **„Nochmal“** fragt Pai erneut, **„Leer von Hand“** bringt dich auf [Bots und Teams](funktion-bots-und-teams.md), wo du ein Team selbst anlegst. Angelegt wurde in diesem Fall nichts.
 
