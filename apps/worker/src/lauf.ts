@@ -9,7 +9,13 @@
  * @since     2026-11-20
  */
 
-import { closeOpenRunWork, type executeRun as executeRunFn, type RunDeps } from "@paibot/agents";
+import {
+  closeOpenRunWork,
+  type executeRun as executeRunFn,
+  type FadenEinreihen,
+  type fadenWeiter as fadenWeiterFn,
+  type RunDeps,
+} from "@paibot/agents";
 import { type Database, repo } from "@paibot/db";
 import type { RunJob, RunJobHandler } from "@paibot/jobs";
 import type { ErrorCode } from "@paibot/shared/fehler";
@@ -27,6 +33,13 @@ export interface RunHandlerDeps {
   log: WorkerLog;
   secrets: readonly string[];
   now?: () => number;
+  /**
+   * Setzt den Faden nach dem Ende eines Laufs fort (Folge-Lauf, Stab zurück, Baum beenden).
+   * Fehlt er oder fehlt die Warteschlange, geschieht nach dem Lauf nichts – dann steht der Faden,
+   * statt dass ein Folge-Lauf ohne Warteschlange entsteht, den niemand abholt.
+   */
+  fadenWeiter?: typeof fadenWeiterFn;
+  einreihen?: FadenEinreihen;
 }
 
 /** Ein Lauf, der gerade bearbeitet wird. */
@@ -119,13 +132,42 @@ export function createRunHandler(deps: RunHandlerDeps): RunHandler {
     }
   }
 
+  /**
+   * Gibt den Staffelstab weiter, **nachdem** der Lauf geschlossen ist – nie innerhalb des Laufs:
+   * Solange er offen ist, lehnt das Tor jede Übergabe mit `lauf_aktiv` ab. Wirft nie: Der Lauf ist
+   * zu Ende, und ein Fehler hier darf ihn nicht nachträglich zu einem gescheiterten machen. Was
+   * scheitert, steht im Log; der Faden steht dann still, und du siehst den Stab bei dir.
+   */
+  async function weiterImFaden(job: RunJob, runDeps: RunDeps): Promise<void> {
+    const weiter = deps.fadenWeiter;
+    const einreihen = deps.einreihen;
+    if (weiter === undefined || einreihen === undefined) return;
+    try {
+      const ergebnis = await weiter(
+        { db: deps.db, gate: runDeps.gate, now: () => runDeps.clock.now(), einreihen },
+        job.runId,
+      );
+      if (ergebnis.aktion === "nichts" && ergebnis.grund === "kein_auftrag_im_faden") return;
+      deps.log.info(
+        `Faden nach Lauf ${job.runId}: ${ergebnis.aktion}${
+          "grund" in ergebnis ? ` (${ergebnis.grund})` : ` (Lauf ${ergebnis.runId})`
+        }.`,
+      );
+    } catch (error) {
+      deps.log.error(
+        `Faden nach Lauf ${job.runId} konnte nicht fortgesetzt werden: ${describeError(error, deps.secrets)}`,
+      );
+    }
+  }
+
   const handler: RunJobHandler = async (job, signal) => {
     const controller = new AbortController();
     const startedAt = now();
     running.set(job.runId, { controller, startedAt });
     deps.log.info(`Lauf ${job.runId} angenommen.`);
+    let runDeps: RunDeps | undefined;
     try {
-      const runDeps = await deps.prepareRunDeps();
+      runDeps = await deps.prepareRunDeps();
       const outcome = await deps.executeRun(
         job.runId,
         runDeps,
@@ -139,6 +181,9 @@ export function createRunHandler(deps: RunHandlerDeps): RunHandler {
       deps.log.error(`Lauf ${job.runId} gescheitert: ${describeError(error, deps.secrets)}`);
       await failSafely(job, "intern");
     } finally {
+      // Erst jetzt, in jedem Ausgang: Auch ein gescheiterter Lauf gibt den Stab weiter – dann
+      // endet die Kette, statt dass der Faden ohne Spur stehen bleibt.
+      if (runDeps !== undefined) await weiterImFaden(job, runDeps);
       release(job.runId);
     }
   };

@@ -1,0 +1,388 @@
+/**
+ * PaiBot – Verhaltens-Tests für den Staffelstab im Faden: eine Zeile übergibt an ein Mitglied, ein
+ * Mitglied gibt zurück an seinen Geber, die Leitung an der Wurzel ohne Zeile gibt den Stab an dich,
+ * `Fertig:` schließt den Baum, und ein Folge-Lauf entsteht nur bei ausgeschaltetem Not-Aus, gleicher
+ * Epoche, offener Wurzel und nicht angehaltenem Empfänger. Dazu der ganze Weg: du → Leitung →
+ * Mitglied → Leitung → du.
+ *
+ * @author    Oliver Hees
+ * @link      https://paibot.de
+ * @copyright 2026 Oliver Hees. Alle Urheberrechte liegen beim Autor.
+ * @license   PaiBot Fair-Code-Lizenz 1.1 – siehe Datei LICENSE im Projektstamm
+ * @since     2026-11-29
+ */
+
+import { type AuftragId, type Database, repo } from "@paibot/db";
+import { createTestDb } from "@paibot/db/testing";
+import type { Gate } from "@paibot/gate";
+import { createReceiptWriter, verifyChain } from "@paibot/receipts";
+import type { ActionRequest } from "@paibot/shared/aktionen";
+import type { ConversationId, RunId } from "@paibot/shared/ids";
+import type { MotorEvent } from "@paibot/shared/motor";
+import { describe, expect, it } from "vitest";
+import { executeRun } from "../run/ausfuehren";
+import {
+  type BesitzerEntscheidung,
+  type FadenUmgebung,
+  setupFaden,
+} from "../testing/faden-umgebung";
+import { createFakeMotor, type FakeMotor, type FakeMotorScript } from "../testing/fake-motor";
+import { type RunSetup, setupRun } from "../testing/lauf-umgebung";
+import { type FadenWeiterErgebnis, fadenWeiter } from "./weiter";
+
+const PROVIDER_KEY = `sk-test-${"w".repeat(24)}`;
+const never = () => new AbortController().signal;
+
+const finish = (): MotorEvent => ({
+  type: "finish",
+  finishReason: "stop",
+  usage: { input: 10, output: 5 },
+});
+const text = (value: string): MotorEvent => ({ type: "text-delta", text: value });
+/** Eine Antwort mit genau diesem Text, in jeder Runde. */
+const sagt = (...zeilen: string[]): MotorEvent[] => [text(zeilen.join("\n")), finish()];
+
+const RECEIPT_TOOLS = {
+  createWriter: createReceiptWriter,
+  verify: (entries: Parameters<typeof verifyChain>[0], options: object) =>
+    verifyChain(entries, options as Parameters<typeof verifyChain>[1]),
+};
+
+/** Der Besitzer-Weg der Test-Umgebung; im Betrieb macht das die Web-App, nie ein Paket der Bots. */
+function besitzerWeg(gate: Gate): BesitzerEntscheidung {
+  return async (anfrage, facts) => {
+    const action = { ...anfrage, actor: "besitzer" } as ActionRequest<typeof anfrage.type>;
+    await gate.run(action, facts, async () => ({ value: undefined, result: { status: "ok" } }));
+    return anfrage.actionId;
+  };
+}
+
+interface Umgebung extends RunSetup {
+  motor: FakeMotor;
+  faden: FadenUmgebung;
+  /** Läufe, die `fadenWeiter` eingereiht hat, in Reihenfolge. */
+  warteschlange: RunId[];
+  /** Setzt den Faden nach dem Ende eines Laufs fort (wie der Handler des Workers). */
+  weiter(runId: RunId): Promise<FadenWeiterErgebnis>;
+  /** Führt alle eingereihten Läufe aus und setzt danach jeweils den Faden fort. */
+  arbeite(grenze?: number): Promise<void>;
+}
+
+async function setup(script: FakeMotorScript): Promise<Umgebung> {
+  const { db } = await createTestDb();
+  const motor = createFakeMotor(script);
+  const env = await setupRun(db, RECEIPT_TOOLS, {
+    providerBaseUrl: "http://127.0.0.1:9/v1",
+    providerKey: PROVIDER_KEY,
+    motor,
+  });
+  const faden = await setupFaden(db, {
+    gate: env.gate,
+    besitzer: besitzerWeg(env.gate),
+    modelId: env.modelId,
+  });
+  const warteschlange: RunId[] = [];
+  const offen: RunId[] = [];
+  const weiter = (runId: RunId): Promise<FadenWeiterErgebnis> =>
+    fadenWeiter(
+      {
+        db,
+        gate: env.gate,
+        now: () => new Date(),
+        einreihen: {
+          // Wie der Worker: in derselben Transaktion, in der der Lauf entsteht.
+          lauf: async (job, _tx: Database) => {
+            warteschlange.push(job.runId);
+            offen.push(job.runId);
+          },
+        },
+      },
+      runId,
+    );
+  const arbeite = async (grenze = 10): Promise<void> => {
+    for (let i = 0; i < grenze; i++) {
+      const naechster = offen.shift();
+      if (naechster === undefined) return;
+      await executeRun(naechster, env.deps, never());
+      await weiter(naechster);
+    }
+  };
+  return { ...env, motor, faden, warteschlange, weiter, arbeite };
+}
+
+/** Führt den Lauf aus und gibt danach den Stab weiter – wie der Handler des Workers. */
+async function laufUndWeiter(env: Umgebung, runId: RunId): Promise<FadenWeiterErgebnis> {
+  expect(await executeRun(runId, env.deps, never())).toMatchObject({ status: "succeeded" });
+  return env.weiter(runId);
+}
+
+/** Alle Aufträge eines Baums, nach Entstehung sortiert. */
+async function baum(db: Database, rootId: AuftragId) {
+  return repo.auftraege.baum(db, rootId);
+}
+
+/** Stand und Stab des Fadens. */
+async function kopf(db: Database, conversationId: ConversationId) {
+  const faden = await repo.faeden.get(db, conversationId);
+  if (faden === undefined) throw new Error("kein Faden");
+  return { stand: faden.stand, stabBei: faden.stabBei };
+}
+
+describe("fadenWeiter: eine Zeile gibt den Stab weiter", () => {
+  it("die Leitung übergibt mit einer Zeile an ein Mitglied: neuer Auftrag, neuer Lauf, eingereiht", async () => {
+    const env = await setup(sagt("Ich lasse sammeln.", "@Ideen: Sammle Ideen zu Wiesen."));
+    const { faden } = env;
+    const [ideen] = faden.mitglieder;
+    if (ideen === undefined) throw new Error("kein Mitglied");
+    const { auftrag, runId } = await faden.frage();
+    if (runId === undefined) throw new Error("kein Lauf");
+
+    const ergebnis = await laufUndWeiter(env, runId);
+
+    expect(ergebnis).toMatchObject({ aktion: "folge_lauf", art: "uebergabe", botId: ideen });
+    const auftraege = await baum(env.db, auftrag.rootId);
+    const uebergabe = auftraege.find((a) => a.art === "uebergabe");
+    expect(uebergabe).toMatchObject({ botId: ideen, zettel: "Sammle Ideen zu Wiesen." });
+    // Der Auftrag der Leitung bleibt offen: Die Rückkehr knüpft später an ihn an.
+    expect(auftraege.find((a) => a.id === auftrag.id)?.status).toBe("arbeitet");
+    expect(env.warteschlange).toHaveLength(1);
+    expect(await kopf(env.db, faden.conversationId)).toEqual({
+      stand: "laufend",
+      stabBei: `bot:${ideen}`,
+    });
+    expect((await env.verify()).ok).toBe(true);
+  });
+
+  it("das Mitglied antwortet ohne Zeile: der Stab geht als Rückkehr an seinen Geber", async () => {
+    const env = await setup((_input, turn) =>
+      turn === 0 ? sagt("@Ideen: Sammle Ideen zu Wiesen.") : sagt("Wiesen im Mai, Bienen, Heu."),
+    );
+    const { faden } = env;
+    const { auftrag, runId } = await faden.frage();
+    if (runId === undefined) throw new Error("kein Lauf");
+    await laufUndWeiter(env, runId);
+    const mitgliedsLauf = env.warteschlange[0];
+    if (mitgliedsLauf === undefined) throw new Error("kein Lauf des Mitglieds");
+
+    const ergebnis = await laufUndWeiter(env, mitgliedsLauf);
+
+    expect(ergebnis).toMatchObject({
+      aktion: "folge_lauf",
+      art: "rueckkehr",
+      botId: faden.leitung,
+    });
+    const auftraege = await baum(env.db, auftrag.rootId);
+    // Der Auftrag des Mitglieds ist mit seinem Schritt erledigt; die Wurzel bleibt offen.
+    expect(auftraege.find((a) => a.art === "uebergabe")?.status).toBe("fertig");
+    expect(auftraege.find((a) => a.id === auftrag.id)?.status).toBe("arbeitet");
+    const rueckkehr = auftraege.find((a) => a.art === "rueckkehr");
+    // Die Rückkehr trägt die Entscheidung der Übergabe, die den Zweig geöffnet hat.
+    expect(rueckkehr?.actionId).toBe(auftraege.find((a) => a.art === "uebergabe")?.actionId);
+    expect(rueckkehr?.botId).toBe(faden.leitung);
+    expect(env.warteschlange).toHaveLength(2);
+  });
+
+  it("die Leitung an der Wurzel ohne Zeile: der Stab geht an dich, nie wieder an die Leitung", async () => {
+    const env = await setup(sagt("Hier ist der Entwurf."));
+    const { faden } = env;
+    const { auftrag, runId } = await faden.frage();
+    if (runId === undefined) throw new Error("kein Lauf");
+
+    const ergebnis = await laufUndWeiter(env, runId);
+
+    expect(ergebnis).toEqual({ aktion: "stab_an_besitzer", grund: "leitung_ohne_zeile" });
+    expect(env.warteschlange).toEqual([]);
+    expect((await repo.auftraege.get(env.db, auftrag.id))?.status).toBe("wartet_auf_dich");
+    expect(await kopf(env.db, faden.conversationId)).toEqual({
+      stand: "wartet_auf_dich",
+      stabBei: "besitzer",
+    });
+  });
+
+  it("`Fertig:` der Leitung schließt den Baum und den Faden", async () => {
+    const env = await setup(sagt("Fertig: Der Entwurf steht."));
+    const { faden } = env;
+    const { auftrag, runId } = await faden.frage();
+    if (runId === undefined) throw new Error("kein Lauf");
+
+    expect(await laufUndWeiter(env, runId)).toEqual({ aktion: "ende", grund: "fertig" });
+
+    expect((await repo.auftraege.get(env.db, auftrag.id))?.status).toBe("fertig");
+    expect(await kopf(env.db, faden.conversationId)).toEqual({
+      stand: "fertig",
+      stabBei: "besitzer",
+    });
+    expect(env.warteschlange).toEqual([]);
+  });
+});
+
+describe("fadenWeiter: der Folge-Lauf entsteht nur unter allen vier Bedingungen", () => {
+  /** Faden bis zum Ende des Mitglieds-Laufs; danach stünde die Rückkehr an die Leitung an. */
+  async function bisZurRueckkehr(env: Umgebung): Promise<RunId> {
+    const { runId } = await env.faden.frage();
+    if (runId === undefined) throw new Error("kein Lauf");
+    await laufUndWeiter(env, runId);
+    const mitgliedsLauf = env.warteschlange[0];
+    if (mitgliedsLauf === undefined) throw new Error("kein Lauf des Mitglieds");
+    expect(await executeRun(mitgliedsLauf, env.deps, never())).toMatchObject({
+      status: "succeeded",
+    });
+    return mitgliedsLauf;
+  }
+
+  const script: FakeMotorScript = (_input, turn) =>
+    turn === 0 ? sagt("@Ideen: Sammle Ideen zu Wiesen.") : sagt("Wiesen im Mai, Bienen, Heu.");
+
+  it("Not-Aus an: kein Folge-Lauf, der Baum endet", async () => {
+    const env = await setup(script);
+    const lauf = await bisZurRueckkehr(env);
+    await repo.settings.update(env.db, { killSwitch: true });
+
+    expect(await env.weiter(lauf)).toEqual({ aktion: "ende", grund: "not_aus" });
+
+    expect(env.warteschlange).toHaveLength(1);
+  });
+
+  it("neue Epoche nach einem Not-Aus: kein Folge-Lauf, auch wenn der Schalter wieder aus ist", async () => {
+    const env = await setup(script);
+    const lauf = await bisZurRueckkehr(env);
+    // Einschalten erhöht die Epoche (Trigger `settings_epoche`); der Baum trägt noch die alte.
+    await repo.settings.update(env.db, { killSwitch: true });
+    await repo.settings.update(env.db, { killSwitch: false });
+
+    expect(await env.weiter(lauf)).toEqual({ aktion: "nichts", grund: "bedingung_greift_nicht" });
+
+    expect(env.warteschlange).toHaveLength(1);
+  });
+
+  it("Wurzel abgebrochen: kein Folge-Lauf", async () => {
+    const env = await setup(script);
+    const lauf = await bisZurRueckkehr(env);
+    const stand = await repo.runs.auftragStand(env.db, lauf);
+    if (stand?.auftragRootId == null) throw new Error("keine Wurzel");
+    await repo.auftraege.offeneAbbrechen(env.db, {
+      grund: "besitzer_uebernimmt",
+      rootId: stand.auftragRootId,
+    });
+
+    expect(await env.weiter(lauf)).toEqual({ aktion: "ende", grund: "wurzel_abgebrochen" });
+
+    expect(env.warteschlange).toHaveLength(1);
+  });
+
+  it("Empfänger angehalten: kein Folge-Lauf, der Stab geht an dich", async () => {
+    const env = await setup(script);
+    const lauf = await bisZurRueckkehr(env);
+    await repo.bots.setPaused(env.db, env.faden.leitung, true);
+
+    expect(await env.weiter(lauf)).toEqual({
+      aktion: "stab_an_besitzer",
+      grund: "geber_nicht_bereit",
+    });
+
+    expect(env.warteschlange).toHaveLength(1);
+    expect(await kopf(env.db, env.faden.conversationId)).toEqual({
+      stand: "wartet_auf_dich",
+      stabBei: "besitzer",
+    });
+  });
+});
+
+describe("fadenWeiter: nach einem Absturz genau ein Folge-Lauf", () => {
+  it("ein zweiter Aufruf zur selben Antwort legt keinen zweiten Folge-Lauf an", async () => {
+    const env = await setup(sagt("@Ideen: Sammle Ideen zu Wiesen."));
+    const { faden } = env;
+    const { auftrag, runId } = await faden.frage();
+    if (runId === undefined) throw new Error("kein Lauf");
+
+    const erst = await laufUndWeiter(env, runId);
+    // Wie nach einem Absturz des Workers: Derselbe Lauf wird ein zweites Mal fortgesetzt.
+    const zweit = await env.weiter(runId);
+
+    expect(erst).toMatchObject({ aktion: "folge_lauf", art: "uebergabe" });
+    expect(zweit).toEqual({ aktion: "nichts", grund: "lauf_aktiv" });
+    expect(env.warteschlange).toHaveLength(1);
+    expect((await baum(env.db, auftrag.rootId)).filter((a) => a.art === "uebergabe")).toHaveLength(
+      1,
+    );
+    // Auch die Belege zeigen genau eine Entscheidung zu dieser Übergabe.
+    const belege = await env.receipts();
+    const uebergaben = belege.filter(
+      (b) => b.body.type === "decision" && b.body.action.type === "auftrag.uebergeben",
+    );
+    expect(uebergaben).toHaveLength(1);
+    expect((await env.verify()).ok).toBe(true);
+  });
+
+  it("auch wenn der Folge-Lauf schon durch ist, wird dieselbe Zeile nie zweimal entschieden", async () => {
+    const env = await setup((_input, turn) =>
+      turn === 0 ? sagt("@Ideen: Sammle Ideen zu Wiesen.") : sagt("Wiesen im Mai."),
+    );
+    const { faden } = env;
+    const { auftrag, runId } = await faden.frage();
+    if (runId === undefined) throw new Error("kein Lauf");
+    await laufUndWeiter(env, runId);
+    const mitgliedsLauf = env.warteschlange[0];
+    if (mitgliedsLauf === undefined) throw new Error("kein Lauf des Mitglieds");
+    // Der Lauf des Mitglieds ist fertig; im Baum läuft gerade nichts.
+    expect(await executeRun(mitgliedsLauf, env.deps, never())).toMatchObject({
+      status: "succeeded",
+    });
+
+    // Jetzt noch einmal über die alte Antwort der Leitung – wie ein Aufräumer nach einem Absturz.
+    expect(await env.weiter(runId)).toEqual({ aktion: "nichts", grund: "schon_angelegt" });
+
+    expect((await baum(env.db, auftrag.rootId)).filter((a) => a.art === "uebergabe")).toHaveLength(
+      1,
+    );
+    expect(env.warteschlange).toHaveLength(1);
+  });
+
+  it("ein Lauf ohne Auftrag (Zwiegespräch) geht den Faden nichts an", async () => {
+    const env = await setup(sagt("Hallo."));
+    const { runId } = await env.queueMessage("Und im Zwiegespräch?");
+    expect(await executeRun(runId, env.deps, never())).toMatchObject({ status: "succeeded" });
+
+    expect(await env.weiter(runId)).toEqual({
+      aktion: "nichts",
+      grund: "kein_auftrag_im_faden",
+    });
+  });
+});
+
+describe("fadenWeiter: der ganze Weg", () => {
+  it("du → Leitung → Mitglied → Leitung → du", async () => {
+    const env = await setup((_input, turn) => {
+      if (turn === 0) return sagt("@Ideen: Sammle Ideen zu Wiesen.");
+      if (turn === 1) return sagt("Wiesen im Mai, Bienen, Heu.");
+      return sagt("Hier ist der Entwurf aus den Ideen.");
+    });
+    const { faden } = env;
+    const [ideen] = faden.mitglieder;
+    if (ideen === undefined) throw new Error("kein Mitglied");
+    const { auftrag, runId } = await faden.frage("Bitte macht einen Entwurf.");
+    if (runId === undefined) throw new Error("kein Lauf");
+
+    await executeRun(runId, env.deps, never());
+    await env.weiter(runId);
+    await env.arbeite();
+
+    // Drei Läufe: Leitung, Mitglied, Leitung – in dieser Reihenfolge, je einer am Stück.
+    const laeufe = await repo.runs.listForConversation(env.db, faden.conversationId);
+    expect(laeufe.map((l) => l.botId)).toEqual([faden.leitung, ideen, faden.leitung]);
+    expect(laeufe.every((l) => l.status === "succeeded")).toBe(true);
+
+    // Der Baum: Wurzel (Leitung), Übergabe (Mitglied), Rückkehr (Leitung).
+    const auftraege = await baum(env.db, auftrag.rootId);
+    expect(auftraege.map((a) => a.art)).toEqual(["wurzel", "uebergabe", "rueckkehr"]);
+
+    // Am Ende liegt der Stab wieder bei dir, und von selbst läuft nichts weiter.
+    expect(await kopf(env.db, faden.conversationId)).toEqual({
+      stand: "wartet_auf_dich",
+      stabBei: "besitzer",
+    });
+    expect(env.warteschlange).toHaveLength(2);
+    expect(await repo.runs.getActive(env.db, faden.conversationId)).toBeUndefined();
+    expect((await env.verify()).ok).toBe(true);
+  });
+});

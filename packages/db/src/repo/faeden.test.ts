@@ -376,9 +376,24 @@ describe("faeden", () => {
       auftragId: w.id,
     });
     expect(await offeneFrage(db, kopf.conversationId)).toBeUndefined();
-    await laufZu(kopf.conversationId, w);
+    const lauf = await laufZu(kopf.conversationId, w);
     await statusSetzen(db, w.id, { von: "gefragt", nach: "arbeitet" });
     await statusSetzen(db, w.id, { von: "arbeitet", nach: "wartet_auf_dich" });
+    expect(await offeneFrage(db, kopf.conversationId)).toEqual({
+      messageId: frage.id,
+      auftragId: w.id,
+    });
+    // Ein Zwischentext ist nie die offene Frage: Er hat keinen Abschluss, auf den du antworten
+    // könntest, und würde die wirkliche Frage sonst verdecken.
+    await messages.insert(db, {
+      conversationId: kopf.conversationId,
+      role: "assistant",
+      content: "Ich sehe nach …",
+      botId: leitung,
+      auftragId: w.id,
+      runId: lauf.id,
+      step: 1,
+    });
     expect(await offeneFrage(db, kopf.conversationId)).toEqual({
       messageId: frage.id,
       auftragId: w.id,

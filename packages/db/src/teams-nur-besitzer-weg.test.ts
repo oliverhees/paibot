@@ -2,9 +2,11 @@
  * PaiBot – Quelltext-Test: Bots, Teams, Entwürfe und Fäden ändert nur der Besitzer-Weg der
  * Web-App, nie der Worker und nie die Lauf-Steuerung. In der Datenbank trennt das die eigene Rolle
  * des Workers (`WORKER_TABLE_RIGHTS`, Test `worker-rolle-postgres.test.ts`). Dieser Test prüft
- * zusätzlich den Quelltext von `apps/worker` und `packages/agents`: keine Schreibfunktion für diese
- * Tabellen und kein Tabellen-Objekt von ihnen. Er fängt auch den Fall ab, dass der Worker
- * übergangsweise mit der App-Rolle läuft (`PAIBOT_ALLOW_PRIVILEGED_DB=1`).
+ * zusätzlich den Quelltext von `apps/worker` und `packages/agents`: kein Tabellen-Objekt dieser
+ * sechs Tabellen, und aus ihren Zugriffs-Namensräumen nur, was in `ERLAUBT` steht. Jeder andere
+ * Name dort – auch ein künftiger – gilt als verboten, bis jemand ihn mit Begründung aufnimmt. Er
+ * fängt auch den Fall ab, dass der Worker übergangsweise mit der App-Rolle läuft
+ * (`PAIBOT_ALLOW_PRIVILEGED_DB=1`).
  *
  * @author    Oliver Hees
  * @link      https://paibot.de
@@ -21,16 +23,13 @@ import { describe, expect, it } from "vitest";
 const WURZEL = fileURLToPath(new URL("../../..", import.meta.url));
 const ORDNER = ["apps/worker/src", "packages/agents/src"];
 
-/** Schreibende Zugriffsfunktionen auf `bots` (Datei `repo/bots.ts`) und die Teams-Bereiche. */
-const SCHREIBFUNKTIONEN = [
-  "bots.create",
-  "bots.anlegenUnterGrenze",
-  "bots.update",
-  "bots.aendernUnterNamenspruefung",
-  "bots.setModel",
-  "bots.remove",
-  "bots.setPaused",
-  "bots.setTeam",
+/**
+ * Zugriffs-Namensräume dieser sechs Tabellen (`entwuerfe` greift auf `team_entwuerfe` zu). Jeder
+ * Name darunter gilt als verboten, solange er nicht in `ERLAUBT` steht – wer eine Schreibfunktion
+ * ergänzt, wird also von selbst erfasst, ohne dass jemand diese Liste nachträgt.
+ */
+const NAMENSRAEUME = [
+  "bots",
   "teams",
   "entwuerfe",
   "teamEntwuerfe",
@@ -38,6 +37,26 @@ const SCHREIBFUNKTIONEN = [
   "faeden",
   "faedenPunkte",
 ];
+
+/**
+ * Was der Worker und die Lauf-Steuerung aus diesen Namensräumen benutzen dürfen: Lesen, und als
+ * einzige Schreibfunktion `faeden.standSetzen`.
+ *
+ * **Warum `standSetzen` erlaubt ist:** `stand` und `stab_bei` sind kein Besitzer-Inhalt, sondern
+ * der Lauf-Zustand des Fadens – wie `runs` und `auftraege`, die der Worker ebenfalls schreibt. Wer
+ * den Stab hat, entscheidet der Verlauf des Fadens; nur wer ihn sieht, entscheidet der Besitzer.
+ * Was den Faden als Sache des Besitzers ausmacht (Anlegen, Ziel, „fertig, wenn“, Team, Abnahme,
+ * Löschen), bleibt außen vor. Mit jedem weiteren Namen hier muss dieser Absatz wachsen.
+ */
+const ERLAUBT = new Set([
+  "bots.get",
+  "bots.listJeTeam",
+  "teams.get",
+  "faeden.get",
+  "faeden.standSetzen",
+  // Reine Konstante (`"besitzer"`), kein Zugriff auf die Tabelle.
+  "faeden.STAB_PERSON",
+]);
 /** Tabellen-Objekte, die der Worker und die Lauf-Steuerung nie ansprechen. */
 const TABELLEN = ["bots", "teams", "teamEntwuerfe", "teamAnlagen", "faeden", "faedenPunkte"];
 /** Namen derselben Tabellen in der Datenbank (für rohes SQL). */
@@ -69,8 +88,14 @@ const ohneKommentare = (t: string) =>
 function verbotenes(text: string): string[] {
   const code = ohneKommentare(text);
   const funde: string[] = [];
-  for (const f of SCHREIBFUNKTIONEN) {
-    if (new RegExp(`\\brepo\\.${f.replace(".", "\\.")}\\b`).test(code)) funde.push(`repo.${f}`);
+  const namensraum = new RegExp(`\\brepo\\.(${NAMENSRAEUME.join("|")})\\b(?:\\.(\\w+))?`, "g");
+  for (const treffer of code.matchAll(namensraum)) {
+    const raum = treffer[1];
+    if (raum === undefined) continue;
+    const funktion = treffer[2];
+    const name = funktion === undefined ? raum : `${raum}.${funktion}`;
+    if (funktion !== undefined && ERLAUBT.has(name)) continue;
+    if (!funde.includes(`repo.${name}`)) funde.push(`repo.${name}`);
   }
   // Rohes SQL (db.execute(sql…), Zeichenketten) und Drizzle-Aufrufe, die diese Tabellen ändern.
   const roh = new RegExp(
@@ -120,16 +145,21 @@ describe("Bots, Teams, Entwürfe und Fäden: nur der Besitzer-Weg schreibt", () 
   it("erkennt Schreibfunktionen, Tabellen-Objekte und ignoriert Kommentare und Lesen", () => {
     expect(verbotenes("await repo.bots.remove(db, id);")).toEqual(["repo.bots.remove"]);
     expect(verbotenes("await repo.bots.create(db, x);")).toEqual(["repo.bots.create"]);
-    expect(verbotenes("await repo.teams.create(db, x);")).toEqual(["repo.teams"]);
-    expect(verbotenes("repo.faeden.insert(tx, k)")).toEqual(["repo.faeden"]);
-    expect(verbotenes("await repo.entwuerfe.anwenden(db, e);")).toEqual(["repo.entwuerfe"]);
+    expect(verbotenes("await repo.entwuerfe.anwenden(db, e);")).toEqual(["repo.entwuerfe.anwenden"]);
+    expect(verbotenes("await repo.teams.create(db, x);")).toEqual(["repo.teams.create"]);
+    expect(verbotenes("repo.faeden.insert(tx, k)")).toEqual(["repo.faeden.insert"]);
+    // Ein Name, den niemand aufgenommen hat, ist verboten – auch ein lesend klingender.
+    expect(verbotenes("await repo.teams.mitglieder(db, id);")).toEqual(["repo.teams.mitglieder"]);
+    expect(verbotenes("await repo.faeden.belasten(db, id);")).toEqual(["repo.faeden.belasten"]);
+    // Der Namensraum ohne Namen dahinter bleibt verboten: so ließe sich die Liste umgehen.
+    expect(verbotenes("const f = repo.faeden; await f.anlegen(db, x);")).toEqual(["repo.faeden"]);
     expect(verbotenes('import { teams } from "@paibot/db";')).toEqual(["Tabelle teams"]);
     expect(verbotenes('import { bots as b, repo } from "@paibot/db";')).toEqual(["Tabelle bots"]);
     expect(verbotenes("// repo.bots.remove(db, id)\n/* repo.teams.x */ const a = 1;")).toEqual([]);
     expect(verbotenes("const bot = await repo.bots.get(tx, id);")).toEqual([]);
     expect(verbotenes('import type { bots } from "@paibot/db";')).toEqual([]);
     expect(verbotenes("await repo.bots.setPaused(db, id, true);")).toEqual(["repo.bots.setPaused"]);
-    expect(verbotenes("repo.faedenPunkte.insert(tx, p)")).toEqual(["repo.faedenPunkte"]);
+    expect(verbotenes("repo.faedenPunkte.insert(tx, p)")).toEqual(["repo.faedenPunkte.insert"]);
     expect(verbotenes("await db.execute(sql`update bots set paused = true`);")).toEqual([
       "SQL: update bots",
     ]);
@@ -144,6 +174,11 @@ describe("Bots, Teams, Entwürfe und Fäden: nur der Besitzer-Weg schreibt", () 
       "Tabelle teamAnlagen",
     ]);
     // Lesen bleibt erlaubt, auch die Wörter in anderem Zusammenhang.
+    expect(verbotenes("const k = await repo.faeden.get(db, id);")).toEqual([]);
+    expect(verbotenes("const t = await repo.teams.get(db, id);")).toEqual([]);
+    expect(verbotenes("stabBei: repo.faeden.STAB_PERSON,")).toEqual([]);
+    // Stand und Stab sind Lauf-Zustand, kein Besitzer-Inhalt – siehe `ERLAUBT`.
+    expect(verbotenes('repo.faeden.standSetzen(tx, id, { stand: "laufend" })')).toEqual([]);
     expect(verbotenes("select * from bots where id = 1")).toEqual([]);
     expect(verbotenes('import type { Bot } from "@paibot/db/repo";')).toEqual([]);
     expect(verbotenes("// update bots set x = 1")).toEqual([]);

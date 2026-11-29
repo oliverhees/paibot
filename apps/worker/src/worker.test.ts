@@ -164,6 +164,7 @@ function fakeDeps(options: FakeOptions = {}) {
       return queue;
     },
     executeRun: options.executeRun ?? (async (runId) => ({ runId, status: "succeeded" })),
+    fadenWeiter: async () => ({ aktion: "nichts", grund: "kein_auftrag_im_faden" }),
     failStaleRuns: async (staleDeps) => {
       calls.push(`failStaleRuns${staleDeps.receipts === undefined ? "" : " mit Belegen"}`);
       if (options.stale) return options.stale();

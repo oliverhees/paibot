@@ -283,3 +283,86 @@ describe("Auftrag bearbeiten", () => {
     expect(events.map((e) => e.type)).toEqual(["run.failed"]);
   });
 });
+
+describe("Staffelstab im Faden nach dem Lauf", () => {
+  /** Ein Handler, der jeden Lauf gelingen lässt und `fadenWeiter` mitschreibt. */
+  function handlerMit(weiter: NonNullable<Parameters<typeof createRunHandler>[0]["fadenWeiter"]>) {
+    return createRunHandler({
+      db,
+      executeRun: async (runId) => {
+        // Wie der echte Lauf: erst „läuft“, dann abgeschlossen – nur aus `running` führt ein Weg
+        // nach `succeeded` (`RUN_TRANSITIONS`).
+        await repo.runs.markRunning(db, runId);
+        await repo.runs.finish(db, runId, { status: "succeeded" });
+        return { runId, status: "succeeded" };
+      },
+      prepareRunDeps: fakeRunDeps,
+      fadenWeiter: weiter,
+      einreihen: { lauf: async () => {} },
+      log,
+      secrets: [],
+    });
+  }
+
+  it("wird nach dem Ende des Laufs gerufen und protokolliert, was geschah", async () => {
+    const gerufen: string[] = [];
+    const runs = handlerMit(async (_deps, runId) => {
+      // Der Lauf ist zu Ende, bevor der Stab weitergeht – sonst lehnte das Tor mit `lauf_aktiv` ab.
+      gerufen.push(`${runId}:${(await repo.runs.get(db, runId))?.status}`);
+      return { aktion: "stab_an_besitzer", grund: "leitung_ohne_zeile" };
+    });
+    const job = await queuedRun();
+
+    await runs.handler(job, signal());
+
+    expect(gerufen).toEqual([`${job.runId}:succeeded`]);
+    expect(lines).toContain(
+      `info Faden nach Lauf ${job.runId}: stab_an_besitzer (leitung_ohne_zeile).`,
+    );
+  });
+
+  it("ein Lauf ohne Auftrag im Faden wird nicht protokolliert", async () => {
+    const runs = handlerMit(async () => ({ aktion: "nichts", grund: "kein_auftrag_im_faden" }));
+    const job = await queuedRun();
+
+    await runs.handler(job, signal());
+
+    expect(lines.filter((l) => l.includes("Faden nach Lauf"))).toEqual([]);
+  });
+
+  it("wirft der Stab einen Fehler, bleibt der Lauf gelungen – nur das Protokoll zeigt es", async () => {
+    const runs = handlerMit(async () => {
+      throw new Error(`Datenbank weg, ${GEHEIMER_TEXT}`);
+    });
+    const job = await queuedRun();
+
+    await expect(runs.handler(job, signal())).resolves.toBeUndefined();
+
+    expect((await repo.runs.get(db, job.runId))?.status).toBe("succeeded");
+    expect(lines.some((l) => l.startsWith(`error Faden nach Lauf ${job.runId} konnte nicht`))).toBe(
+      true,
+    );
+  });
+
+  it("auch nach einem gescheiterten Lauf geht der Stab weiter, damit die Kette endet", async () => {
+    const gerufen: string[] = [];
+    const runs = createRunHandler({
+      db,
+      executeRun: broken,
+      prepareRunDeps: fakeRunDeps,
+      fadenWeiter: async (_deps, runId) => {
+        gerufen.push(runId);
+        return { aktion: "ende", grund: "vorheriger_lauf_fehlgeschlagen" };
+      },
+      einreihen: { lauf: async () => {} },
+      log,
+      secrets: [],
+    });
+    const job = await queuedRun();
+
+    await runs.handler(job, signal());
+
+    expect(gerufen).toEqual([job.runId]);
+    expect((await repo.runs.get(db, job.runId))?.status).toBe("failed");
+  });
+});

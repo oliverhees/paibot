@@ -129,6 +129,38 @@ export function newId<K extends IdKind>(kind: K): Id<K> {
   return `${ID_PREFIX[kind]}_${encodeTime(now, 10)}${encodeRandom(random)}` as Id<K>;
 }
 
+/**
+ * Vorsatz vor den Teilen einer abgeleiteten Kennung, damit dieselbe Summe nie aus einer anderen
+ * Quelle entstehen kann (wie beim Abdruck eines Zettels).
+ */
+export const ABGELEITETE_ID_VORSATZ = "paibot.id.v1\n";
+
+/**
+ * Eine Kennung, die allein aus `teile` entsteht: dieselben Teile ergeben immer dieselbe Kennung.
+ * Für Entscheidungen, die nach einem Absturz **genau einmal** fallen dürfen: Läuft dieselbe Arbeit
+ * ein zweites Mal, trägt sie dieselbe Kennung und läuft in die eindeutigen Indizes der Datenbank,
+ * statt eine zweite Entscheidung zu erzeugen.
+ *
+ * Aufbau wie bei `newId`: Präfix, Unterstrich, 26 Zeichen Crockford-Base32. Die 128 Bit kommen aus
+ * SHA-256 über Vorsatz, Art und Teile (durch `\u0000` getrennt, das in keinem Teil vorkommt); das
+ * erste Zeichen trägt nur 3 Bit und bleibt damit im erlaubten Bereich `0`–`7`. Gerechnet wird mit
+ * Web Crypto, deshalb ist die Funktion asynchron.
+ */
+export async function abgeleiteteId<K extends IdKind>(
+  kind: K,
+  ...teile: readonly string[]
+): Promise<Id<K>> {
+  const quelle = `${ABGELEITETE_ID_VORSATZ}${kind}\u0000${teile.join("\u0000")}`;
+  const summe = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(quelle));
+  const bytes = new Uint8Array(summe).subarray(0, 16);
+  let wert = 0n;
+  for (const byte of bytes) wert = (wert << 8n) | BigInt(byte);
+  const zeichen: string[] = [];
+  for (let i = 0; i < 25; i++) zeichen.push(ALPHABET.charAt(Number((wert >> BigInt(5 * i)) & 31n)));
+  zeichen.push(ALPHABET.charAt(Number(wert >> 125n)));
+  return `${ID_PREFIX[kind]}_${zeichen.reverse().join("")}` as Id<K>;
+}
+
 /** Prüft, ob `value` eine ID genau dieser Art ist. */
 export function isId<K extends IdKind>(kind: K, value: unknown): value is Id<K> {
   return typeof value === "string" && KIND_PATTERN[kind].test(value);

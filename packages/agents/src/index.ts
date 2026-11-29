@@ -9,6 +9,7 @@
  * @since     2026-11-20
  */
 
+export * from "./faden/index";
 export * from "./motor";
 export * from "./motor-aisdk";
 export * from "./prompt";

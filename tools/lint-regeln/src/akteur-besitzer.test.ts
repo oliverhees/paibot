@@ -334,6 +334,8 @@ describe("Bestandsliste: wo der Text `besitzer` im Quelltext steht", () => {
     "packages/agents/src/raum/regeln.ts": "Auswahl: Art des Autors, Abnahme im Team-Entwurf",
     "packages/agents/src/raum/verlauf.ts": "Auswahl: Art des Autors einer Nachricht",
     "apps/web/src/lib/team/entwurf/format.ts": "Auswahlwert abnahme (leitung, besitzer, ohne)",
+    "apps/web/src/lib/faden/senden.ts":
+      "Art des Autors deiner Nachricht für die Raum-Regel (kein Akteur fürs Tor; der Akteur entsteht im Besitzer-Weg)",
     // Testhilfen und Testdaten: bauen Besitzer-Anfragen nur für Tests.
     "packages/receipts/src/testhilfen.ts": "Testhilfe (in der Regel ausgenommen)",
     "packages/receipts/src/testdaten/kette-l1-erzeugen.ts":
