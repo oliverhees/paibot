@@ -141,7 +141,7 @@ describe.skipIf(BASE_URL === undefined)("Worker-Rolle gegen echtes Postgres", ()
   });
 
   it("Faden: Kopf-Felder ändern, anlegen und löschen scheitern; Stand, Staffelstab und „belastet“ gehen", async () => {
-    for (const spalte of ["ziel", "abnahme", "herkunft", "action_id", "updated_at", "created_at"]) {
+    for (const spalte of ["ziel", "abnahme", "herkunft", "action_id", "created_at"]) {
       expect(
         await codeOf(
           worker.unsafe(`update faeden set ${spalte} = ${spalte} where conversation_id = $1`, [
@@ -164,8 +164,11 @@ describe.skipIf(BASE_URL === undefined)("Worker-Rolle gegen echtes Postgres", ()
       ),
     ).toBe(RECHTE);
 
-    await worker`update faeden set stand = 'wartet_auf_dich', stab_bei = ${`bot:${bot}`}, belastet = true
-      where conversation_id = ${faden}`;
+    // Genau diese Form schreibt `repo.faeden.standSetzen`: Die Zeit schreibt Drizzle bei jedem
+    // Update der Tabelle mit (`$onUpdate` im Schema). Fehlt `updated_at` in der Rechtezeile des
+    // Workers, scheitert jeder Schritt im Faden mit 42501, obwohl Stand und Stab erlaubt sind.
+    await worker`update faeden set updated_at = now(), stand = 'wartet_auf_dich',
+      stab_bei = ${`bot:${bot}`}, belastet = true where conversation_id = ${faden}`;
     const [kopf] =
       await owner`select ziel, stand, stab_bei, belastet from faeden where conversation_id = ${faden}`;
     expect(kopf).toEqual({
