@@ -227,8 +227,12 @@ const ERWARTET = [
   "apps/web/src/lib/chat/suche.ts",
   // alle Antworten des Bots zählen für den Verbrauch
   "apps/web/src/lib/einstellungen/grenzen.ts",
+  // Faden: „Zurückgeben“ legt deinen Grund als Nachricht an (schreibt nur, liest nichts)
+  "apps/web/src/lib/faden/abnahme.ts",
   // Faden: deine Nachricht beginnt eine neue Wurzel, außer sie beantwortet eine offene Frage
   "apps/web/src/lib/faden/senden.ts",
+  // Faden: die mit der End-Antwort gespeicherten Zeilen für die Anzeige unter der Antwort
+  "apps/web/src/lib/faden/zeilen.ts",
   // genau eine fertige Antwort von Pai, aus der ein Team-Entwurf wird (`repo.messages.get`, kein
   // Verlauf): nur Rolle `assistant` und Status `complete` zählen, also nie ein Zwischentext
   "apps/web/src/lib/team/entwurf/verwaltung.ts",
