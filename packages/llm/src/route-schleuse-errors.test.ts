@@ -340,7 +340,7 @@ describe("mapProviderError", () => {
       mapProviderError({ status: 502, data: { error: { message: "datenschleuse blocked" } } }),
     ).toBe("schleuse_blockiert");
   });
-  it("Route schleuse: Block (HTTP 500, Typ None) und falscher Schlüssel (HTTP 400)", () => {
+  it("Route schleuse: Block (Vertragskennung, versionsunabhängig) und falscher Schlüssel (HTTP 400)", () => {
     const schleuse = { route: "schleuse" } as const;
     const fehler = (statusCode: number, error: Record<string, unknown>) => ({
       name: "AI_APICallError",
@@ -350,7 +350,18 @@ describe("mapProviderError", () => {
         error: { param: "None", code: String(statusCode), ...error },
       }),
     });
-    const block = (message: string) => fehler(500, { type: "None", message });
+    // Die Block-Kennung ist der Vertrag (Datenschleuse `docs/foundation/security-baseline.md`,
+    // „Block-Antwort“); `error.type` ist NICHT Teil davon und je nach LiteLLM-Version anders
+    // (`"None"` unter 1.97.0, z. B. `"internal_server_error"` unter 1.111.0) – deshalb hier bewusst
+    // wechselnd gesetzt, um zu belegen, dass der Typ keine Rolle spielt.
+    const block = (message: string, type = "internal_server_error") =>
+      fehler(500, {
+        type,
+        message,
+        provider_specific_fields: {
+          datenschleuse: { code: "datenschleuse_blocked", reason: "request_rejected" },
+        },
+      });
     for (const message of [
       "Exception occured - Analyse nicht erreichbar; Request blockiert (fail-closed, kein unmaskiertes PII).",
       "Inhalt wird NICHT an die Cloud gesendet.",
@@ -359,13 +370,37 @@ describe("mapProviderError", () => {
       expect(mapProviderError(block(message), schleuse)).toBe("schleuse_blockiert");
       expect(isRetryable(mapProviderError(block(message), schleuse))).toBe(false);
     }
-    // Ohne Route bleibt es beim Status (neuer Versuch möglich).
-    expect(mapProviderError(block("blockiert"))).toBe("anbieter_nicht_erreichbar");
-    // HTTP 500 ohne passende Meldung oder mit anderem Typ: Anbieter nicht erreichbar.
-    expect(mapProviderError(block("Upstream down"), schleuse)).toBe("anbieter_nicht_erreichbar");
+    expect(mapProviderError(block("blockiert", "None"), schleuse)).toBe("schleuse_blockiert");
+    // Ohne Route und ohne die Vertragskennung im Körper bleibt es beim Status (neuer Versuch
+    // möglich); der bloße Meldungstext "blockiert" allein genügt nicht.
+    expect(mapProviderError(fehler(500, { type: "None", message: "blockiert" }))).toBe(
+      "anbieter_nicht_erreichbar",
+    );
+    // HTTP 500 ohne die Block-Kennung: Anbieter nicht erreichbar, unabhängig vom Typ oder Text.
+    expect(
+      mapProviderError(
+        fehler(500, { type: "internal_server_error", message: "Upstream down" }),
+        schleuse,
+      ),
+    ).toBe("anbieter_nicht_erreichbar");
+    expect(mapProviderError(fehler(500, { type: "None", message: "blockiert" }), schleuse)).toBe(
+      "anbieter_nicht_erreichbar",
+    );
     expect(
       mapProviderError(fehler(500, { type: "APIError", message: "blockiert" }), schleuse),
     ).toBe("anbieter_nicht_erreichbar");
+    // Strict-Modus (HTTP 422): dieselbe Kennung ist unabhängig vom Status ein Block.
+    expect(
+      mapProviderError(
+        fehler(422, {
+          type: "datenschleuse_blocked",
+          provider_specific_fields: {
+            datenschleuse: { code: "datenschleuse_blocked", reason: "request_rejected" },
+          },
+        }),
+        schleuse,
+      ),
+    ).toBe("schleuse_blockiert");
     // Falscher Zugangsschlüssel ohne Datenbank.
     const falsch = fehler(400, { type: "no_db_connection", message: "No connected db." });
     expect(mapProviderError(falsch, schleuse)).toBe("schluessel_ungueltig");
@@ -389,8 +424,20 @@ describe("mapProviderError", () => {
     );
   });
   it("schleuseFailureCode nimmt nur Status und Kennungen", () => {
+    const geblockt = JSON.stringify({
+      error: {
+        type: "internal_server_error",
+        message: "blockiert",
+        provider_specific_fields: {
+          datenschleuse: { code: "datenschleuse_blocked", reason: "request_rejected" },
+        },
+      },
+    });
+    expect(schleuseFailureCode(500, geblockt)).toBe("schleuse_blockiert");
+    // Der Typ "None" allein (ohne die eigene Kennung) ist seit LiteLLM 1.111.0 kein verlässliches
+    // Merkmal mehr und blockt für sich genommen nicht.
     expect(schleuseFailureCode(500, '{"error":{"type":"None","message":"blockiert"}}')).toBe(
-      "schleuse_blockiert",
+      "anbieter_nicht_erreichbar",
     );
     expect(schleuseFailureCode(400, '{"error":{"type":"no_db_connection"}}')).toBe(
       "schluessel_ungueltig",
@@ -399,7 +446,12 @@ describe("mapProviderError", () => {
     expect(schleuseFailureCode(503, "[]")).toBe("anbieter_nicht_erreichbar");
     expect(schleuseFailureCode(200, "")).toBe("intern");
     // Zu großer Körper wird nicht gelesen.
-    const riesig = JSON.stringify({ error: { type: "None", message: "blockiert".repeat(10_000) } });
+    const riesig = JSON.stringify({
+      error: {
+        provider_specific_fields: { datenschleuse: { code: "datenschleuse_blocked" } },
+        message: "blockiert".repeat(10_000),
+      },
+    });
     expect(schleuseFailureCode(500, riesig)).toBe("anbieter_nicht_erreichbar");
   });
   it("PaiBotError mit Motor-Code bleibt, Unbekanntes wird intern", () => {
