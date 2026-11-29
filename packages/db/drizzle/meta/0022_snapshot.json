@@ -116,12 +116,8 @@
           "tableFrom": "bots",
           "tableTo": "models",
           "schemaTo": "public",
-          "columnsFrom": [
-            "model_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["model_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -130,12 +126,8 @@
           "tableFrom": "bots",
           "tableTo": "teams",
           "schemaTo": "public",
-          "columnsFrom": [
-            "team_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["team_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -144,12 +136,8 @@
           "tableFrom": "bots",
           "tableTo": "team_entwuerfe",
           "schemaTo": "public",
-          "columnsFrom": [
-            "aus_entwurf_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["aus_entwurf_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -159,9 +147,7 @@
         "bots_name_eindeutig": {
           "name": "bots_name_eindeutig",
           "nullsNotDistinct": false,
-          "columns": [
-            "name"
-          ]
+          "columns": ["name"]
         }
       },
       "policies": {},
@@ -283,12 +269,8 @@
           "tableFrom": "models",
           "tableTo": "providers",
           "schemaTo": "public",
-          "columnsFrom": [
-            "provider_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["provider_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -298,10 +280,7 @@
         "models_provider_slug_eindeutig": {
           "name": "models_provider_slug_eindeutig",
           "nullsNotDistinct": false,
-          "columns": [
-            "provider_id",
-            "slug"
-          ]
+          "columns": ["provider_id", "slug"]
         }
       },
       "policies": {},
@@ -433,9 +412,7 @@
         "providers_base_url_eindeutig": {
           "name": "providers_base_url_eindeutig",
           "nullsNotDistinct": false,
-          "columns": [
-            "base_url"
-          ]
+          "columns": ["base_url"]
         }
       },
       "policies": {},
@@ -695,12 +672,8 @@
           "tableFrom": "app_tools",
           "tableTo": "apps",
           "schemaTo": "public",
-          "columnsFrom": [
-            "app_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["app_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -708,10 +681,7 @@
       "compositePrimaryKeys": {
         "app_tools_tool_id_version_pk": {
           "name": "app_tools_tool_id_version_pk",
-          "columns": [
-            "tool_id",
-            "version"
-          ]
+          "columns": ["tool_id", "version"]
         }
       },
       "uniqueConstraints": {},
@@ -868,9 +838,7 @@
         "apps_short_name_eindeutig": {
           "name": "apps_short_name_eindeutig",
           "nullsNotDistinct": false,
-          "columns": [
-            "short_name"
-          ]
+          "columns": ["short_name"]
         }
       },
       "policies": {},
@@ -1020,12 +988,8 @@
           "tableFrom": "bot_app_grants",
           "tableTo": "apps",
           "schemaTo": "public",
-          "columnsFrom": [
-            "app_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["app_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -1035,9 +999,7 @@
         "bot_app_grants_entscheidung_einmal": {
           "name": "bot_app_grants_entscheidung_einmal",
           "nullsNotDistinct": false,
-          "columns": [
-            "action_id"
-          ]
+          "columns": ["action_id"]
         }
       },
       "policies": {},
@@ -1280,12 +1242,8 @@
           "tableFrom": "auftraege",
           "tableTo": "auftraege",
           "schemaTo": "public",
-          "columnsFrom": [
-            "parent_auftrag_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["parent_auftrag_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1294,12 +1252,8 @@
           "tableFrom": "auftraege",
           "tableTo": "auftraege",
           "schemaTo": "public",
-          "columnsFrom": [
-            "root_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["root_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1308,12 +1262,8 @@
           "tableFrom": "auftraege",
           "tableTo": "conversations",
           "schemaTo": "public",
-          "columnsFrom": [
-            "conversation_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["conversation_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1322,12 +1272,8 @@
           "tableFrom": "auftraege",
           "tableTo": "bots",
           "schemaTo": "public",
-          "columnsFrom": [
-            "bot_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["bot_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1495,12 +1441,8 @@
           "tableFrom": "auftrag_ereignisse",
           "tableTo": "auftraege",
           "schemaTo": "public",
-          "columnsFrom": [
-            "auftrag_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["auftrag_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1564,12 +1506,8 @@
           "tableFrom": "auftrag_zuschlaege",
           "tableTo": "auftraege",
           "schemaTo": "public",
-          "columnsFrom": [
-            "auftrag_root_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["auftrag_root_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1579,17 +1517,12 @@
         "auftrag_zuschlaege_nr_je_wurzel": {
           "name": "auftrag_zuschlaege_nr_je_wurzel",
           "nullsNotDistinct": false,
-          "columns": [
-            "auftrag_root_id",
-            "nr"
-          ]
+          "columns": ["auftrag_root_id", "nr"]
         },
         "auftrag_zuschlaege_action_id_eindeutig": {
           "name": "auftrag_zuschlaege_action_id_eindeutig",
           "nullsNotDistinct": false,
-          "columns": [
-            "action_id"
-          ]
+          "columns": ["action_id"]
         }
       },
       "policies": {},
@@ -1886,12 +1819,8 @@
           "tableFrom": "settings",
           "tableTo": "bots",
           "schemaTo": "public",
-          "columnsFrom": [
-            "default_bot_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["default_bot_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -1901,9 +1830,7 @@
         "settings_installation_id_unique": {
           "name": "settings_installation_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "installation_id"
-          ]
+          "columns": ["installation_id"]
         }
       },
       "policies": {},
@@ -2053,12 +1980,8 @@
           "tableFrom": "faden_punkte",
           "tableTo": "faeden",
           "schemaTo": "public",
-          "columnsFrom": [
-            "conversation_id"
-          ],
-          "columnsTo": [
-            "conversation_id"
-          ],
+          "columnsFrom": ["conversation_id"],
+          "columnsTo": ["conversation_id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2066,10 +1989,7 @@
       "compositePrimaryKeys": {
         "faden_punkte_conversation_id_pos_pk": {
           "name": "faden_punkte_conversation_id_pos_pk",
-          "columns": [
-            "conversation_id",
-            "pos"
-          ]
+          "columns": ["conversation_id", "pos"]
         }
       },
       "uniqueConstraints": {},
@@ -2162,12 +2082,8 @@
           "tableFrom": "faeden",
           "tableTo": "conversations",
           "schemaTo": "public",
-          "columnsFrom": [
-            "conversation_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["conversation_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2246,12 +2162,8 @@
           "tableFrom": "team_anlagen",
           "tableTo": "team_entwuerfe",
           "schemaTo": "public",
-          "columnsFrom": [
-            "entwurf_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["entwurf_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -2259,11 +2171,7 @@
       "compositePrimaryKeys": {
         "team_anlagen_entwurf_id_objekt_art_objekt_id_pk": {
           "name": "team_anlagen_entwurf_id_objekt_art_objekt_id_pk",
-          "columns": [
-            "entwurf_id",
-            "objekt_art",
-            "objekt_id"
-          ]
+          "columns": ["entwurf_id", "objekt_art", "objekt_id"]
         }
       },
       "uniqueConstraints": {},
@@ -2521,12 +2429,8 @@
           "tableFrom": "teams",
           "tableTo": "bots",
           "schemaTo": "public",
-          "columnsFrom": [
-            "lead_bot_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["lead_bot_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -2536,9 +2440,7 @@
         "teams_name_eindeutig": {
           "name": "teams_name_eindeutig",
           "nullsNotDistinct": false,
-          "columns": [
-            "name"
-          ]
+          "columns": ["name"]
         }
       },
       "policies": {},
@@ -2736,12 +2638,8 @@
           "tableFrom": "belege",
           "tableTo": "installation_keys",
           "schemaTo": "public",
-          "columnsFrom": [
-            "key_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["key_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -2751,16 +2649,12 @@
         "belege_id_eindeutig": {
           "name": "belege_id_eindeutig",
           "nullsNotDistinct": false,
-          "columns": [
-            "id"
-          ]
+          "columns": ["id"]
         },
         "belege_hash_eindeutig": {
           "name": "belege_hash_eindeutig",
           "nullsNotDistinct": false,
-          "columns": [
-            "hash"
-          ]
+          "columns": ["hash"]
         }
       },
       "policies": {},
@@ -2900,9 +2794,7 @@
         "installation_keys_public_key_eindeutig": {
           "name": "installation_keys_public_key_eindeutig",
           "nullsNotDistinct": false,
-          "columns": [
-            "public_key"
-          ]
+          "columns": ["public_key"]
         }
       },
       "policies": {},
@@ -3054,19 +2946,14 @@
       "compositePrimaryKeys": {
         "rules_id_version_pk": {
           "name": "rules_id_version_pk",
-          "columns": [
-            "id",
-            "version"
-          ]
+          "columns": ["id", "version"]
         }
       },
       "uniqueConstraints": {
         "rules_seq_eindeutig": {
           "name": "rules_seq_eindeutig",
           "nullsNotDistinct": false,
-          "columns": [
-            "seq"
-          ]
+          "columns": ["seq"]
         }
       },
       "policies": {},
@@ -3215,12 +3102,8 @@
           "tableFrom": "conversation_events",
           "tableTo": "conversations",
           "schemaTo": "public",
-          "columnsFrom": [
-            "conversation_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["conversation_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -3228,10 +3111,7 @@
       "compositePrimaryKeys": {
         "conversation_events_conversation_id_seq_pk": {
           "name": "conversation_events_conversation_id_seq_pk",
-          "columns": [
-            "conversation_id",
-            "seq"
-          ]
+          "columns": ["conversation_id", "seq"]
         }
       },
       "uniqueConstraints": {},
@@ -3356,12 +3236,8 @@
           "tableFrom": "conversations",
           "tableTo": "bots",
           "schemaTo": "public",
-          "columnsFrom": [
-            "bot_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["bot_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -3370,12 +3246,8 @@
           "tableFrom": "conversations",
           "tableTo": "teams",
           "schemaTo": "public",
-          "columnsFrom": [
-            "team_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["team_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -3650,12 +3522,8 @@
           "tableFrom": "messages",
           "tableTo": "conversations",
           "schemaTo": "public",
-          "columnsFrom": [
-            "conversation_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["conversation_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -3664,12 +3532,8 @@
           "tableFrom": "messages",
           "tableTo": "bots",
           "schemaTo": "public",
-          "columnsFrom": [
-            "bot_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["bot_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -3678,12 +3542,8 @@
           "tableFrom": "messages",
           "tableTo": "auftraege",
           "schemaTo": "public",
-          "columnsFrom": [
-            "auftrag_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["auftrag_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -3692,12 +3552,8 @@
           "tableFrom": "messages",
           "tableTo": "messages",
           "schemaTo": "public",
-          "columnsFrom": [
-            "frage_bezug"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["frage_bezug"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -4021,12 +3877,8 @@
           "tableFrom": "runs",
           "tableTo": "conversations",
           "schemaTo": "public",
-          "columnsFrom": [
-            "conversation_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["conversation_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -4035,12 +3887,8 @@
           "tableFrom": "runs",
           "tableTo": "messages",
           "schemaTo": "public",
-          "columnsFrom": [
-            "trigger_message_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["trigger_message_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -4049,12 +3897,8 @@
           "tableFrom": "runs",
           "tableTo": "bots",
           "schemaTo": "public",
-          "columnsFrom": [
-            "bot_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["bot_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -4063,12 +3907,8 @@
           "tableFrom": "runs",
           "tableTo": "runs",
           "schemaTo": "public",
-          "columnsFrom": [
-            "resumes_run_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["resumes_run_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -4077,12 +3917,8 @@
           "tableFrom": "runs",
           "tableTo": "auftraege",
           "schemaTo": "public",
-          "columnsFrom": [
-            "auftrag_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["auftrag_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -4091,12 +3927,8 @@
           "tableFrom": "runs",
           "tableTo": "auftraege",
           "schemaTo": "public",
-          "columnsFrom": [
-            "auftrag_root_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["auftrag_root_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -4389,12 +4221,8 @@
           "tableFrom": "tool_calls",
           "tableTo": "conversations",
           "schemaTo": "public",
-          "columnsFrom": [
-            "conversation_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["conversation_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -4403,12 +4231,8 @@
           "tableFrom": "tool_calls",
           "tableTo": "runs",
           "schemaTo": "public",
-          "columnsFrom": [
-            "run_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["run_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -4417,12 +4241,8 @@
           "tableFrom": "tool_calls",
           "tableTo": "messages",
           "schemaTo": "public",
-          "columnsFrom": [
-            "message_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["message_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -4431,12 +4251,8 @@
           "tableFrom": "tool_calls",
           "tableTo": "belege",
           "schemaTo": "public",
-          "columnsFrom": [
-            "decision_receipt_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["decision_receipt_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -4445,12 +4261,8 @@
           "tableFrom": "tool_calls",
           "tableTo": "belege",
           "schemaTo": "public",
-          "columnsFrom": [
-            "result_receipt_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["result_receipt_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -4459,12 +4271,8 @@
           "tableFrom": "tool_calls",
           "tableTo": "apps",
           "schemaTo": "public",
-          "columnsFrom": [
-            "app_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["app_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -4474,32 +4282,22 @@
         "tool_calls_stelle_eindeutig": {
           "name": "tool_calls_stelle_eindeutig",
           "nullsNotDistinct": false,
-          "columns": [
-            "message_id",
-            "position"
-          ]
+          "columns": ["message_id", "position"]
         },
         "tool_calls_call_id_eindeutig": {
           "name": "tool_calls_call_id_eindeutig",
           "nullsNotDistinct": false,
-          "columns": [
-            "message_id",
-            "call_id"
-          ]
+          "columns": ["message_id", "call_id"]
         },
         "tool_calls_decision_receipt_id_eindeutig": {
           "name": "tool_calls_decision_receipt_id_eindeutig",
           "nullsNotDistinct": false,
-          "columns": [
-            "decision_receipt_id"
-          ]
+          "columns": ["decision_receipt_id"]
         },
         "tool_calls_result_receipt_id_eindeutig": {
           "name": "tool_calls_result_receipt_id_eindeutig",
           "nullsNotDistinct": false,
-          "columns": [
-            "result_receipt_id"
-          ]
+          "columns": ["result_receipt_id"]
         }
       },
       "policies": {},
@@ -4721,12 +4519,8 @@
           "tableFrom": "geraete",
           "tableTo": "owner",
           "schemaTo": "public",
-          "columnsFrom": [
-            "owner_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["owner_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -4736,9 +4530,7 @@
         "geraete_token_hash_unique": {
           "name": "geraete_token_hash_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "token_hash"
-          ]
+          "columns": ["token_hash"]
         }
       },
       "policies": {},
@@ -4878,10 +4670,7 @@
       "compositePrimaryKeys": {
         "rate_limits_key_window_start_pk": {
           "name": "rate_limits_key_window_start_pk",
-          "columns": [
-            "key",
-            "window_start"
-          ]
+          "columns": ["key", "window_start"]
         }
       },
       "uniqueConstraints": {},
@@ -4986,12 +4775,8 @@
           "tableFrom": "sessions",
           "tableTo": "owner",
           "schemaTo": "public",
-          "columnsFrom": [
-            "owner_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["owner_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -5000,12 +4785,8 @@
           "tableFrom": "sessions",
           "tableTo": "geraete",
           "schemaTo": "public",
-          "columnsFrom": [
-            "device_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["device_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }

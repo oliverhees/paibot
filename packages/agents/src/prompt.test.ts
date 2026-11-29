@@ -237,7 +237,9 @@ describe("Rahmen-Text zur Zeilen-Form", () => {
   });
 
   it("Platzhalter in Namen der Mitglieder werden nicht ersetzt", () => {
-    const prompt = buildSystemPrompt(ohne, settings, NOW, [], "faden", { mitglieder: ["{{datum}}", "$&"] });
+    const prompt = buildSystemPrompt(ohne, settings, NOW, [], "faden", {
+      mitglieder: ["{{datum}}", "$&"],
+    });
     expect(prompt.endsWith("Mitglieder deines Teams: {{datum}}, $&.")).toBe(true);
   });
 });
