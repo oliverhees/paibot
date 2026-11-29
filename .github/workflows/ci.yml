@@ -650,9 +650,15 @@ jobs:
           SCHLEUSE_ANBIETER=eurouter=http://fake-provider:8080/v1 SCHLEUSE_ERLAUBE_HTTP=1 \
             node scripts/schleuse-config.mjs --env-datei deploy/.env
           $testcompose up -d --build
+          # 480 s Budget (statt vorher 240 s): Ab LiteLLM 1.111.0 baut der Proxy beim
+          # Start zusätzlich die MCP-Typen aus (viele Pydantic-Modelle,
+          # ForwardRef-Auflösung) -- die Datenschleuse selbst budgetiert dafür in ihrem
+          # eigenen Image-Smoke-Test 180 s für den isolierten Proxy allein
+          # (test/smoke-images.sh, wait_healthy "$P-proxy" 180); hier läuft er zusätzlich
+          # NEBEN dem ganzen paibot-Stack (web/worker/migrate/postgres), nicht isoliert.
           for dienst in schleuse-analyzer datenschleuse datenschleuse-ohne-analyzer worker; do
             status=""
-            for i in $(seq 1 80); do
+            for i in $(seq 1 160); do
               status=$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$($testcompose ps -q "$dienst")" 2>/dev/null || true)
               [ "$status" = "healthy" ] && break
               sleep 3
