@@ -324,6 +324,38 @@ async function neuestenBelegPruefen(seite, app, aktion) {
   await seite.getByRole("article").getByText("stimmt", { exact: true }).waitFor();
 }
 
+/**
+ * Ruft eine Route aus der geöffneten Seite heraus auf – mit ihrem Prüfzeichen und ihren Keksen,
+ * also genau so, wie es die Oberfläche tut. Gebraucht wird das für den Faden: Seine Oberfläche
+ * entsteht in einer eigenen Aufgabe, die Routen dahinter gibt es schon. Antworten ab 400 muss der
+ * Schritt vorher mit `erwarte` anmelden, sonst zählt der Browser sie als Konsolenfehler.
+ */
+async function ruf(seite, methode, pfad, koerper) {
+  return seite.evaluate(
+    async ([m, p, k]) => {
+      const zeichen = document.querySelector('meta[name="pb-pruefzeichen"]')?.content ?? "";
+      const antwort = await fetch(p, {
+        method: m,
+        headers: { "content-type": "application/json", "X-Pb-Pruefzeichen": zeichen },
+        ...(k === null ? {} : { body: JSON.stringify(k) }),
+      });
+      return { status: antwort.status, body: await antwort.json() };
+    },
+    [methode, pfad, koerper ?? null],
+  );
+}
+
+/** Wie `ruf`, nur dass alles außer dem erwarteten Status als Fehler gilt. */
+async function rufOk(seite, methode, pfad, koerper, status = 200) {
+  const antwort = await ruf(seite, methode, pfad, koerper);
+  if (antwort.status !== status) {
+    throw new Error(
+      `${methode} ${pfad}: ${antwort.status} statt ${status} – ${JSON.stringify(antwort.body)}`,
+    );
+  }
+  return antwort.body.daten;
+}
+
 /** Schickt eine Nachricht in einer neuen Unterhaltung und wartet auf die Antwort des Test-Anbieters. */
 async function chatten(seite, app, text) {
   await seite.goto(`${app}/`);
@@ -1727,6 +1759,155 @@ async function main() {
       await navigation.getByRole("link", { name: "Belege" }).waitFor();
     },
   );
+
+  // ---- Faden im Team: du → Leitung → Mitglied → Leitung → du ----------------------------------
+  // Der ganze Weg mit echtem Worker und Test-Anbieter. Das Drehbuch legt fest, was jeder Schritt
+  // antwortet: Die Leitung übergibt mit einer festen Zeile an das Mitglied, das Mitglied antwortet
+  // ohne Zeile (der Stab geht zurück an seinen Geber), die Leitung antwortet an der Wurzel ohne
+  // Zeile – damit liegt der Stab wieder bei dir. Übergaben, die ein Modell selbst formuliert,
+  // kommen in der nächsten Aufgabe; hier steht die Zeile im Drehbuch.
+  const FADEN_ZEILE = "@Ideen: Sammle Ideen zu Wiesen.";
+  const FADEN_LEITUNG_1 = `Ich lasse sammeln.\n${FADEN_ZEILE}`;
+  const FADEN_MITGLIED = "Wiesen im Mai, Bienen, Heu.";
+  const FADEN_LEITUNG_2 = "Hier ist der Entwurf aus den Ideen.";
+  let fadenTeamId;
+  let fadenLeitungId;
+  let fadenMitgliedId;
+  await schritt("Faden: Team mit Leitung und Mitglied", seite, async () => {
+    await seite.goto(`${app}/teams`);
+    await seite.getByLabel("Name des Teams").fill("Wiese");
+    await seite.getByRole("button", { name: "Team anlegen", exact: true }).click();
+    const verwalten = seite
+      .locator("li", { hasText: "Wiese" })
+      .getByRole("link", { name: "Verwalten" });
+    await verwalten.waitFor();
+
+    // Zwei Bots, jeder gleich nach dem Anlegen ins Team: Die Liste auf dieser Seite zeigt nur
+    // Bots ohne Team, der zweite stünde sonst allein darin.
+    for (const [name, rolle] of [
+      ["Lotte", "Verteilt die Arbeit im Team."],
+      ["Ideen", "Sammelt Ideen und schreibt Stichpunkte."],
+    ]) {
+      await seite.goto(`${app}/teams`);
+      await seite.getByLabel("Name des Bots").fill(name);
+      await seite.getByLabel("Aufgabe in einem Satz").fill(rolle);
+      await seite.getByRole("button", { name: "Bot anlegen", exact: true }).click();
+      await seite.getByRole("link", { name: `Bot ${name} öffnen` }).click();
+      await seite.waitForURL(/\/bot\/bot_/u);
+      const botId = seite.url().split("/").at(-1);
+      if (name === "Lotte") fadenLeitungId = botId;
+      else fadenMitgliedId = botId;
+      await seite.getByRole("combobox", { name: `Team von ${name} wählen` }).selectOption({
+        label: "Wiese",
+      });
+      await seite.getByText("Wiese").first().waitFor();
+    }
+
+    // Leitung, Zusammenarbeit und Abnahme am Team selbst.
+    await seite.goto(`${app}/teams`);
+    await verwalten.click();
+    await seite.waitForURL(/\/teams\/tea_/u);
+    fadenTeamId = seite.url().split("/").at(-1);
+    await seite.getByLabel("Leitung", { exact: true }).selectOption({ label: "Lotte" });
+    await seite.getByRole("radio", { name: "Leitung führt" }).check();
+    await seite.getByRole("radio", { name: "Du nimmst ab" }).check();
+    await seite.getByRole("button", { name: "Speichern", exact: true }).click();
+    await seite.getByText("Gespeichert.").waitFor();
+    if (fadenLeitungId === undefined || fadenMitgliedId === undefined) {
+      throw new Error("Kennung von Leitung oder Mitglied fehlt.");
+    }
+  });
+
+  await schritt("Faden: du → Leitung → Mitglied → Leitung → du", seite, async () => {
+    await stack.anbieter.verhalten({
+      chunkChars: 200,
+      chunkDelayMs: 0,
+      holdAfterChunks: 0,
+      script: {
+        steps: [{ text: FADEN_LEITUNG_1 }, { text: FADEN_MITGLIED }, { text: FADEN_LEITUNG_2 }],
+        after: "normal",
+      },
+    });
+
+    const angelegt = await rufOk(
+      seite,
+      "POST",
+      `/api/teams/${fadenTeamId}/faeden`,
+      {
+        title: "Wiesen-Text",
+        ziel: "Ein kurzer Text über Wiesen.",
+        fertigWenn: ["Er nennt drei Pflanzen."],
+      },
+      201,
+    );
+    const fadenId = angelegt.faden.id;
+
+    // Ohne `@` antwortet die Leitung – das entscheidet der Raum, nicht ein Modell.
+    const gesendet = await rufOk(
+      seite,
+      "POST",
+      `/api/unterhaltungen/${fadenId}/nachrichten`,
+      { text: "Bitte macht einen Entwurf.", schleuse: "off" },
+      202,
+    );
+    if (gesendet.antworter?.[0] !== fadenLeitungId || gesendet.neueWurzel !== true) {
+      throw new Error(`Erster Antworter: ${JSON.stringify(gesendet)}`);
+    }
+
+    // Der Worker trägt die Kette allein weiter: Nach jedem Lauf entsteht der nächste. Fertig ist
+    // sie, wenn der Stab wieder bei dir liegt.
+    let kopf;
+    for (let i = 0; i < 180 && kopf?.stand !== "wartet_auf_dich"; i += 1) {
+      if (i > 0) await seite.waitForTimeout(500);
+      kopf = (await rufOk(seite, "GET", `/api/unterhaltungen/${fadenId}/faden`)).faden;
+    }
+    if (kopf.stand !== "wartet_auf_dich" || kopf.stabBei !== "besitzer") {
+      throw new Error(`Kopf des Fadens: ${JSON.stringify(kopf)}`);
+    }
+    if (kopf.unterbrochen !== false) throw new Error("Der Kopf meldet eine Unterbrechung.");
+
+    // Drei Läufe, in dieser Reihenfolge: Leitung, Mitglied, Leitung – und drei Antworten mit
+    // genau den Texten des Drehbuchs. Der Text des Mitglieds steht nie als Antwort der Leitung da.
+    const verlauf = await rufOk(seite, "GET", `/api/unterhaltungen/${fadenId}/nachrichten`);
+    const laeufe = [...verlauf.laeufe].reverse();
+    const reihe = [fadenLeitungId, fadenMitgliedId, fadenLeitungId];
+    if (
+      laeufe.length !== reihe.length ||
+      laeufe.some((l, i) => l.botId !== reihe[i] || l.status !== "succeeded")
+    ) {
+      throw new Error(
+        `Läufe im Faden: ${JSON.stringify(laeufe.map((l) => [l.botId, l.status]))} statt ${JSON.stringify(reihe)}`,
+      );
+    }
+    const antworten = verlauf.nachrichten.filter(
+      (m) => m.role === "assistant" && m.step === undefined,
+    );
+    const texte = [FADEN_LEITUNG_1, FADEN_MITGLIED, FADEN_LEITUNG_2];
+    if (antworten.length !== texte.length || antworten.some((m, i) => m.content !== texte[i])) {
+      throw new Error(`Antworten im Faden: ${JSON.stringify(antworten.map((m) => m.content))}`);
+    }
+    ergebnis.faden = {
+      laeufe: laeufe.map((l) => l.botId),
+      stand: kopf.stand,
+      stabBei: kopf.stabBei,
+    };
+
+    // „Neu erzeugen“ gibt es im Faden nicht: Es würde die Reihe der Bots ein zweites Mal anstoßen.
+    const letzte = antworten.at(-1).id;
+    erwarte(`/api/unterhaltungen/${fadenId}/antworten/${letzte}/neu`, 403);
+    const abgelehnt = await ruf(
+      seite,
+      "POST",
+      `/api/unterhaltungen/${fadenId}/antworten/${letzte}/neu`,
+    );
+    if (abgelehnt.status !== 403 || abgelehnt.body?.fehler?.code !== "abgelehnt") {
+      throw new Error(`Neu erzeugen im Faden: ${JSON.stringify(abgelehnt)}`);
+    }
+
+    // Nach dem Ende der Kette läuft nichts von selbst weiter.
+    await seite.waitForTimeout(2000);
+    if ((await stack.offeneLaeufe()) !== 0) throw new Error("Im Faden läuft noch ein Lauf.");
+  });
 
   // Kurz warten, damit späte Anfragen (z. B. Ereignis-Strom) noch gezählt werden.
   await seite.waitForTimeout(1500);
