@@ -298,3 +298,61 @@ describe("Team-Entwürfe: zurücknehmen", () => {
     );
   });
 });
+
+describe("Herkunft und fremde Inhalte", () => {
+  let db: Database;
+  beforeEach(async () => {
+    ({ db } = await createTestDb());
+  });
+
+  // Gegenprobe: `pai` aus `ENTWURF_HERKUENFTE` (`schema/werte.ts`) und aus der Spalten-Prüfung der
+  // Migration nehmen → das Anlegen scheitert, rot.
+  it("ein Entwurf von Pai lässt sich anlegen und trägt die Herkunft `pai`", async () => {
+    const entwurf = await entwuerfe.create(db, {
+      origin: "pai",
+      source: "pai:msg_beispiel",
+      title: "Redaktion",
+      content: INHALT,
+      digest: ABDRUCK,
+      formatVersion: 2,
+    });
+    expect(entwurf.origin).toBe("pai");
+    expect((await entwuerfe.get(db, entwurf.id))?.origin).toBe("pai");
+  });
+
+  it("ohne Angabe sind fremde Inhalte `false`; gesetzt bleiben sie stehen", async () => {
+    const ohne = await entwuerfe.create(db, {
+      origin: "pai",
+      source: "pai:msg_ohne",
+      title: "Redaktion",
+      content: INHALT,
+      digest: ABDRUCK,
+      formatVersion: 2,
+    });
+    expect(ohne.fremdeInhalte).toBe(false);
+    const mit = await entwuerfe.create(db, {
+      origin: "pai",
+      source: "pai:msg_mit",
+      title: "Redaktion",
+      content: INHALT,
+      digest: ABDRUCK,
+      formatVersion: 2,
+      fremdeInhalte: true,
+    });
+    expect(mit.fremdeInhalte).toBe(true);
+    expect((await entwuerfe.get(db, mit.id))?.fremdeInhalte).toBe(true);
+  });
+
+  it("eine erfundene Herkunft lehnt die Datenbank ab", async () => {
+    await expect(
+      entwuerfe.create(db, {
+        origin: "erfunden" as "pai",
+        source: "x",
+        title: "Redaktion",
+        content: INHALT,
+        digest: ABDRUCK,
+        formatVersion: 2,
+      }),
+    ).rejects.toBeTruthy();
+  });
+});

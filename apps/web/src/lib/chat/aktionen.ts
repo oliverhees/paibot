@@ -61,7 +61,15 @@ export const unterhaltungAnlegen: RoutenAktion<"unterhaltungAnlegen"> = async (k
     { type: "unterhaltung.anlegen", target: { conversationId, botId } },
     {},
     async () => {
-      const u = await repo.conversations.create(k.db, { id: conversationId, botId, title: titel });
+      // Die Art kommt aus der Anfrage; ohne Angabe ein Direkt-Chat. `entwurf` ist die
+      // Unterhaltung, in der Pai ein Team entwirft (feste Entwurfs-Anweisung im Lauf,
+      // `packages/agents/src/prompt.ts`); angelegt wird daraus nichts.
+      const u = await repo.conversations.create(k.db, {
+        id: conversationId,
+        botId,
+        title: titel,
+        ...(k.eingabe.kind === undefined ? {} : { kind: k.eingabe.kind }),
+      });
       return { value: u, result: { status: "ok" } };
     },
   );

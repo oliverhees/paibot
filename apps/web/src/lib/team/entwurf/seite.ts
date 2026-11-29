@@ -10,7 +10,7 @@
  */
 
 import { type Database, repo } from "@paibot/db";
-import type { EntwurfStatus, Vorlage, VorlageBot } from "@paibot/ui";
+import type { EntwurfHerkunft, EntwurfStatus, Vorlage, VorlageBot } from "@paibot/ui";
 import type { TeamEntwurf } from "./format";
 import {
   type EntwurfAnsicht,
@@ -37,6 +37,10 @@ const STAND: Record<repo.entwuerfe.Entwurf["status"], EntwurfStatus> = {
 export interface EntwurfSeiteEintrag {
   id: string;
   stand: EntwurfStatus;
+  /** Woher der Entwurf kommt: eine Vorlage, eine Datei oder Pai. */
+  herkunft: EntwurfHerkunft;
+  /** In der Unterhaltung, aus der der Entwurf kommt, waren fremde Inhalte im Spiel. */
+  fremdeInhalte: boolean;
   /** Der Abdruck des gespeicherten Inhalts. Ändert die Vorschau etwas, rechnet sie ihn neu. */
   abdruck: string;
   /** Zum Anzeigen. */
@@ -56,6 +60,11 @@ export interface EntwurfSeiteDaten {
   /** Die Entwürfe, neueste zuerst. */
   entwuerfe: readonly EntwurfSeiteEintrag[];
   notAus: boolean;
+  /**
+   * Der Bot, mit dem die Seite entwirft: der Standard-Bot (Pai). Fehlt er, fehlt der Abschnitt
+   * „Mit Pai entwerfen“ – ohne Bot gibt es keine Unterhaltung, in der Pai entwerfen könnte.
+   */
+  paiBotId?: string;
 }
 
 function bot(b: EntwurfAnsicht["inhalt"]["bots"][number]): VorlageBot {
@@ -88,6 +97,8 @@ function eintrag(e: EntwurfAnsicht): EntwurfSeiteEintrag {
   return {
     id: e.id,
     stand: STAND[e.status],
+    herkunft: e.herkunft,
+    fremdeInhalte: e.fremdeInhalte,
     abdruck: e.abdruck,
     vorlage: zuVorlage(e.inhalt),
     inhalt: e.inhalt,
@@ -110,10 +121,11 @@ function vorlageEintrag(v: VorlageAnsicht) {
  */
 export async function entwurfSeite(db: Database, jetzt = new Date()): Promise<EntwurfSeiteDaten> {
   const modelle = await entwurfModelle(db);
-  const [vorlagen, zeilen, einstellungen] = await Promise.all([
+  const [vorlagen, zeilen, einstellungen, pai] = await Promise.all([
     teamVorlagenAnsichten(db, modelle),
     repo.entwuerfe.list(db),
     repo.settings.get(db),
+    repo.bots.getDefault(db),
   ]);
   const entwuerfe: EntwurfSeiteEintrag[] = [];
   for (const zeile of zeilen) {
@@ -130,5 +142,6 @@ export async function entwurfSeite(db: Database, jetzt = new Date()): Promise<En
     // Fehlen die Einstellungen, zeigt die Seite den Not-Aus als an — denselben Stand, mit dem das
     // Tor rechnet. Sonst stünde ein Knopf da, den die Aktion gleich darauf ablehnt.
     notAus: einstellungen?.killSwitch ?? true,
+    ...(pai === undefined ? {} : { paiBotId: pai.id }),
   };
 }

@@ -2192,10 +2192,26 @@ export const de = {
     "Diese Änderung passt nicht ({stelle}). Setze den Wortlaut zurück oder kürze ihn.",
   "teams.entwurf.region": "Entwurf für das Team {name}",
   "teams.entwurf.titel": "Entwurf: Team {name}",
-  // Entwürfe kommen bisher nur aus einer Vorlage im Image; einen Assistenten, der sie schreibt,
-  // gibt es noch nicht. Der Satz sagt deshalb, woher der Entwurf wirklich kommt.
+  // Der Satz sagt, woher der Entwurf wirklich kommt: aus einer Vorlage im Image oder von Pai.
   "teams.entwurf.kopf":
     "Dieser Entwurf kommt aus einer Vorlage. Angelegt wird erst, wenn du bestätigst.",
+  "teams.entwurf.kopf_pai":
+    "Dieser Entwurf kommt von Pai und ist ein Vorschlag. Angelegt wird erst, wenn du bestätigst.",
+  "teams.entwurf.von_pai": "von Pai",
+  "teams.entwurf.fremde_inhalte":
+    "In dieser Unterhaltung waren fremde Inhalte im Spiel. Lies den Wortlaut, bevor du anlegst.",
+  // „Mit Pai entwerfen“: Pai schreibt den Entwurf, anlegen tust du.
+  "teams.entwurf.mit_pai": "Mit Pai entwerfen",
+  "teams.entwurf.mit_pai_hinweis":
+    "Sag in einem Satz, was das Team tun soll. Pai schreibt einen Entwurf; angelegt wird nichts, bevor du es tust.",
+  "teams.entwurf.mit_pai_feld": "Was soll das Team tun?",
+  "teams.entwurf.mit_pai_knopf": "Entwurf von Pai holen",
+  "teams.entwurf.mit_pai_laeuft": "Pai entwirft …",
+  "teams.entwurf.pai_unlesbar": "Pai hat keinen lesbaren Entwurf geliefert.",
+  "teams.entwurf.pai_unlesbar_ausweg":
+    "Versuche es noch einmal oder fange leer von Hand an – es wurde nichts angelegt.",
+  "teams.entwurf.nochmal": "Nochmal",
+  "teams.entwurf.leer_von_hand": "Leer von Hand",
   "teams.entwurf.leitung": "Leitung: {name}",
   "teams.entwurf.teile": "Teile des Entwurfs",
   "teams.entwurf.teil_team": "Team und Zusammenarbeit",

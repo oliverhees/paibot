@@ -8,7 +8,7 @@
  * @since     2026-11-20
  */
 
-import type { Bot, Settings } from "@paibot/shared/objekte";
+import type { Bot, ConversationKind, Settings } from "@paibot/shared/objekte";
 import { DOKU_TOOL_KEY } from "./werkzeuge/doku/werkzeug";
 
 /** Platzhalter der Vorlage. */
@@ -42,6 +42,32 @@ Heute ist {{datum}} (Zeitzone {{zeitzone}}).`;
 /** Die vollständige Vorlage (`prompts/de/system.md`). */
 export const SYSTEM_PROMPT_TEMPLATE = `${SYSTEM_PROMPT_FRAME}${INSTRUCTIONS_LEAD}`;
 
+/**
+ * Fester Teil für eine Unterhaltung der Art `entwurf`: Darin schreibt der Bot einen Team-Entwurf
+ * im Format `pb-teamentwurf/v2`, und nichts anderes. Er steht **vor** der Anweisung der Person
+ * (`INSTRUCTIONS_LEAD`), damit die Person den Ton des Entwurfs noch beeinflussen kann; was ein
+ * Entwurf darf, entscheidet danach ohnehin allein die Prüfung des Formats und das Tor – aus dieser
+ * Unterhaltung heraus kann nichts angelegt werden.
+ *
+ * Den Wortlaut ändert nur der Lead.
+ */
+export const ENTWURFS_ANWEISUNG = `
+
+In dieser Unterhaltung entwirfst du ein Team aus Bots. Du legst nichts an: Dein Entwurf ist ein Vorschlag, den die Person liest, ändern kann und selbst anlegt.
+
+Antworte mit genau einem JSON-Objekt und ohne ein Wort davor oder danach. Kein Text, keine Erklärung, keine Code-Zäune.
+
+Das Objekt hat genau diese Felder:
+- "format": immer "pb-teamentwurf/v2"
+- "titel": kurze Zeile, worum es geht
+- "beschreibung": ein Satz dazu (darf fehlen)
+- "team": { "name": Name des Teams, "leitung": { "name": Name eines Bots aus "bots" }, "zusammenarbeit": "aus", "abnahme": einer von leitung, besitzer oder ohne }
+- "bots": Liste mit einem bis sechs Einträgen, jeder { "name", "aufgabe": Rolle in einem Satz, "anweisung": Anweisung im vollen Wortlaut }
+
+Weitere Felder gibt es nicht; ein unbekanntes Feld macht den Entwurf unlesbar. "zusammenarbeit" ist in einem Entwurf von dir immer "aus". Jeder Bot-Name kommt nur einmal vor und beginnt nicht mit „Team “. Die Leitung ist einer der Bots der Liste.
+
+Rechte, Zugriffe auf Apps, Routinen und Regeln stehen nicht in einem Entwurf. Wünscht die Person davon etwas, lass es weg – sie richtet es nach dem Anlegen selbst ein.`;
+
 /** Datum von `now` in der Zeitzone `timezone` als `TT.MM.JJJJ`. */
 export function formatPromptDate(now: Date, timezone: string): string {
   const parts = new Intl.DateTimeFormat("de-DE", {
@@ -72,6 +98,9 @@ function fill(template: string, values: Record<PromptPlaceholder, string>): stri
  * dabei, ersetzt `SATZ_DOKU` den Satz `SATZ_OHNE_WERKZEUGE`; sonst bleibt die Anweisung Zeichen für
  * Zeichen wie ohne Werkzeuge.
  *
+ * `art` ist die Art der Unterhaltung. In einem `entwurf` steht `ENTWURFS_ANWEISUNG` zwischen dem
+ * festen Teil und der Anweisung der Person; jede andere Art lässt die Vorlage unberührt.
+ *
  * Zusagen: Der feste Text der Vorlage bleibt Zeichen für Zeichen erhalten; rein bis auf `now`
  * (Standard: jetzt).
  */
@@ -80,8 +109,15 @@ export function buildSystemPrompt(
   settings: Pick<Settings, "timezone">,
   now: Date = new Date(),
   werkzeuge: readonly string[] = [],
+  art: ConversationKind = "direkt",
 ): string {
-  const vorlage = bot.instructions.trim() === "" ? SYSTEM_PROMPT_FRAME : SYSTEM_PROMPT_TEMPLATE;
+  const mitAnweisung = bot.instructions.trim() !== "";
+  const vorlage =
+    art === "entwurf"
+      ? `${SYSTEM_PROMPT_FRAME}${ENTWURFS_ANWEISUNG}${mitAnweisung ? INSTRUCTIONS_LEAD : ""}`
+      : mitAnweisung
+        ? SYSTEM_PROMPT_TEMPLATE
+        : SYSTEM_PROMPT_FRAME;
   const template = werkzeuge.includes(DOKU_TOOL_KEY)
     ? vorlage.replace(SATZ_OHNE_WERKZEUGE, () => SATZ_DOKU)
     : vorlage;

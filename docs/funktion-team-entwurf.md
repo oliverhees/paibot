@@ -1,5 +1,6 @@
 <!--
-PaiBot – Doku: ein fertiges Team aus einer Vorlage ansehen, ändern, anlegen und zurücknehmen.
+PaiBot – Doku: ein fertiges Team aus einer Vorlage oder von Pai ansehen, ändern, anlegen und
+zurücknehmen.
 
 Autor:     Oliver Hees
 Website:   https://paibot.de
@@ -43,6 +44,25 @@ Mitgeliefert ist die Vorlage **Content-Team**: vier Bots für Artikel – Redakt
    ![Die Seite nach „Rückgängig“: der Hinweis, dass das Team Content zurückgenommen wurde, und der Knopf „Entwurf wieder öffnen“](assets/screenshots/team-vorlage-rueckgaengig.png)
 7. Willst du gar nichts anlegen, klick **„Verwerfen“**. Der Entwurf wird geschlossen; nachlesen kannst du ihn weiter. Einen neuen bekommst du jederzeit über „Entwurf wieder öffnen“ und dieselbe Vorlage.
 
+## Mit Pai entwerfen
+
+Statt eine Vorlage zu nehmen, kannst du **Pai** ein Team entwerfen lassen. Pai schreibt dir einen Vorschlag; angelegt wird nichts, solange du nicht klickst.
+
+1. Öffne `/team-entwurf`. Ist kein Entwurf offen, steht unter den Vorlagen der Abschnitt **„Mit Pai entwerfen“**.
+2. Schreib in einem Satz, was das Team tun soll – zum Beispiel „ein Team, das meinen Newsletter schreibt und Korrektur liest“ – und klick **„Entwurf von Pai holen“**.
+3. Pai antwortet, und aus seiner Antwort wird ein Entwurf. Du landest in **derselben Vorschau** wie bei einer Vorlage: Leitung, Team, jeder Bot mit dem vollen Wortlaut, Häkchen, „Team anlegen“. Im Kopf steht „Dieser Entwurf kommt von Pai und ist ein Vorschlag“, und jeder Bot trägt die Marke **„von Pai“** statt „aus Vorlage“.
+4. Ab hier ist alles wie oben: Wortlaut lesen und ändern, Bots abwählen, **„Team anlegen“**, bei Bedarf **„Rückgängig“**.
+
+Was dabei festgelegt ist, egal was Pai schreibt:
+
+- **Zusammenarbeit steht immer auf „Aus“.** Schreibt Pai etwas anderes, wird es auf „Aus“ gesetzt. Ein Team, in dem die Leitung führt, stellst du nachher selbst ein.
+- **Pai legt nie etwas an.** Der Entwurf ist ein Vorschlag; Team und Bots entstehen nur durch deinen Klick.
+- **Keine Rechte, keine Apps, keine Regeln.** Der Entwurf kann keinen App-Zugriff und keine eigene Regel mitbringen.
+- Hat Pai in der Unterhaltung mit **fremden Inhalten** gearbeitet – etwa mit dem Inhalt einer Seite –, steht das als Warnung über dem Entwurf: „In dieser Unterhaltung waren fremde Inhalte im Spiel. Lies den Wortlaut, bevor du anlegst.“ In den [Belegen](funktion-belege.md) ist dasselbe vermerkt.
+- In den Belegen steht außerdem, dass dieser Entwurf von **Pai** kommt, und aus welcher Antwort.
+
+Antwortet Pai etwas, das kein Entwurf ist, steht da: **„Pai hat keinen lesbaren Entwurf geliefert.“** Dazu zwei Wege: **„Nochmal“** fragt Pai erneut, **„Leer von Hand“** bringt dich auf [Bots und Teams](funktion-bots-und-teams.md), wo du ein Team selbst anlegst. Angelegt wurde in diesem Fall nichts.
+
 ## So sieht es aus
 
 Die Bilder zu den einzelnen Schritten stehen oben in der Anleitung (Beispiel-Daten, Haupt-Assistent „Pai“, Test-Anbieter). Am Handy steht alles untereinander; Häkchen, Wortlaut und Knöpfe bleiben erreichbar:
@@ -54,6 +74,7 @@ Die Bilder zu den einzelnen Schritten stehen oben in der Anleitung (Beispiel-Dat
 | Einstellung    | Wo                                         | Bedeutung                                                                                                                                     | Standard             |
 | -------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
 | Vorlage        | Seite „Team aus Vorlage“                   | Welches Team vorgeschlagen wird                                                                                                               | Content-Team         |
+| Satz an Pai    | Abschnitt „Mit Pai entwerfen“              | Woraus Pai den Entwurf schreibt                                                                                                               | leer                 |
 | Anweisung      | Vorschau, „Anweisung im vollen Wortlaut“   | Der Text, mit dem der neue Bot arbeitet                                                                                                       | Wortlaut der Vorlage |
 | Häkchen je Bot | Vorschau                                   | Ob dieser Bot angelegt wird; die Leitung ist fest                                                                                             | alle Bots gewählt    |
 | Not-Aus        | [Einstellungen](funktion-einstellungen.md) | Ist er an, lehnt das Tor das Öffnen einer neuen Vorschau und das Anlegen ab. Lesen, Ändern am offenen Entwurf, Verwerfen und Rückgängig gehen | aus                  |
@@ -74,7 +95,8 @@ Sind die Einstellungen deiner Installation noch nicht angelegt oder nicht lesbar
 ## Grenzen
 
 - Mitgeliefert ist **eine** Vorlage. Eigene Vorlagen in die Installation zu legen ist nicht vorgesehen.
-- Ein Team aus einem Zuruf an Pai („bau mir ein Team für …“) ist geplant und noch nicht gebaut. Entwürfe kommen bisher nur aus einer Vorlage.
+- Pai entwirft aus **einem** Satz. Nachfragen oder einen Entwurf im Gespräch weiterdrehen geht nicht: Du holst einen neuen Entwurf oder änderst den Wortlaut in der Vorschau.
+- Ein Entwurf von Pai bringt nie „Zusammenarbeit: Leitung führt“ mit, auch wenn du danach fragst. Diesen Wert setzt du nachher auf der Seite des Teams.
 - „Zusammenarbeit: Leitung führt“ und die Abnahme werden gespeichert und angezeigt; **ausgeführt werden sie noch nicht** (geplant, siehe [Bots und Teams](funktion-bots-und-teams.md)). In einem Team antwortet heute jeder Bot für sich.
 - Der Name des Teams und die Namen der Bots lassen sich in der Vorschau nicht ändern; Häkchen und Anweisung schon. Umbenennen geht nachher auf der Seite des Teams.
 - Ein Entwurf verfällt nach 7 Tagen. Danach ist er nur noch zum Nachlesen da; einen neuen öffnest du aus derselben Vorlage. Ein verfallener Entwurf belegt keinen der fünf Plätze für offene Entwürfe mehr.
@@ -92,4 +114,6 @@ Sind die Einstellungen deiner Installation noch nicht angelegt oder nicht lesbar
 | „Dieser Entwurf wurde schon benutzt.“ bei „Rückgängig“                      | Jemand hat einem der neuen Bots geschrieben                                    | Die Bots einzeln auf der Seite [Bots und Teams](funktion-bots-und-teams.md) löschen         |
 | Der Entwurf lässt sich nicht mehr anlegen, obwohl er noch da ist            | Die 7 Tage sind um                                                             | „Entwurf wieder öffnen“ und die Vorlage noch einmal nehmen                                  |
 | „PaiBot ist angehalten.“, obwohl der Not-Aus aus ist                        | Die Einstellungen der Installation fehlen oder sind nicht lesbar               | Die Einrichtung abschließen; hilft das nicht, ins Log von PaiBot schauen                    |
+| „Pai hat keinen lesbaren Entwurf geliefert.“                                | Pais Antwort war kein Entwurf, sondern Fließtext oder abgeschnitten            | „Nochmal“ klicken; hilft das nicht, mit „Leer von Hand“ selbst anlegen                      |
+| Der Abschnitt „Mit Pai entwerfen“ fehlt                                     | Es ist ein Entwurf offen, oder es gibt keinen Haupt-Assistenten                | Den offenen Entwurf anlegen oder verwerfen; sonst die Einrichtung abschließen               |
 | „Es gibt hier keine Vorlagen.“                                              | Im Installations-Abbild fehlt der Ordner mit den Vorlagen                      | Das Abbild neu bauen oder aktualisieren ([Aktualisieren](aktualisieren.md))                 |

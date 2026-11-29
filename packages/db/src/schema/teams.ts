@@ -74,8 +74,10 @@ export const teams = pgTable(
 );
 
 /**
- * Entwürfe für ein Team (aus einer Vorlage oder Datei). Der Inhalt ist der geprüfte Text des
- * Entwurfs, `abdruck` seine Prüfsumme. Die Herkunft ist in dieser Fassung `vorlage` oder `datei`.
+ * Entwürfe für ein Team (aus einer Vorlage, einer Datei oder von Pai geschrieben). Der Inhalt ist
+ * der geprüfte Text des Entwurfs, `abdruck` seine Prüfsumme. `fremde_inhalte` kennzeichnet einen
+ * Entwurf, dessen Unterhaltung fremde Inhalte gesehen hat: Die Vorschau sagt es, und angelegt wird
+ * er nur durch den Besitzer – wie jeder Entwurf.
  */
 export const teamEntwuerfe = pgTable(
   "team_entwuerfe",
@@ -89,6 +91,8 @@ export const teamEntwuerfe = pgTable(
     content: jsonb("inhalt").notNull(),
     digest: text("abdruck").notNull(),
     formatVersion: integer("format_fassung").notNull(),
+    /** Der Entwurf stammt aus einer Unterhaltung mit fremden Inhalten (nur Herkunft `pai`). */
+    fremdeInhalte: boolean("fremde_inhalte").notNull().default(false),
     validUntil: timestamp("gilt_bis", { withTimezone: true }),
     createdActionId: text("angelegt_action_id").$type<ActionId>(),
     revertedActionId: text("zurueck_action_id").$type<ActionId>(),

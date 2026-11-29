@@ -325,6 +325,48 @@ async function mitAntwort(): Promise<Stand & { unterhaltung: string }> {
   return s;
 }
 
+/**
+ * Ein gültiger Entwurf, wie Pai ihn schreibt. `zusammenarbeit` steht hier auf `leitung_fuehrt`:
+ * Der Server setzt es trotzdem auf `aus` (`quelle: "assistent"`), und genau das soll der Fall
+ * mitnehmen.
+ */
+const PAI_ENTWURF_TEXT = JSON.stringify({
+  format: "pb-teamentwurf/v2",
+  titel: "Redaktion",
+  team: {
+    name: "Redaktion",
+    leitung: { name: "Chefin" },
+    zusammenarbeit: "leitung_fuehrt",
+    abnahme: "besitzer",
+  },
+  bots: [{ name: "Chefin", aufgabe: "Führt", anweisung: "Wortlaut der Chefin." }],
+});
+
+/** Eingerichtet, mit einer Unterhaltung der Art `entwurf` und einer fertigen Antwort von Pai. */
+async function mitEntwurfsAntwort(): Promise<Stand & { unterhaltung: string }> {
+  const s = await einrichten();
+  await rufe(s, "unterhaltungAnlegen", { koerper: { title: "Entwurf", kind: "entwurf" } });
+  const [u] = await repo.conversations.list(s.u.db);
+  if (u === undefined) throw new Error("keine Unterhaltung");
+  await repo.messages.insert(s.u.db, {
+    conversationId: u.id,
+    role: "assistant",
+    content: PAI_ENTWURF_TEXT,
+  });
+  return { ...s, unterhaltung: u.id };
+}
+
+/** Die Kennung der Antwort von Pai aus `mitEntwurfsAntwort`. */
+async function paiAntwortId(s: Stand & { unterhaltung?: string }): Promise<string> {
+  const nachrichten = await repo.messages.listForConversation(
+    s.u.db,
+    (s.unterhaltung ?? "") as never,
+  );
+  const antwort = nachrichten.at(-1);
+  if (antwort?.role !== "assistant") throw new Error("keine Antwort von Pai");
+  return antwort.id;
+}
+
 /** Eingerichtet, dazu EUrouter (Vorlage im Test lokal) mit Schlüssel. */
 async function mitEurouter(): Promise<Stand> {
   const s = await einrichten();
@@ -639,6 +681,10 @@ const AKTIONS_FAELLE: Record<AktionsRoute, Fall> = {
   teamEntwurfErstellen: {
     vorher: einrichten,
     aufruf: async () => ({ koerper: { template: VORLAGE } }),
+  },
+  teamEntwurfAusPai: {
+    vorher: mitEntwurfsAntwort,
+    aufruf: async (s) => ({ koerper: { messageId: await paiAntwortId(s) } }),
   },
   teamEntwurfVerwerfen: {
     vorher: mitEntwurf,

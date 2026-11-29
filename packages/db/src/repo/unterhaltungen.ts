@@ -12,6 +12,7 @@ import {
   type BotId,
   type Conversation,
   type ConversationId,
+  type ConversationKind,
   newId,
   PaiBotError,
   type SchleuseMode,
@@ -27,6 +28,11 @@ export interface ConversationCreate {
   botId: BotId;
   title: string;
   schleuseMode?: SchleuseMode;
+  /**
+   * Art der Unterhaltung; ohne Angabe ein Direkt-Chat. Ein Entwurf (`entwurf`) gehört wie ein
+   * Direkt-Chat genau einem Bot. Ein Faden (`faden`) gehört einem Team und entsteht nicht hier.
+   */
+  kind?: Exclude<ConversationKind, "faden">;
 }
 
 /** Legt eine Unterhaltung an. Gibt es den Bot nicht, folgt `nicht_gefunden`. */
@@ -40,6 +46,7 @@ export async function create(db: Database, input: ConversationCreate): Promise<C
           botId: input.botId,
           title: input.title,
           schleuseMode: input.schleuseMode ?? null,
+          ...(input.kind === undefined ? {} : { kind: input.kind }),
         })
         .returning(),
     standardFehler,

@@ -191,6 +191,8 @@ export async function runLoop(
     context.settings,
     deps.clock.now(),
     werkzeuge.map((tool) => tool.definition.key),
+    // Die Art der Unterhaltung: In einem `entwurf` kommt die feste Entwurfs-Anweisung dazu.
+    context.conversation.kind,
   );
   const historyLimit =
     context.settings.historyTokenLimit === undefined

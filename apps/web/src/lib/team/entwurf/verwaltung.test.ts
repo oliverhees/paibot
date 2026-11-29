@@ -14,7 +14,7 @@
 import { type Database, repo } from "@paibot/db";
 import { createTestDb } from "@paibot/db/testing";
 import { verifyChain } from "@paibot/receipts";
-import type { EntwurfId } from "@paibot/shared/ids";
+import { type EntwurfId, newId } from "@paibot/shared/ids";
 import { describe, expect, it, vi } from "vitest";
 import type { RoutenAktion } from "../../api/route";
 import { API_ROUTEN, type RoutenName, type RoutenParameter, routenPfad } from "../../routen";
@@ -35,6 +35,7 @@ import { entwurfAbdruck, pruefeEntwurf, type TeamEntwurf, WIE_PAI } from "./form
 import {
   ENTWURF_FORMAT_FASSUNG,
   teamEntwurfAnlegen,
+  teamEntwurfAusPai,
   teamEntwurfErstellen,
   teamEntwurfLesen,
   teamEntwurfVerwerfen,
@@ -112,6 +113,64 @@ const anlegen = (s: Stand, id: EntwurfId, koerper: unknown) =>
   rufe(s, "teamEntwurfAnlegen", teamEntwurfAnlegen, { koerper, params: { id } });
 const zurueck = (s: Stand, id: EntwurfId) =>
   rufe(s, "teamEntwurfZuruecknehmen", teamEntwurfZuruecknehmen, { params: { id } });
+const ausPai = (s: Stand, koerper: unknown) =>
+  rufe(s, "teamEntwurfAusPai", teamEntwurfAusPai, { koerper });
+
+/**
+ * Ein gültiger Entwurf, wie Pai ihn schreibt. `zusammenarbeit` steht auf `leitung_fuehrt`: Der
+ * Server setzt es trotzdem auf `aus`. Derselbe Text steht im Lauf-Test
+ * (`packages/agents/src/run/entwurf-lauf.test.ts`), wo er vom Test-Motor kommt.
+ */
+const PAI_TEXT = JSON.stringify({
+  format: "pb-teamentwurf/v2",
+  titel: "Redaktion",
+  team: {
+    name: "Redaktion",
+    leitung: { name: "Chefin" },
+    zusammenarbeit: "leitung_fuehrt",
+    abnahme: "besitzer",
+  },
+  bots: [{ name: "Chefin", aufgabe: "Führt", anweisung: "Wortlaut der Chefin." }],
+});
+
+/**
+ * Eine Antwort, wie sie nach einem Lauf in der Datenbank steht: eine Unterhaltung der angegebenen
+ * Art mit dem Standard-Bot und eine Nachricht darin. Gibt deren Kennung zurück.
+ */
+async function antwortVonPai(
+  s: Stand,
+  text: string,
+  optionen: {
+    art?: "direkt" | "entwurf";
+    rolle?: "assistant" | "user";
+    status?: "streaming" | "complete";
+    untrusted?: boolean;
+  } = {},
+) {
+  const bot = await repo.bots.getDefault(s.u.db);
+  if (bot === undefined) throw new Error("kein Standard-Bot");
+  const u = await repo.conversations.create(s.u.db, {
+    botId: bot.id,
+    title: "Mit Pai entwerfen",
+    kind: optionen.art ?? "entwurf",
+  });
+  const n = await repo.messages.insert(s.u.db, {
+    conversationId: u.id,
+    role: optionen.rolle ?? "assistant",
+    content: text,
+    ...(optionen.status === undefined ? {} : { status: optionen.status }),
+    ...(optionen.untrusted === true ? { untrusted: true } : {}),
+  });
+  return n.id;
+}
+
+/** Die Fakten der Entscheidungen ab `abSeq`, in Reihenfolge. */
+async function belegFakten(s: Stand, abSeq: number): Promise<Record<string, unknown>[]> {
+  const liste = await repo.belege.listFrom(s.u.db, { fromSeq: abSeq });
+  return liste.flatMap((e) =>
+    e.body.type === "decision" ? [e.body.facts as Record<string, unknown>] : [],
+  );
+}
 
 /** Ein offener Entwurf aus der Vorlage, mit Inhalt und Abdruck, wie die Vorschau sie sieht. */
 async function offenerEntwurf(s: Stand) {
@@ -753,5 +812,113 @@ describe("Zurücknehmen", () => {
     const entwurf = await angelegt(s);
     expect((await zurueck(s, entwurf.id)).status).toBe(200);
     expect((await zurueck(s, entwurf.id)).status).toBeGreaterThanOrEqual(400);
+  });
+});
+
+describe("Entwurf aus einer Antwort von Pai", () => {
+  it("ein gültiger Entwurf wird zur Vorschau: Herkunft `pai`, Zusammenarbeit `aus`", async () => {
+    const s = await eingerichtet();
+    const ab = await naechsteSeq(s);
+    const nachricht = await antwortVonPai(s, PAI_TEXT);
+    const r = await ausPai(s, { messageId: nachricht });
+    expect(r.status).toBe(201);
+    const { entwurf } = r.body.daten as {
+      entwurf: { id: EntwurfId; herkunft: string; fremdeInhalte: boolean; inhalt: TeamEntwurf };
+    };
+    expect(entwurf.herkunft).toBe("pai");
+    expect(entwurf.inhalt.team.zusammenarbeit).toBe("aus");
+    expect(entwurf.fremdeInhalte).toBe(false);
+    // Die Vorschau liest denselben Stand noch einmal; auch dort steht der Wert.
+    const gelesen = await lesen(s, entwurf.id);
+    expect(gelesen.status).toBe(200);
+    expect(
+      (gelesen.body.daten as { entwurf: { inhalt: TeamEntwurf } }).entwurf.inhalt.team
+        .zusammenarbeit,
+    ).toBe("aus");
+    // Die Zeile trägt die Herkunft und sagt, aus welcher Nachricht sie kommt.
+    const zeile = await repo.entwuerfe.get(s.u.db, entwurf.id);
+    expect(zeile?.origin).toBe("pai");
+    expect(zeile?.source).toBe(`pai:${nachricht}`);
+    expect(await belegArten(s, ab)).toContain("team.entwurf_erstellen");
+    expect((await verifyChain(await repo.belege.listFrom(s.u.db, { fromSeq: 1 }))).ok).toBe(true);
+  });
+
+  // Gegenprobe: in `verwaltung.ts` `HERKUNFT_PAI` durch `HERKUNFT` ersetzen → der Beleg nennt
+  // `vorlage`, rot.
+  it("der Beleg nennt die Herkunft `pai`", async () => {
+    const s = await eingerichtet();
+    const ab = await naechsteSeq(s);
+    await ausPai(s, { messageId: await antwortVonPai(s, PAI_TEXT) });
+    const fakten = await belegFakten(s, ab);
+    expect(fakten.length).toBeGreaterThan(0);
+    for (const f of fakten) expect(f.herkunft).toBe("pai");
+  });
+
+  // Gegenprobe: `nachricht.untrusted` nicht weitergeben → das Kennzeichen fehlt, rot.
+  it("eine Antwort mit fremden Inhalten trägt das Kennzeichen in den Entwurf", async () => {
+    const s = await eingerichtet();
+    const nachricht = await antwortVonPai(s, PAI_TEXT, { untrusted: true });
+    const r = await ausPai(s, { messageId: nachricht });
+    expect(r.status).toBe(201);
+    const { entwurf } = r.body.daten as { entwurf: { id: EntwurfId; fremdeInhalte: boolean } };
+    expect(entwurf.fremdeInhalte).toBe(true);
+    expect((await repo.entwuerfe.get(s.u.db, entwurf.id))?.fremdeInhalte).toBe(true);
+  });
+
+  // Gegenprobe: `pruefeAntwortVonPai` durch `pruefeEntwurfText` ohne `quelle` ersetzen → der
+  // Fließtext würde zwar weiter scheitern, aber `leitung_fuehrt` bliebe stehen (Fall oben).
+  it("ohne lesbaren Entwurf: Fehlerbild mit Satz und Ausweg, und nichts entsteht", async () => {
+    const s = await eingerichtet();
+    const vorher = await stand(s);
+    for (const text of ["Gern! Hier mein Vorschlag …", "", PAI_TEXT.slice(0, -1)]) {
+      const r = await ausPai(s, { messageId: await antwortVonPai(s, text) });
+      expect(r.status).toBeGreaterThanOrEqual(400);
+      expect(fehlerCode(r.body)).toBe("eingabe_ungueltig");
+      const fehler = (r.body as { fehler: { text?: string; ausweg?: string } }).fehler;
+      expect(fehler.text).toBe("Pai hat keinen lesbaren Entwurf geliefert.");
+      expect(fehler.ausweg).toBe(
+        "Versuche es noch einmal oder fange leer von Hand an – es wurde nichts angelegt.",
+      );
+    }
+    expect(await repo.entwuerfe.list(s.u.db)).toHaveLength(0);
+    expect(await stand(s)).toEqual(vorher);
+  });
+
+  // Gegenprobe: eine der drei Abfragen (Art, Rolle, Status) entfernen → der Fall ist rot.
+  it("nur eine fertige Antwort eines Bots aus einer Entwurfs-Unterhaltung zählt", async () => {
+    const s = await eingerichtet();
+    const faelle = [
+      await antwortVonPai(s, PAI_TEXT, { art: "direkt" }),
+      await antwortVonPai(s, PAI_TEXT, { rolle: "user" }),
+      await antwortVonPai(s, "", { status: "streaming" }),
+    ];
+    for (const nachricht of faelle) {
+      const r = await ausPai(s, { messageId: nachricht });
+      expect(r.status).toBeGreaterThanOrEqual(400);
+      expect(fehlerCode(r.body)).toBe("nicht_gefunden");
+    }
+    expect(await repo.entwuerfe.list(s.u.db)).toHaveLength(0);
+  });
+
+  it("eine Nachricht, die es nicht gibt, wird nicht gefunden", async () => {
+    const s = await eingerichtet();
+    const r = await ausPai(s, { messageId: newId("message") });
+    expect(r.status).toBeGreaterThanOrEqual(400);
+    expect(fehlerCode(r.body)).toBe("nicht_gefunden");
+  });
+
+  it("Pai legt nichts an: nach dem Entwurf stehen weder Team noch neuer Bot", async () => {
+    const s = await eingerichtet();
+    const vorher = await stand(s);
+    const r = await ausPai(s, { messageId: await antwortVonPai(s, PAI_TEXT) });
+    expect(r.status).toBe(201);
+    const { entwurf } = r.body.daten as { entwurf: { id: EntwurfId } };
+    expect(await stand(s)).toEqual(vorher);
+    expect((await repo.entwuerfe.get(s.u.db, entwurf.id))?.status).toBe("offen");
+    // Erst der Klick des Besitzers legt an – mit derselben Route wie bei einer Vorlage.
+    const gelesen = await lesen(s, entwurf.id);
+    const abdruck = (gelesen.body.daten as { entwurf: { abdruck: string } }).entwurf.abdruck;
+    expect((await anlegen(s, entwurf.id, { seenDigest: abdruck })).status).toBe(201);
+    expect((await stand(s)).teams).toBe(vorher.teams + 1);
   });
 });
