@@ -315,7 +315,48 @@ describe("belege (nur lesen)", () => {
     expect((await belege.listFrom(db, { fromSeq: 2, limit: 2 })).map((b) => b.seq)).toEqual([2, 3]);
   });
 
+  it("findet die Entscheidung zu einer Aktions-Kennung, nicht ihr Ergebnis", async () => {
+    const zeilen = await kette(1);
+    const [schluessel] = await db.select().from(schluesselTabelle);
+    if (schluessel === undefined) throw new Error();
+    const actionId = newId("action");
+    // Entscheidung und Ergebnis **derselben** Aktion: So liegt es nach jedem Gang durchs Tor in der
+    // Kette, und so sieht es auch aus, wenn die Aktion danach gescheitert ist. Beide tragen
+    // dieselbe Unterhaltung, sonst lehnt der Trigger `belege_ergebnis_nach_entscheidung` ab.
+    const conversationId = newId("conversation");
+    const entscheidung = belegRow(schluessel.id, {
+      seq: 2,
+      prevHash: zeilen[0]?.hash ?? "",
+      type: "decision",
+      actionId,
+      conversationId,
+    });
+    await db.insert(belegeTabelle).values(entscheidung);
+    const ergebnis = belegRow(schluessel.id, {
+      seq: 3,
+      prevHash: entscheidung.hash,
+      type: "result",
+      actionId,
+      conversationId,
+      status: "error",
+    });
+    await db.insert(belegeTabelle).values(ergebnis);
+
+    const gefunden = await belege.entscheidungZu(db, actionId);
+    expect(gefunden?.seq).toBe(2);
+    expect(gefunden?.body.type).toBe("decision");
+    // Zu einer fremden Kennung gibt es nichts – wer wiederholt, geht dann wie immer durchs Tor.
+    expect(await belege.entscheidungZu(db, newId("action"))).toBeUndefined();
+  });
+
   it("die Kette lässt sich über dieses Paket nicht ändern: es gibt keine schreibenden Funktionen", () => {
-    expect(Object.keys(belege).sort()).toEqual(["get", "getBySeq", "head", "listFrom", "listPage"]);
+    expect(Object.keys(belege).sort()).toEqual([
+      "entscheidungZu",
+      "get",
+      "getBySeq",
+      "head",
+      "listFrom",
+      "listPage",
+    ]);
   });
 });

@@ -77,10 +77,15 @@ export async function entscheidungZu(
   db: Database,
   actionId: ActionId,
 ): Promise<ReceiptEntry | undefined> {
+  // Die Reihenfolge ändert am Ergebnis nichts – zu einer Kennung gibt es nur eine Entscheidung –,
+  // sie macht die Abfrage nur eindeutig. Ohne sie dürfte die Datenbank jede Zeile zuerst liefern,
+  // und ein Fehler in der Bedingung bliebe unbemerkt.
   const [row] = await db
     .select()
     .from(belege)
-    .where(and(eq(belege.actionId, actionId), eq(belege.entryType, "decision")));
+    .where(and(eq(belege.actionId, actionId), eq(belege.entryType, "decision")))
+    .orderBy(desc(belege.seq))
+    .limit(1);
   return row === undefined ? undefined : toReceiptEntry(row);
 }
 
