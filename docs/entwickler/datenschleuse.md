@@ -71,19 +71,21 @@ Migration: `packages/db/drizzle/0007_schleuse_zustand.sql`. Eine Meldung, die me
 - **Einschalten nur, wenn eingerichtet:** V-04 verlangt bei `mode: "on"` den Fakt `schleuseInstalled`, sonst `schleuse_nicht_installiert` (`packages/shared/src/gate.ts#PRECONDITIONS`). „Eingerichtet“ heißt: Die Umgebung der Web-App kennt die Datenschleuse oder der Worker meldet etwas anderes als `aus` (`apps/web/src/lib/schleuse/schleuse.ts#eingerichtetAus`).
 - **Meldung des Workers:** beim Start und danach alle 30 000 ms (`schleuseIntervalMs` in `apps/worker/src/worker.ts#WORKER_TIMING`); als veraltet gilt sie nach `VERALTET_NACH_MS` (5 Minuten) (`apps/web/src/lib/schleuse/schleuse.ts#VERALTET_NACH_MS`).
 - **Schlüssel der Datenschleuse und des Anbieters:** gehen nur an die Adresse der Datenschleuse (`createSchleuseFetch` in `packages/llm/src/schleuse-zugang.ts`).
+- **Die Oberfläche setzt den Modus nicht fest:** Eine Seite gibt den geltenden Modus weiter (den Standard des Besitzers aus den Einstellungen), sie entscheidet ihn nicht. `schleuse: "on"` und `schleuse: "off"` als Festwert sind in `apps/web/src/app/**` und `packages/ui/**` verboten, ausgenommen Testdateien und Testhelfer (`tools/lint-regeln/kein-schleuse-festwert.grit`, eingetragen in `biome.json`). Nicht erkennbar sind eine Konstante, die später als Modus dient, ein zusammengesetzter Text, ein berechneter Schlüssel und ein Wert aus einer anderen Datei; die Grenzen stehen oben in der Regel-Datei.
 - **Vertragstest nur mit laufendem Dienst:** Den Test gegen eine laufende Datenschleuse gibt es nur mit `PAIBOT_TEST_SCHLEUSE_URL`, sonst wird er übersprungen (`tools/durchstich/src/schleuse-vertrag.test.ts`).
 
 ## Tests
 
-| Test                                             | Prüft                                                                     |
-| ------------------------------------------------ | ------------------------------------------------------------------------- |
-| `apps/web/src/lib/schleuse/schleuse.test.ts`     | Zustand, Standard über das Tor (V-04), letzte geschützte Anfrage          |
-| `packages/db/src/repo/schleuse.test.ts`          | Meldung des Workers, Lesen der Web-App, auch mit App-Rolle gegen Postgres |
-| `apps/worker/src/schleuse-meldung.test.ts`       | Prüfen beim Start und regelmäßig, Melden in die Datenbank                 |
-| `packages/llm/src/schleuse-zugang.test.ts`       | Schlüssel je Anfrage, Abbildung der Fehlerantworten                       |
-| `packages/llm/src/route-schleuse-errors.test.ts` | Weg, Datenschleuse, Fehler                                                |
-| `tools/durchstich/src/schleuse-vertrag.test.ts`  | gegen eine laufende Datenschleuse (nur mit `PAIBOT_TEST_SCHLEUSE_URL`)    |
-| `tools/lint-regeln/src/schleuse-config.test.ts`  | `pnpm schleuse:config` erzeugt eine gültige, geheimnisfreie Konfiguration |
+| Test                                                   | Prüft                                                                     |
+| ------------------------------------------------------ | ------------------------------------------------------------------------- |
+| `apps/web/src/lib/schleuse/schleuse.test.ts`           | Zustand, Standard über das Tor (V-04), letzte geschützte Anfrage          |
+| `packages/db/src/repo/schleuse.test.ts`                | Meldung des Workers, Lesen der Web-App, auch mit App-Rolle gegen Postgres |
+| `apps/worker/src/schleuse-meldung.test.ts`             | Prüfen beim Start und regelmäßig, Melden in die Datenbank                 |
+| `packages/llm/src/schleuse-zugang.test.ts`             | Schlüssel je Anfrage, Abbildung der Fehlerantworten                       |
+| `packages/llm/src/route-schleuse-errors.test.ts`       | Weg, Datenschleuse, Fehler                                                |
+| `tools/durchstich/src/schleuse-vertrag.test.ts`        | gegen eine laufende Datenschleuse (nur mit `PAIBOT_TEST_SCHLEUSE_URL`)    |
+| `tools/lint-regeln/src/schleuse-config.test.ts`        | `pnpm schleuse:config` erzeugt eine gültige, geheimnisfreie Konfiguration |
+| `tools/lint-regeln/src/kein-schleuse-festwert.test.ts` | kein Festwert `on`/`off` in den Seiten der Web-App und in `packages/ui`   |
 
 Ausführen:
 

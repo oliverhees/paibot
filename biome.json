@@ -61,6 +61,18 @@
       "includes": ["packages/mcp/**/*.ts", "!**/*.test.ts", "!packages/mcp/src/spike/**"]
     },
     {
+      "path": "./tools/lint-regeln/kein-schleuse-festwert.grit",
+      "includes": [
+        "apps/web/src/app/**/*.ts",
+        "apps/web/src/app/**/*.tsx",
+        "packages/ui/**/*.ts",
+        "packages/ui/**/*.tsx",
+        "!**/*.test.ts",
+        "!**/*.test.tsx",
+        "!**/testing.ts"
+      ]
+    },
+    {
       "path": "./tools/lint-regeln/nur-in-tests.grit",
       "includes": [
         "**/*.ts",
