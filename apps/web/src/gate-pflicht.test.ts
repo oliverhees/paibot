@@ -18,6 +18,7 @@ import { fileURLToPath } from "node:url";
 import { geraete, repo } from "@paibot/db";
 import { createTestDb, type TestDb } from "@paibot/db/testing";
 import { bereiteWerkzeugeAuf } from "@paibot/mcp";
+import type { ConversationId } from "@paibot/shared/ids";
 import { CSRF } from "@paibot/shared/konstanten";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { _ersetzeAppDienste } from "./lib/apps/dienste";
@@ -521,6 +522,21 @@ async function mitOffenemAuftrag(): Promise<Stand & { unterhaltung: string }> {
   return s;
 }
 
+/** Ein Faden, dessen Lauf beendet ist und dessen Baum auf deine Abnahme wartet. */
+async function mitWartenderAbnahme(): Promise<Stand & { unterhaltung: string }> {
+  const s = await mitOffenemAuftrag();
+  const id = s.unterhaltung as ConversationId;
+  const lauf = await repo.runs.getActive(s.u.db, id);
+  if (lauf !== undefined) await repo.runs.finish(s.u.db, lauf.id, { status: "failed" });
+  const wurzel = await repo.auftraege.offeneWurzel(s.u.db, id);
+  if (wurzel === undefined) throw new Error("keine Wurzel");
+  await repo.auftraege.statusSetzen(s.u.db, wurzel.id, {
+    von: "arbeitet",
+    nach: "wartet_auf_dich",
+  });
+  return s;
+}
+
 const APP_ADRESSE = "https://mcp.beispiel.de/mcp";
 
 /** Eingerichtet, mit einer verbundenen App (Ersatz für die Liste der Werkzeuge). */
@@ -708,6 +724,17 @@ const AKTIONS_FAELLE: Record<AktionsRoute, Fall> = {
   fadenStoppen: {
     vorher: mitOffenemAuftrag,
     aufruf: async (s) => ({ params: { id: s.unterhaltung ?? "" } }),
+  },
+  fadenAbnehmen: {
+    vorher: mitWartenderAbnahme,
+    aufruf: async (s) => ({ params: { id: s.unterhaltung ?? "" } }),
+  },
+  fadenZurueckgeben: {
+    vorher: mitWartenderAbnahme,
+    aufruf: async (s) => ({
+      params: { id: s.unterhaltung ?? "" },
+      koerper: { grund: "Der Schluss fehlt noch." },
+    }),
   },
   anbieterAnlegen: {
     vorher: einrichten,

@@ -131,6 +131,15 @@ export const sendMessageInput = z.strictObject({
 export type SendMessageInput = z.infer<typeof sendMessageInput>;
 
 /**
+ * `POST /api/unterhaltungen/:id/zurueckgeben`: dein Grund, warum das Ergebnis noch nicht passt.
+ * Er steht als deine Nachricht im Faden; Länge wie ein Zettel.
+ */
+export const fadenZurueckgebenInput = z.strictObject({
+  grund: z.string().trim().min(1).max(LIMITS.zettelChars),
+});
+export type FadenZurueckgebenInput = z.infer<typeof fadenZurueckgebenInput>;
+
+/**
  * Unterhaltung anlegen; ohne Titel vergibt PaiBot einen. Ohne `botId` nimmt sie den Standard-Bot
  * – der bleibt die Vorgabe, nicht die einzige Wahl.
  */
