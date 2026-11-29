@@ -227,9 +227,9 @@ services:
       dockerfile_inline: |
         FROM ghcr.io/berriai/litellm:v1.111.0@sha256:ce00096d012719d58c52cecfa373f7c6256dd1b0ff08f6fa607e10e9628f1f46
         WORKDIR /app
-        COPY litellm/requirements-guardrail.txt /app/requirements-guardrail.txt
-        RUN python -m ensurepip --upgrade \
-            && python -m pip install --no-cache-dir -r /app/requirements-guardrail.txt
+        COPY litellm/runtime-pins.txt /opt/datenschleuse/runtime-pins.txt
+        COPY litellm/check_runtime_pins.py /opt/datenschleuse/check_runtime_pins.py
+        RUN python -I /opt/datenschleuse/check_runtime_pins.py /opt/datenschleuse/runtime-pins.txt
         COPY litellm/datenschleuse_guardrail.py litellm/qi_generalization.py litellm/qi_state.py \
              litellm/sensitivity_classifier.py litellm/custom_rules.py litellm/de_stopwords.py /app/
         COPY presidio/sensitivity-keywords.yml presidio/de-stopwords.yml \
