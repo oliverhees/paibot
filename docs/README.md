@@ -59,7 +59,7 @@ Nach Themen geordnet, ohne Anspruch auf Vollständigkeit; die Seiten in der Tabe
 **Installieren und Betrieb**
 
 - **Coolify:** Eine eigene Compose-Datei mit erzeugten Geheimnissen und Hinweisen zu den häufigsten Stolpersteinen ([Server mit Coolify](deploy-coolify.md)).
-- **Migrations-Schritt im Betrieb:** Der Einmal-Dienst `migrate` richtet Datenbank und App-Rolle ein, danach starten `web` und `worker` nur mit der App-Rolle ([Installation](installation.md)).
+- **Migrations-Schritt im Betrieb:** Der Einmal-Dienst `migrate` richtet Datenbank, App-Rolle und Worker-Rolle ein, danach starten `web` nur mit der App-Rolle und `worker` nur mit der Worker-Rolle ([Installation](installation.md)).
 - **Sicherung und Wiederherstellung:** Ein Befehl sichert die Installation (Datenbank und Begleit-Datei mit Prüfsumme und Anker der Belege-Kette), ein Befehl spielt sie in eine frische Installation zurück und prüft danach Tabellen, Migrationen und die Belege-Kette ([Sicherung](sicherung.md)).
 - **Aktualisieren:** Wechsel auf eine neue Version mit eigenem Bau oder fertigem Image, mit Sicherung vorher ([Aktualisieren](aktualisieren.md)).
 - **Selbsttest:** Unter Einstellungen → Selbsttest siehst du, ob Adresse, Proxy, Verbindung, Kopfzeilen, Datenbank-Rolle, Migrationen und Worker richtig eingestellt sind, jeweils mit Ausweg. Ob ein Proxy davorsteht, lässt sich nicht immer feststellen; dann steht dort ein ehrlicher Hinweis ([Selbsttest](funktion-selbsttest.md)).
