@@ -133,10 +133,15 @@ async function ladeLage(db: Database, conversationId: ConversationId): Promise<F
  * Raum-Regeln über `bestimmeAntworter` gar nicht erst: Dran ist allein der Fragende. Sein Stand
  * muss trotzdem ans Tor, sonst liefe ein angehaltener Bot weiter, nur weil er einmal gefragt hat.
  * Der Stand kommt aus derselben frisch gelesenen Liste wie der Vorschlag.
+ *
+ * Die beiden Listen zusammen sind `repo.bots.list`, also alle Bots: Ein Bot, den sie nicht kennen,
+ * ist gelöscht. Weil ein Bot mit Läufen sich nicht löschen lässt (`repo.bots.remove`), kann das
+ * hier nicht eintreten. Fällt die Annahme einmal, gilt der Bot als angehalten und das Tor lehnt
+ * ab – ein unbekannter Stand darf bei einem Schalter nie „frei“ bedeuten.
  */
 export function botAngehalten(lage: FadenLage, botId: BotId): boolean {
   const bot = [...lage.mitglieder, ...lage.andereBots].find((b) => b.id === botId);
-  return bot?.pausiert ?? false;
+  return bot?.pausiert ?? true;
 }
 
 /**
@@ -204,7 +209,10 @@ export async function nachrichtImFaden(
       maxInputChars: LIMITS.messageChars,
       conversationExists: lage.vorhanden,
       runActive: aktiv !== undefined,
-      killSwitch: settings?.killSwitch ?? false,
+      // Ohne Einstellungs-Zeile ist die Einrichtung nicht abgeschlossen; dann gibt es weder Team
+      // noch Faden und dieser Weg wird nie erreicht. Fiele die Zeile doch einmal aus, gilt der
+      // Not-Aus als eingeschaltet: Ein unbekannter Stand darf beim Ausschalter nie „frei“ heißen.
+      killSwitch: settings?.killSwitch ?? true,
       botPaused:
         gefragter === undefined
           ? antworterPausiert(vorschlag)

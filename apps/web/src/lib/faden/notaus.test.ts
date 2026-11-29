@@ -96,7 +96,7 @@ describe("Not-Aus über alle Fäden", () => {
     expect((await repo.auftraege.offeneWurzel(w.db, w.faden))?.rootId).not.toBe(wurzel.rootId);
   });
 
-  // Gegenprobe: `killSwitch: settings?.killSwitch ?? false` in `faden/senden.ts` durch `false`
+  // Gegenprobe: `killSwitch: settings?.killSwitch ?? true` in `faden/senden.ts` durch `false`
   // ersetzen → rot, deine Nachricht ginge trotz Not-Aus durch.
   it("bei eingeschaltetem Not-Aus nimmt der Faden keine Nachricht an", async () => {
     const w = await welt();
