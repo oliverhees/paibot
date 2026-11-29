@@ -15,21 +15,21 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@ai-sdk/openai-compatible": "3.0.94",
+    "@ai-sdk/openai-compatible": "3.0.96",
     "@paibot/crypto": "workspace:*",
     "@paibot/db": "workspace:*",
     "@paibot/gate": "workspace:*",
     "@paibot/llm": "workspace:*",
     "@paibot/shared": "workspace:*",
     "@paibot/stub": "workspace:*",
-    "ai": "7.0.178",
+    "ai": "7.0.183",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@paibot/fake-provider": "workspace:*",
     "@paibot/receipts": "workspace:*",
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.2"
   }
 }
