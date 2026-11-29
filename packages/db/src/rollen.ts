@@ -107,9 +107,17 @@ export const APP_TABLE_RIGHTS: Readonly<Record<string, string>> = {
  * Der Worker führt Läufe aus. Er liest Bots, Modelle, Anbieter, Regeln, Apps und Teams, schreibt
  * aber nur, was ein Lauf erzeugt:
  *
- * - `runs`: lesen und nur den Fortschritt schreiben (Status, Start, Herzschlag, Ende, Fehlercode;
- *   `markRunning`, `heartbeat`, `finish` in `repo/laeufe.ts`). Läufe legt die Web-App an; Unterhaltung,
- *   Bot, Auslöser, Auftrag und Abbruchwunsch eines Laufs ändert der Worker nie.
+ * - `runs`: lesen, anlegen und nur den Fortschritt schreiben (Status, Start, Herzschlag, Ende,
+ *   Fehlercode, Abschluss-Grund; `markRunning`, `heartbeat`, `finish` in `repo/laeufe.ts`).
+ *   Unterhaltung, Bot, Auslöser, Auftrag und Abbruchwunsch eines **bestehenden** Laufs ändert der
+ *   Worker nie – diese Spalten stehen nicht in der Liste und sind damit nach dem Anlegen fest.
+ *
+ *   **Warum der Worker Läufe anlegen darf:** Im Faden gibt der Worker nach dem Ende eines Laufs
+ *   den Staffelstab weiter und legt dafür den Folge-Lauf des nächsten Bots an
+ *   (`fadenWeiter` in `packages/agents/src/faden/weiter.ts`, aufgerufen im Handler von
+ *   `apps/worker`). Das geschieht nur in einer bedingten Anweisung: Not-Aus aus, Epoche gleich,
+ *   Wurzel offen, Empfänger nicht pausiert. Außerhalb des Fadens legt weiterhin allein die
+ *   Web-App Läufe an.
  * - `messages`, `tool_calls`, `auftraege`: wie die App-Rolle (anlegen, nur Lauf-Spalten ändern).
  * - `conversations`: lesen, nur „letzte Nachricht“ und Zeit fortschreiben (beim Anlegen einer
  *   Nachricht); Titel, Bot und Team ändert er nie.
@@ -144,7 +152,7 @@ export const WORKER_TABLE_RIGHTS: Readonly<Record<string, string>> = {
   providers: "select",
   rate_limits: "",
   rules: "select",
-  runs: "select, update (status, started_at, heartbeat_at, finished_at, error_code)",
+  runs: "select, insert, update (status, started_at, heartbeat_at, finished_at, error_code, finish_reason)",
   schleuse_zustand: "select, insert, update",
   sessions: "",
   settings: "select",

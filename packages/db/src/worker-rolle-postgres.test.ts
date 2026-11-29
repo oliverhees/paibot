@@ -198,8 +198,14 @@ describe.skipIf(BASE_URL === undefined)("Worker-Rolle gegen echtes Postgres", ()
       RECHTE,
     );
     expect(await codeOf(worker`delete from conversations where id = ${chat}`)).toBe(RECHTE);
-    expect(await codeOf(worker`insert into runs (id) values ('x')`)).toBe(RECHTE);
     await worker`update runs set heartbeat_at = now() where id = ${lauf}`;
+    // Den Abschluss-Grund des Motors schreibt der Worker, wenn er den Lauf schließt.
+    await worker`update runs set status = 'succeeded', finished_at = now(), finish_reason = 'stop'
+      where id = ${lauf}`;
+    // Im Faden legt der Worker danach den Folge-Lauf des nächsten Bots selbst an (`fadenWeiter`).
+    const folge = newId("run");
+    await worker`insert into runs (id, conversation_id, trigger_message_id, bot_id, status)
+      values (${folge}, ${chat}, ${frage}, ${bot}, 'queued')`;
     // Einen Lauf umhängen oder seine Herkunft ändern darf der Worker nicht, nur fortschreiben.
     for (const spalte of [
       "conversation_id",
