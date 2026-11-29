@@ -443,6 +443,22 @@ describe("Nachricht senden", () => {
     ]);
   });
 
+  it("fehlende Einstellungen sperren das Senden wie ein eingeschalteter Not-Aus", async () => {
+    // Fehlender Zustand heißt am Ausschalter nie „frei“: `repo.settings.get` gibt ohne die Zeile
+    // `undefined`, und der Fakt `killSwitch` steht dann auf an (`aktionen.ts#nachrichtSenden`).
+    //
+    // Gegenprobe: in `aktionen.ts` (`nachrichtSenden`) `?? true` wieder auf `?? false` setzen →
+    // dieser Test wird rot: Status 202, und die Nachricht steht in der Datenbank.
+    const e = await eingerichtet();
+    const id = await neueUnterhaltung(e);
+    await e.u.db.execute("delete from settings");
+    expect(await repo.settings.get(e.u.db)).toBeUndefined();
+    const r = await senden(e, id);
+    expect(r.status).toBe(409);
+    expect(r.body.fehler).toMatchObject({ code: "angehalten" });
+    expect(await repo.messages.listForConversation(e.u.db, id as never)).toEqual([]);
+  });
+
   it("Schalter Datenschleuse: an geht nur, wenn sie eingerichtet ist; Umschalten mit Beleg", async () => {
     const e = await eingerichtet();
     const id = await neueUnterhaltung(e);
