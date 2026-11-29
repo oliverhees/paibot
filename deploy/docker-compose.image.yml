@@ -309,7 +309,13 @@ services:
         - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:4000/health/liveliness', timeout=3)"
       interval: 15s
       timeout: 5s
-      start_period: 60s
+      # Ab LiteLLM 1.111.0 baut der Proxy beim Start zusätzlich die MCP-Typen aus (viele
+      # Pydantic-Modelle, ForwardRef-Auflösung) — das kostet spürbar mehr Zeit als bei
+      # 1.97.0. Die Datenschleuse selbst budgetiert dafür in ihrem eigenen
+      # Image-Smoke-Test 180s (test/smoke-images.sh, wait_healthy "$P-proxy" 180);
+      # unser Stack startet den Proxy zusätzlich NEBEN dem ganzen paibot-Stack
+      # (web/worker/migrate/postgres), nicht isoliert — deshalb hier mit Marge.
+      start_period: 180s
       retries: 3
     # Kein veröffentlichter Port.
 
