@@ -334,6 +334,20 @@ services:
         RUN DEBIAN_FRONTEND=noninteractive apt-get update \
             && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \
             && apt-get clean && rm -rf /var/lib/apt/lists/*
+        # Python-Pakete mit behebbaren HIGH/CRITICAL-Trivy-Funden: Das Basis-Image bringt
+        # neben presidio_analyzer/spacy auch Paket-Werkzeuge mit, die Microsoft fuer den
+        # eigenen Image-Bau installiert und nie entfernt hat (poetry und seine Dependency-
+        # Kette). Gleiche Behebung wie in der Datenschleuse selbst (presidio/Dockerfile.analyzer,
+        # Begruendung dort): ungenutzte Werkzeuge entfernen, die drei tatsaechlich gebrauchten
+        # (requests-Abhaengigkeiten certifi/filelock/urllib3) per Hash aus dem Build-Kontext
+        # (presidio/analyzer-pins.txt der Datenschleuse) pinnen.
+        RUN pip uninstall -y --no-input \
+              poetry dulwich virtualenv build keyring cleo installer CacheControl \
+              msgpack SecretStorage cryptography httpx httpcore anyio python-discovery \
+            && pip check
+        COPY presidio/analyzer-pins.txt /tmp/analyzer-pins.txt
+        RUN pip install --no-cache-dir --no-deps --require-hashes -r /tmp/analyzer-pins.txt \
+            && rm -f /tmp/analyzer-pins.txt
         ARG SPRACHMODELL
         RUN set -e; case "$$SPRACHMODELL" in \
               de_core_news_md) h=b903f59220f1e76dd672acdaa7fa454d6703fe056c5ccd6457820e70874116d0 ;; \
