@@ -241,7 +241,13 @@ await abschnitt("Entwurf", async () => {
   pruefe("Ohne Not-Aus ist „Team anlegen“ frei", await anlegen.isEnabled());
   const wortlaut = seite.locator("summary", { hasText: "Anweisung im vollen Wortlaut" }).first();
   await wortlaut.click();
-  pruefe("Der Wortlaut klappt auf", await seite.locator("pre").first().isVisible());
+  // Im offenen Entwurf steht der Wortlaut in einem „textarea“, denn er lässt sich dort ändern –
+  // nicht in einem „pre“. Derselbe Locator wie im Pflicht-Gate (`tools/e2e/src/e2e.mjs`).
+  const wortlautFeld = seite.locator("textarea").first();
+  pruefe(
+    "Der Wortlaut klappt auf",
+    (await wortlautFeld.isVisible()) && (await wortlautFeld.inputValue()).length > 500,
+  );
   await seite.getByRole("checkbox", { name: /Ideen/ }).uncheck();
   pruefe(
     "Ein Bot lässt sich abwählen (Zusammenfassung zählt mit)",
