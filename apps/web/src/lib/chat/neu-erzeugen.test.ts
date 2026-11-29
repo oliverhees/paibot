@@ -179,6 +179,22 @@ describe("POST /api/unterhaltungen/:id/antworten/:antwortId/neu", () => {
     );
   });
 
+  it("fehlende Einstellungen sperren auch das Neu-Erzeugen", async () => {
+    // Fehlender Zustand heißt am Ausschalter nie „frei“: `repo.settings.get` gibt ohne die Zeile
+    // `undefined`, und der Fakt `killSwitch` steht dann auf an (`aktionen.ts#antwortNeuErzeugen`).
+    //
+    // Gegenprobe: in `aktionen.ts` (`antwortNeuErzeugen`) `?? true` wieder auf `?? false` setzen →
+    // dieser Test wird rot: Status 202, und es entsteht ein neuer Lauf.
+    const e = await eingerichtet();
+    const { id, antwort } = await mitAntwort(e);
+    await e.u.db.execute("delete from settings");
+    expect(await repo.settings.get(e.u.db)).toBeUndefined();
+    const r = await neu(e, id, antwort);
+    expect(r.status).toBe(409);
+    expect(r.body.fehler).toMatchObject({ code: "angehalten" });
+    expect(await repo.runs.getActive(e.u.db, id)).toBeUndefined();
+  });
+
   it("unbekannte Antwort, Nachricht der Person oder fremde Kennung: 404 ohne Beleg", async () => {
     const e = await eingerichtet();
     const { id, frage } = await mitAntwort(e);

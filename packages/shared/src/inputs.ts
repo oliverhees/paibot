@@ -13,7 +13,7 @@ import { z } from "zod";
 import { actionTypeSchema } from "./actions";
 import { ahmtKennzeichnungNach, anzeigeText } from "./anzeigetext";
 import { LIMITS } from "./constants";
-import { timezoneSchema } from "./grundtypen";
+import { sha256DigestSchema, timezoneSchema } from "./grundtypen";
 import { idSchema } from "./id";
 import { istTeamName } from "./namen";
 import {
@@ -288,6 +288,40 @@ export const teamPatchInput = z
   })
   .refine((input) => Object.keys(input).length > 0, { path: ["name"] });
 export type TeamPatchInput = z.infer<typeof teamPatchInput>;
+
+/**
+ * Kennung einer Team-Vorlage: zugleich der Dateiname ohne `.json` im Ordner `vorlagen/teams`. Weder
+ * Punkt noch Schrägstrich sind erlaubt, damit eine Kennung aus einer Anfrage nie aus dem Ordner
+ * herausführen kann.
+ */
+export const TEAM_TEMPLATE_KEY_PATTERN = /^[a-z0-9][a-z0-9-]{0,62}$/;
+export const teamTemplateKeySchema = z.string().regex(TEAM_TEMPLATE_KEY_PATTERN);
+
+/** Einen Team-Entwurf aus einer Vorlage erstellen. */
+export const teamDraftCreateInput = z.strictObject({ template: teamTemplateKeySchema });
+export type TeamDraftCreateInput = z.infer<typeof teamDraftCreateInput>;
+
+/**
+ * Ein Team aus einem Entwurf anlegen. Aus der Anfrage kommt **kein Inhalt**: Der Server nimmt den
+ * gespeicherten Entwurf und setzt genau die zwei Abweichungen der Vorschau darauf – `deselected`
+ * lässt Bots weg, `instructions` ersetzt die Anweisung eines Bots. Ein Name, den der gespeicherte
+ * Entwurf nicht trägt, wird abgewiesen.
+ *
+ * `seenDigest` ist der Abdruck des Entwurfs, den die Vorschau gezeigt hat. Der Server vergleicht
+ * ihn mit dem Abdruck der **gespeicherten** Zeile (Vorbedingung „Entwurf-Fassung passt“); beide
+ * Seiten der Vorbedingung kommen damit aus verschiedenen Quellen.
+ */
+export const teamDraftApplyInput = z.strictObject({
+  seenDigest: sha256DigestSchema,
+  deselected: z.array(z.string().max(LIMITS.botNameChars)).max(LIMITS.teamDraftBots).optional(),
+  instructions: z
+    .record(z.string().max(LIMITS.botNameChars), z.string().max(LIMITS.botInstructionsChars))
+    .refine((wert) => Object.keys(wert).length <= LIMITS.teamDraftBots, {
+      message: "zu_viele",
+    })
+    .optional(),
+});
+export type TeamDraftApplyInput = z.infer<typeof teamDraftApplyInput>;
 
 /** Modell des Bots festlegen. */
 export const modelChoiceInput = z.strictObject({ modelId: idSchema("model") });

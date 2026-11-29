@@ -233,7 +233,7 @@ export function nachrichtSenden(einreihen: Einreihen): RoutenAktion<"nachrichtSe
         maxInputChars: LIMITS.messageChars,
         conversationExists: unterhaltung !== undefined,
         runActive: aktiv !== undefined,
-        killSwitch: settings?.killSwitch ?? false,
+        killSwitch: settings?.killSwitch ?? true,
         botPaused: bot?.paused ?? true,
         // In einem Faden schreibt man hier nicht (`keinLaufImFaden` oben); Erwähnungen zählen erst
         // dort (G-38). Ein Entwurf gehört wie ein Direkt-Chat einem Bot.
@@ -349,7 +349,7 @@ export function antwortNeuErzeugen(einreihen: Einreihen): RoutenAktion<"antwortN
         conversationExists: unterhaltung !== undefined,
         runActive: aktiv !== undefined,
         answerIsLatest: verlauf.at(-1)?.id === antwortId,
-        killSwitch: settings?.killSwitch ?? false,
+        killSwitch: settings?.killSwitch ?? true,
       },
       async () => {
         const botId = unterhaltung?.botId;
