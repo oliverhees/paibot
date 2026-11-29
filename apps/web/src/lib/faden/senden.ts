@@ -129,6 +129,17 @@ async function ladeLage(db: Database, conversationId: ConversationId): Promise<F
 }
 
 /**
+ * Ist der Bot, der dich gefragt hat, angehalten (G-15)? Beantwortest du seine Frage, gehen die
+ * Raum-Regeln über `bestimmeAntworter` gar nicht erst: Dran ist allein der Fragende. Sein Stand
+ * muss trotzdem ans Tor, sonst liefe ein angehaltener Bot weiter, nur weil er einmal gefragt hat.
+ * Der Stand kommt aus derselben frisch gelesenen Liste wie der Vorschlag.
+ */
+export function botAngehalten(lage: FadenLage, botId: BotId): boolean {
+  const bot = [...lage.mitglieder, ...lage.andereBots].find((b) => b.id === botId);
+  return bot?.pausiert ?? false;
+}
+
+/**
  * `POST /api/unterhaltungen/:id/nachrichten` in einem Faden. Der Weg unterscheidet sich vom
  * Direkt-Chat an drei Stellen:
  *
@@ -194,7 +205,10 @@ export async function nachrichtImFaden(
       conversationExists: lage.vorhanden,
       runActive: aktiv !== undefined,
       killSwitch: settings?.killSwitch ?? false,
-      botPaused: fortsetzung ? false : antworterPausiert(vorschlag),
+      botPaused:
+        gefragter === undefined
+          ? antworterPausiert(vorschlag)
+          : botAngehalten(lage, gefragter.botId),
       conversationKind: "faden",
       erwaehnungen: erkannt.gueltig.length,
       maxErwaehnungen: lage.hoechstensErwaehnungen,

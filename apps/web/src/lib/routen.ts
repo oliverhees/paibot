@@ -334,6 +334,17 @@ export const API_ROUTEN = {
     veraendernd: true,
     aktion: "auftrag.abbrechen",
   },
+  /**
+   * Der Kopf eines Fadens: Stand, Staffelstab und ob eine Antwort unterwegs hängen geblieben ist.
+   * Liest nur – kein Tor, kein Beleg.
+   */
+  fadenKopf: {
+    methode: "GET",
+    pfad: "/api/unterhaltungen/:id/faden",
+    zugang: "besitzer",
+    antwort: "json",
+    veraendernd: false,
+  },
 
   bot: {
     methode: "GET",

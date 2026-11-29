@@ -33,6 +33,13 @@ const AUFRUFER: Record<string, { aktion: (typeof AKTIONEN)[number]; fakten: stri
     aktion: "nachricht.senden",
     fakten: "apps/web/src/lib/chat/aktionen.ts",
   },
+  // Dein Weg im Faden. Der Fakt kommt aus zwei Quellen: dem Vorschlag der Raum-Regeln
+  // (`antworterPausiert`) und – wenn du eine offene Frage beantwortest – dem Stand des fragenden
+  // Bots (`botAngehalten`). Beide lesen dieselbe frisch geladene Liste der Bots.
+  "apps/web/src/lib/faden/senden.ts": {
+    aktion: "nachricht.senden",
+    fakten: "apps/web/src/lib/faden/senden.ts",
+  },
   "packages/agents/src/run/schleife.ts": {
     aktion: "modell.anfragen",
     fakten: "packages/agents/src/run/kontext.ts",
@@ -103,6 +110,9 @@ describe("botPaused: alle Aufrufer des Tors füllen den Fakt", () => {
     expect(lies("packages/agents/src/run/schleife.ts")).toMatch(/readBotPaused\(db, run\.botId\)/);
     expect(lies("packages/agents/src/run/aufruf.ts")).toMatch(/readBotPaused\(db, run\.botId\)/);
     expect(lies("apps/web/src/lib/chat/aktionen.ts")).toMatch(/repo\.bots\.get\(k\.db, /);
+    // Im Faden kommt der Stand aus der Liste, die `ladeLage` für genau diese Anfrage liest – nicht
+    // aus dem Faden, dem Team oder einem früheren Lauf.
+    expect(lies("apps/web/src/lib/faden/senden.ts")).toMatch(/repo\.bots\.list\(db\)/);
   });
 
   // Gegenprobe: das Muster erkennt jede der drei Anfragen, und Kommentare zählen nicht.

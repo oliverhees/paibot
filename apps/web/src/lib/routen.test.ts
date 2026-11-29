@@ -27,12 +27,19 @@ import {
 const routen = Object.entries(API_ROUTEN) as [RoutenName, (typeof API_ROUTEN)[RoutenName]][];
 
 /**
- * Aktionen der Fassung 4, die noch keine Route haben: Fäden und der Stabschef. Ihre Bedienung kommt
- * später; bis dahin gibt es sie nur im Tor und in der Datenbank. Bots und Teams zu verwalten ist
- * dagegen bedienbar und hat Routen, und Team-Entwürfe ebenfalls: Vorlage ansehen, ändern, mit einem
- * Klick anlegen, als Ganzes zurücknehmen.
+ * Aktionen der Fassung 4, die noch keine Route haben: allein der Stabschef. Seine Bedienung kommt
+ * später; bis dahin gibt es ihn nur im Tor und in der Datenbank. Bots und Teams zu verwalten ist
+ * dagegen bedienbar und hat Routen, Team-Entwürfe ebenfalls – Vorlage ansehen, ändern, mit einem
+ * Klick anlegen, als Ganzes zurücknehmen – und einen Faden anzulegen seit `fadenAnlegen` auch.
  */
-const OHNE_BEDIENUNG: readonly TeamActionType[] = ["faden.anlegen", "einstellung.stabschef_setzen"];
+const OHNE_BEDIENUNG: readonly TeamActionType[] = ["einstellung.stabschef_setzen"];
+
+/**
+ * Aktionen der Fassung 5 (Aufträge), die schon eine Route haben. Alle übrigen gibt es weiterhin nur
+ * im Tor und in der Datenbank. `auftrag.abbrechen` trägt „Faden stoppen“: Der Besitzer beendet
+ * damit den ganzen Baum eines Fadens.
+ */
+const AUFTRAG_MIT_BEDIENUNG: readonly string[] = ["auftrag.abbrechen"];
 
 describe("API-Routen", () => {
   it("jede Kombination aus Methode und Pfad gibt es nur einmal", () => {
@@ -68,12 +75,13 @@ describe("API-Routen", () => {
         continue;
       }
       if (nochNichtSpeicherbar.has(aktion)) continue;
-      // Entwürfe, Fäden und der Stabschef (Tor-Fassung 4) haben noch keine Route, ebenso die
-      // Aktionen des Besitzers an Aufträgen (Tor-Fassung 5): Die Bedienung kommt später; bis dahin
-      // gibt es sie nur im Tor und in der Datenbank.
+      // Entwürfe und der Stabschef (Tor-Fassung 4) haben noch keine Route, ebenso die Aktionen des
+      // Besitzers an Aufträgen (Tor-Fassung 5), soweit sie nicht schon bedienbar sind: Der Rest
+      // kommt später; bis dahin gibt es ihn nur im Tor und in der Datenbank.
       if (
         (OHNE_BEDIENUNG as readonly string[]).includes(aktion) ||
-        (AUFTRAG_ACTION_TYPES as readonly string[]).includes(aktion)
+        ((AUFTRAG_ACTION_TYPES as readonly string[]).includes(aktion) &&
+          !AUFTRAG_MIT_BEDIENUNG.includes(aktion))
       ) {
         expect(genutzt.has(aktion), aktion).toBe(false);
         continue;

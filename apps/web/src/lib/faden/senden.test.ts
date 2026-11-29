@@ -125,6 +125,36 @@ describe("Nachricht im Faden", () => {
     expect(deine?.frageBezug).toBe(frage.id);
   });
 
+  // Gegenprobe: `botAngehalten(lage, gefragter.botId)` durch `false` ersetzen → rot, der
+  // angehaltene Bot liefe weiter, nur weil er vor der Pause einmal gefragt hat.
+  it("der fragende Bot wurde inzwischen angehalten: auch deine Antwort startet ihn nicht", async () => {
+    const w = await welt();
+    const erste = daten(await w.senden("Fang bitte an"));
+    const wurzel = await repo.auftraege.offeneWurzel(w.db, w.faden);
+    if (wurzel === undefined || erste.runId === undefined) throw new Error("keine Wurzel");
+    await repo.runs.markRunning(w.db, erste.runId as never);
+    await repo.messages.insert(w.db, {
+      conversationId: w.faden,
+      role: "assistant",
+      content: "Frage an dich: welcher Ton?",
+      runId: erste.runId as never,
+      botId: w.lea,
+      auftragId: wurzel.id,
+    });
+    await repo.runs.finish(w.db, erste.runId as never, { status: "succeeded" });
+    await repo.auftraege.statusSetzen(w.db, wurzel.id, {
+      von: "arbeitet",
+      nach: "wartet_auf_dich",
+    });
+
+    await repo.bots.setPaused(w.db, w.lea, true);
+    const r = await w.senden("Freundlich, bitte");
+    expect(r.status).toBe(409);
+    expect(r.body.fehler?.code).toBe("bot_pausiert");
+    // Nur die Frage des Bots steht im Faden, deine Antwort nicht.
+    expect((await repo.messages.listForConversation(w.db, w.faden)).length).toBe(2);
+  });
+
   // Gegenprobe: `runActive: aktiv !== undefined` durch `false` ersetzen → rot, die zweite Nachricht
   // ginge durch und zwei Läufe stünden im selben Baum.
   it("während ein Lauf arbeitet, lehnt das Tor die nächste Nachricht ab", async () => {
