@@ -29,6 +29,9 @@
 //     in der Auswahl nur Mitglieder an, dieser Fall ist über den Browser nicht erreichbar)
 //   - der Haupt-Assistent hat keinen Knopf zum Löschen
 //   - am Handy (390 Pixel) gibt es auf allen drei Seiten keinen waagerechten Balken
+//   - „Team aus Vorlage“ mit offener Vorschau scrollt wirklich (Mausrad) und der Knopf „Team
+//     anlegen“ liegt danach ganz im Bild, ist nicht verdeckt und lässt sich klicken – bei
+//     1440x900, 1857x1000 und 390x844
 //   - keine Seite antwortet mit einem Fehler-Status (Aufrufe von /api/ ausgenommen)
 //   - keine Fehler aus dem Skript der Seite, keine Meldung der Content-Security-Policy
 
@@ -77,6 +80,40 @@ async function standardBotId(seite, basis) {
   const id = daten?.daten?.standardBotId;
   if (typeof id !== "string") throw new Error("GET /api/bots nennt keinen Standard-Bot");
   return id;
+}
+
+/**
+ * Scrollt wie ein Mensch: Mausrad über der Arbeitsfläche, bis sich nichts mehr bewegt.
+ *
+ * Absichtlich **nicht** `scrollIntoViewIfNeeded`: Das verschiebt auch einen Bereich mit
+ * `overflow: hidden`, den kein Mensch bewegen kann – damit wäre der Fehler unsichtbar geblieben.
+ */
+async function radBisAnsEnde(seite, hoehe) {
+  const kasten = await seite.locator("main").boundingBox();
+  if (kasten) await seite.mouse.move(kasten.x + kasten.width / 2, kasten.y + kasten.height / 2);
+  for (let i = 0; i < 25; i += 1) {
+    await seite.mouse.wheel(0, Math.max(300, Math.round(hoehe * 0.8)));
+    await seite.waitForTimeout(90);
+  }
+  await seite.waitForTimeout(300);
+}
+
+/** Liegt der Knopf ganz im Bild und ist er dort auch wirklich anklickbar (nichts liegt darüber)? */
+async function greifbar(seite, knopf, breite, hoehe) {
+  const k = await knopf.boundingBox();
+  if (k === null) return { ok: false, detail: "kein Kasten" };
+  const imBild = k.x >= 0 && k.y >= 0 && k.x + k.width <= breite + 1 && k.y + k.height <= hoehe + 1;
+  const obenauf = await seite.evaluate(
+    ({ x, y }) => {
+      const el = document.elementFromPoint(x, y);
+      return el === null ? "nichts" : (el.closest("button")?.textContent ?? el.tagName).trim();
+    },
+    { x: Math.round(k.x + k.width / 2), y: Math.round(k.y + k.height / 2) },
+  );
+  return {
+    ok: imBild && obenauf.includes("Team anlegen"),
+    detail: `${JSON.stringify(k)} im Bild ${breite}x${hoehe}: ${imBild}; obenauf: ${obenauf}`,
+  };
 }
 
 /** Breiten der Seite: Gibt es einen waagerechten Balken? */
@@ -341,6 +378,86 @@ try {
     "Seitenleiste: nach dem Umbenennen steht sie weiter unter ihrem Bot, ohne Neuladen",
     (await paiNav().getByRole("link", { name: NEUER_TITEL, exact: true }).count()) === 1,
   );
+
+  // 12. „Team aus Vorlage“: Die Seite muss scrollen, sonst ist ihr Hauptknopf nicht erreichbar.
+  //
+  // Befund vom 29.11.2026 (Chrome am Desktop, etwa 1857x1000): Die aufgeklappte Vorschau lief unten
+  // aus dem Fenster, „Team anlegen“ war weder zu sehen noch zu erreichen. Grund: Der App-Rahmen
+  // (`packages/ui/src/shell/AppShell.module.css`) ist `height: 100dvh; overflow: hidden`, und
+  // `main.inhalt` setzt bewusst kein `overflow` – jede Seite bringt ihren Scroll-Bereich selbst mit.
+  // `/team-entwurf` tat das als einzige nicht.
+  //
+  // Warum die vorhandenen Browser-Tests das nicht gefangen haben: `pnpm teams:browser` prüft die
+  // Vorschau `/_komponenten/teams`, und deren Rahmen (`packages/ui/src/teams/Teams.module.css`,
+  // `.haupt { overflow: auto }`) scrollt von sich aus. Die echte Seite war dort nie im Spiel.
+  //
+  // Gegenprobe: In `apps/web/src/app/(app)/team-entwurf/entwurf.module.css` bei `.seite` das
+  // `flex: 1; min-height: 0` streichen (oder in `TeamEntwurfSeite.tsx` den `ScrollBereich` wieder
+  // durch ein `div` ersetzen) → alle drei Fälle hier werden rot.
+  //
+  // Vorher muss das Team aus Schritt 2 weg: Es heißt „Content“, und genau so heißt auch das Team
+  // der Vorlage (`vorlagen/teams/content-team.json`). Sonst scheitert „Team anlegen“ am doppelten
+  // Namen, und der Fall prüfte nicht mehr das Layout, sondern eine Namenskollision.
+  await seite.setViewportSize({ width: 1440, height: 900 });
+  await seite.goto(teamAdresse, { waitUntil: "load" });
+  await seite.getByRole("button", { name: "Team löschen …", exact: true }).click();
+  await seite.getByRole("button", { name: "Löschen", exact: true }).click();
+  await seite.waitForURL(`${lauf.url}/teams`, { timeout: 15_000 });
+  await seite.waitForSelector("main");
+
+  await seite.getByRole("link", { name: "Team aus Vorlage", exact: true }).click();
+  await seite.waitForURL(`${lauf.url}/team-entwurf`, { timeout: 15_000 });
+  await seite.getByRole("button", { name: "Vorschau öffnen", exact: true }).first().click();
+  const anlegenKnopf = seite.getByRole("button", { name: "Team anlegen", exact: true });
+  await anlegenKnopf.waitFor({ timeout: 15_000 });
+
+  for (const [breite, hoehe] of [
+    [1440, 900],
+    [1857, 1000],
+    [390, 844],
+  ]) {
+    await seite.setViewportSize({ width: breite, height: hoehe });
+    await seite.waitForTimeout(400);
+    await radBisAnsEnde(seite, hoehe);
+    const griff = await greifbar(seite, anlegenKnopf, breite, hoehe);
+    pruefe(
+      `Team aus Vorlage (${breite}x${hoehe}): „Team anlegen“ ist nach dem Scrollen greifbar`,
+      griff.ok,
+      griff.detail,
+    );
+    const b = await breiten(seite);
+    pruefe(
+      `Team aus Vorlage (${breite}x${hoehe}): kein waagerechter Balken`,
+      b.dokument <= b.fenster && b.haupt <= b.fenster + 1,
+      JSON.stringify(b),
+    );
+  }
+
+  // Erreichbar heißt auch: Der Klick kommt an. Ohne `force`, damit Playwright denselben Weg geht
+  // wie ein Mensch (sichtbar, stabil, nicht verdeckt).
+  await seite.setViewportSize({ width: 1440, height: 900 });
+  await radBisAnsEnde(seite, 900);
+  await anlegenKnopf.click({ timeout: 5000 });
+  const angelegt = seite.locator("[data-baustein='entwurf-angelegt']");
+  const angekommen = await angelegt
+    .waitFor({ timeout: 15_000 })
+    .then(() => true)
+    .catch(() => false);
+  pruefe(
+    "Team aus Vorlage: der Klick auf „Team anlegen“ legt das Team an",
+    angekommen,
+    angekommen
+      ? ""
+      : // Ohne diesen Text steht am Ende nur „Zeitüberschreitung“, und man sucht im Layout,
+        // obwohl die Seite vielleicht ganz ruhig einen Fachfehler anzeigt.
+        `Meldung auf der Seite: ${
+          (await seite.locator("[data-baustein='entwurf-fehler']").first().textContent()) ?? "keine"
+        }`,
+  );
+  // Aufräumen, damit die Installation so bleibt, wie der Lauf sie vorgefunden hat.
+  await radBisAnsEnde(seite, 900);
+  await seite.getByRole("button", { name: "Rückgängig", exact: true }).click();
+  await seite.locator("[data-baustein='entwurf-zu']").waitFor({ timeout: 15_000 });
 
   pruefe("Seite: keine Fehler aus dem Skript", skriptFehler.length === 0, skriptFehler.join(" | "));
   pruefe(

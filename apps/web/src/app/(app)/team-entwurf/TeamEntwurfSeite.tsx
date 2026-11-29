@@ -13,7 +13,7 @@
 "use client";
 
 import { t } from "@paibot/shared/texte";
-import { Button, type EntwurfAuswahlBot, EntwurfVorschau } from "@paibot/ui";
+import { Button, type EntwurfAuswahlBot, EntwurfVorschau, ScrollBereich } from "@paibot/ui";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { apiFetch } from "../../../lib/api/client";
@@ -78,64 +78,68 @@ export function TeamEntwurfSeite({ daten }: { daten: EntwurfSeiteDaten }) {
   }
 
   return (
-    <div className={styles.seite}>
-      {/* Titel und Vorspann stehen bei der Vorlagen-Liste. Die Vorschau bringt ihre eigene
+    // Der Rahmen der App schneidet ab (`.shell` ist 100dvh hoch, `main` setzt kein `overflow`).
+    // Die Seite bringt ihren Scroll-Bereich deshalb selbst mit, wie `/belege` und `SeitenSpalte`.
+    <ScrollBereich className={styles.seite} label={t("teams.entwurf.seite_titel")}>
+      <div className={styles.inhalt}>
+        {/* Titel und Vorspann stehen bei der Vorlagen-Liste. Die Vorschau bringt ihre eigene
           Hauptüberschrift mit („Entwurf: Team …“); stünden beide da, hätte die Seite zwei davon,
           und der Vorspann erklärte etwas, das schon offen auf dem Schirm liegt. */}
-      {letzter === undefined ? (
-        <section aria-labelledby="vorlagen" data-baustein="vorlagen">
-          <h1 className={styles.titel}>{t("teams.entwurf.seite_titel")}</h1>
-          <p className={styles.vorspann}>{t("teams.entwurf.seite_vorspann")}</p>
-          <h2 id="vorlagen" className={styles.abschnitt}>
-            {t("teams.entwurf.vorlagen")}
-          </h2>
-          {fehler !== undefined && (
-            <p className={styles.fehler} role="alert">
-              {fehler}
-            </p>
-          )}
-          {daten.vorlagen.length === 0 ? (
-            <p className={styles.leise}>{t("teams.entwurf.keine_vorlagen")}</p>
-          ) : (
-            <ul className={styles.liste}>
-              {daten.vorlagen.map((v) => (
-                <li key={v.kennung} className={styles.karte} data-baustein="vorlage">
-                  <div>
-                    <b>{v.titel}</b>
-                    <p className={styles.leise}>
-                      {v.beschreibung ??
-                        t("teams.entwurf.vorlage_bots", { anzahl: v.vorlage.bots.length })}
-                    </p>
-                  </div>
-                  <Button
-                    art="primaer"
-                    laedt={sendet}
-                    onClick={() =>
-                      rufe("POST", TEAM_PFADE.teamEntwuerfe(), { template: v.kennung })
-                    }
-                  >
-                    {t("teams.entwurf.vorlage_oeffnen")}
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      ) : (
-        <EntwurfVorschau
-          vorlage={letzter.vorlage}
-          status={letzter.stand}
-          notAus={daten.notAus}
-          sendet={sendet}
-          {...(fehler === undefined ? {} : { fehler })}
-          onAnlegen={(bots) => void anlegen(letzter, bots)}
-          onVerwerfen={() => rufe("DELETE", TEAM_PFADE.teamEntwurf(letzter.id))}
-          onRueckgaengig={() =>
-            rufe("POST", TEAM_PFADE.teamEntwurfZuruecknehmen(letzter.id), undefined)
-          }
-          onWiederOeffnen={() => setUebersprungen(letzter.id)}
-        />
-      )}
-    </div>
+        {letzter === undefined ? (
+          <section aria-labelledby="vorlagen" data-baustein="vorlagen">
+            <h1 className={styles.titel}>{t("teams.entwurf.seite_titel")}</h1>
+            <p className={styles.vorspann}>{t("teams.entwurf.seite_vorspann")}</p>
+            <h2 id="vorlagen" className={styles.abschnitt}>
+              {t("teams.entwurf.vorlagen")}
+            </h2>
+            {fehler !== undefined && (
+              <p className={styles.fehler} role="alert">
+                {fehler}
+              </p>
+            )}
+            {daten.vorlagen.length === 0 ? (
+              <p className={styles.leise}>{t("teams.entwurf.keine_vorlagen")}</p>
+            ) : (
+              <ul className={styles.liste}>
+                {daten.vorlagen.map((v) => (
+                  <li key={v.kennung} className={styles.karte} data-baustein="vorlage">
+                    <div>
+                      <b>{v.titel}</b>
+                      <p className={styles.leise}>
+                        {v.beschreibung ??
+                          t("teams.entwurf.vorlage_bots", { anzahl: v.vorlage.bots.length })}
+                      </p>
+                    </div>
+                    <Button
+                      art="primaer"
+                      laedt={sendet}
+                      onClick={() =>
+                        rufe("POST", TEAM_PFADE.teamEntwuerfe(), { template: v.kennung })
+                      }
+                    >
+                      {t("teams.entwurf.vorlage_oeffnen")}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        ) : (
+          <EntwurfVorschau
+            vorlage={letzter.vorlage}
+            status={letzter.stand}
+            notAus={daten.notAus}
+            sendet={sendet}
+            {...(fehler === undefined ? {} : { fehler })}
+            onAnlegen={(bots) => void anlegen(letzter, bots)}
+            onVerwerfen={() => rufe("DELETE", TEAM_PFADE.teamEntwurf(letzter.id))}
+            onRueckgaengig={() =>
+              rufe("POST", TEAM_PFADE.teamEntwurfZuruecknehmen(letzter.id), undefined)
+            }
+            onWiederOeffnen={() => setUebersprungen(letzter.id)}
+          />
+        )}
+      </div>
+    </ScrollBereich>
   );
 }

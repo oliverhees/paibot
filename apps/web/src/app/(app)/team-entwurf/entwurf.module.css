@@ -8,10 +8,33 @@
  * @since     2026-11-28
  */
 
+/*
+ * Der Rahmen der App (`packages/ui/src/shell/AppShell.module.css`) ist 100dvh hoch und schneidet
+ * ab: `main.inhalt` setzt bewusst kein `overflow`. Jede Seite bringt ihren eigenen Scroll-Bereich
+ * mit – wie `/belege` und `SeitenSpalte`. Ohne `flex: 1` und `min-height: 0` hier läuft die Liste
+ * der Teile unten aus dem Fenster und „Team anlegen“ ist nicht mehr erreichbar.
+ */
 .seite {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+}
+
+.inhalt {
   display: flex;
   flex-direction: column;
   gap: 24px;
+  width: 100%;
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 24px 16px 48px;
+  box-sizing: border-box;
+}
+
+@media (min-width: 720px) {
+  .inhalt {
+    padding: 28px 28px 56px;
+  }
 }
 
 .titel {
