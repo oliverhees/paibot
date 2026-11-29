@@ -17,6 +17,7 @@ import { LIMITS } from "@paibot/shared/konstanten";
 import { ACTIVE_RUN_STATUSES, type SchleuseMode } from "@paibot/shared/objekte";
 import { t } from "@paibot/shared/texte";
 import type { RoutenAktion, RoutenKontext } from "../api/route";
+import { nachrichtImFaden } from "../faden/senden";
 import type { RoutenName } from "../routen";
 import { schleuseEingerichtet } from "../schleuse/schleuse";
 import type { Einreihen } from "../warteschlange";
@@ -185,12 +186,13 @@ export const laufWerkzeugeLesen: RoutenAktion<"laufWerkzeuge"> = async (k) => {
 };
 
 /**
- * Ein Faden (Unterhaltung eines Teams, ohne eigenen Bot) nimmt in dieser Fassung keine Nachricht an
- * und startet keinen Lauf: Wer antwortet, entscheidet erst die Zusammenarbeit im Team. Der feste
- * Hinweis kommt vor jeder Änderung; es entsteht weder eine Nachricht noch ein Lauf.
+ * „Neu erzeugen“ gibt es in einem Faden nicht: Ein Lauf im Faden steht unter einem Auftrag, und ein
+ * zweiter Lauf zu derselben Nachricht würde die Reihe der Bots ein zweites Mal anstoßen. Willst du
+ * eine andere Antwort, schreibst du im Faden – das nimmt den Stab und beginnt eine neue Wurzel.
+ * Der feste Hinweis kommt vor jeder Änderung; es entsteht weder eine Nachricht noch ein Lauf.
  */
-export const FADEN_OHNE_LAUF_TEXT = "In einem Faden antwortet noch kein Bot.";
-export const FADEN_OHNE_LAUF_AUSWEG = "Schreibe im Chat mit einem einzelnen Bot.";
+export const FADEN_OHNE_LAUF_TEXT = "Im Faden lässt sich eine Antwort nicht neu erzeugen.";
+export const FADEN_OHNE_LAUF_AUSWEG = "Schreibe im Faden weiter – damit übernimmst du.";
 function keinLaufImFaden(unterhaltung: { kind: string } | undefined): void {
   if (unterhaltung?.kind === "faden") {
     throw new PaiBotError("abgelehnt", {
@@ -213,7 +215,11 @@ export function nachrichtSenden(einreihen: Einreihen): RoutenAktion<"nachrichtSe
     const { text, schleuse } = k.eingabe;
     const settings = await repo.settings.get(k.db);
     let unterhaltung = await repo.conversations.get(k.db, id);
-    keinLaufImFaden(unterhaltung);
+    // Im Faden gilt ein eigener Weg: Wer antwortet, entscheiden die Raum-Regeln, und der Lauf
+    // hängt an einem Auftrag. Die Datenschleuse eines Fadens schaltet man dort nicht um.
+    if (unterhaltung?.kind === "faden") {
+      return { daten: await nachrichtImFaden(k, einreihen, id, text), status: 202 };
+    }
     if (unterhaltung !== undefined) {
       const vorher = schleuseVon(unterhaltung, settings);
       if (schleuse !== vorher) unterhaltung = await schleuseUmschalten(k, id, schleuse, vorher);

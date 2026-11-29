@@ -8,6 +8,8 @@
  * @since     2026-11-20
  */
 
+import { LIMITS } from "@paibot/shared";
+
 export {
   ACTION_TYPES,
   ACTIVE_RUN_STATUSES,
@@ -112,5 +114,8 @@ export const NACHRICHT_HERKUENFTE = ["modell", "fest", "rueckmeldung", "vorschla
 /** Fester Zuschlag je Klick „+10.000 Token“ und Höchstzahl der Zuschläge je Auftragsbaum. */
 export const AUFTRAG_ZUSCHLAG_TOKENS = 10000;
 export const AUFTRAG_MAX_ZUSCHLAEGE = 5;
-/** Höchstlänge des Zettels eines Auftrags in Zeichen. */
-export const AUFTRAG_ZETTEL_MAX = 2000;
+/**
+ * Höchstlänge des Zettels eines Auftrags in Zeichen. Aus den gemeinsamen Grenzen abgeleitet, damit
+ * die Prüfregel der Datenbank und das Eingabe-Schema der Web-App nie auseinanderlaufen.
+ */
+export const AUFTRAG_ZETTEL_MAX = LIMITS.zettelChars;

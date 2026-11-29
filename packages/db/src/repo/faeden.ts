@@ -14,6 +14,7 @@ import {
   type ActionId,
   type Actor,
   type ConversationId,
+  LIMITS,
   newId,
   PaiBotError,
   type TeamId,
@@ -35,9 +36,19 @@ export type FadenHerkunft = (typeof FADEN_HERKUENFTE)[number];
  */
 export const HERKUNFT_PERSON = "besitzer" as const;
 
-/** Höchstzahl der Punkte „fertig, wenn“ und ihre Länge (wie die Prüfregeln der Datenbank). */
-export const MAX_FERTIG_WENN_PUNKTE = 12;
-export const MAX_FERTIG_WENN_ZEICHEN = 200;
+/**
+ * Der Staffelstab liegt bei dir. Als Konstante aus demselben Grund wie `HERKUNFT_PERSON`: Pakete,
+ * in denen dieser Text selbst nicht stehen darf, setzen damit die Spalte, ohne einen Akteur fürs
+ * Tor zu bauen.
+ */
+export const STAB_PERSON = "besitzer" as const;
+
+/**
+ * Höchstzahl der Punkte „fertig, wenn“ und ihre Länge (wie die Prüfregeln der Datenbank). Aus den
+ * gemeinsamen Grenzen abgeleitet, damit Eingabe-Schema und Prüfregel dieselbe Zahl nennen.
+ */
+export const MAX_FERTIG_WENN_PUNKTE = LIMITS.fertigWennPunkte;
+export const MAX_FERTIG_WENN_ZEICHEN = LIMITS.fertigWennChars;
 
 export interface FadenCreate {
   id?: ConversationId;
@@ -63,6 +74,11 @@ export interface FadenKopf extends Faden {
 /**
  * Legt einen Faden an: die Unterhaltung der Art `faden` (ohne eigenen Bot, mit Team) und ihren
  * Kopf samt den Punkten „fertig, wenn“, in EINER Transaktion. Scheitert ein Teil, entsteht nichts.
+ *
+ * Ein frischer Faden wartet auf dich und der Staffelstab liegt bei dir: Es läuft noch nichts, und
+ * erst deine Nachricht gibt ihn weiter. Die Spalte `stand` steht in der Datenbank zwar auf
+ * `laufend`, weil Fäden vor den Aufträgen entstanden sind – hier wird sie gleich richtig gesetzt,
+ * statt sich auf den alten Vorgabewert zu verlassen.
  */
 export async function anlegen(db: Database, input: FadenCreate): Promise<FadenKopf> {
   const id = input.id ?? newId("conversation");
@@ -89,6 +105,8 @@ export async function anlegen(db: Database, input: FadenCreate): Promise<FadenKo
             acceptance: input.abnahme,
             origin: input.herkunft,
             actionId: input.actionId,
+            stand: "wartet_auf_dich",
+            stabBei: STAB_PERSON,
           })
           .returning(),
       standardFehler,

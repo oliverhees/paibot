@@ -23,6 +23,7 @@
     "./konstanten": "./src/constants.ts",
     "./sprache": "./src/locale.ts",
     "./stand": "./src/stand.ts",
+    "./zettel": "./src/zettel.ts",
     "./bindung": "./src/bindung.ts",
     "./anzeigetext": "./src/anzeigetext.ts",
     "./regelliste": "./src/regelliste.ts",

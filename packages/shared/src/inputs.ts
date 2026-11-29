@@ -323,6 +323,22 @@ export const teamDraftApplyInput = z.strictObject({
 });
 export type TeamDraftApplyInput = z.infer<typeof teamDraftApplyInput>;
 
+/**
+ * Einen Faden in einem Team anlegen: Titel, Ziel und die Punkte „fertig, wenn“. Titel und Ziel
+ * dürfen nicht leer sein; die Punkte sind höchstens zwölf, je 200 Zeichen – dieselben Grenzen,
+ * die auch die Datenbank prüft. Die Abnahme kommt aus dem Team (Vorgabe `leitung`), nicht aus dem
+ * Browser.
+ */
+export const fadenCreateInput = z.strictObject({
+  title: z.string().trim().min(1).max(LIMITS.conversationTitleChars),
+  ziel: z.string().trim().min(1).max(LIMITS.zettelChars),
+  fertigWenn: z
+    .array(z.string().trim().min(1).max(LIMITS.fertigWennChars))
+    .max(LIMITS.fertigWennPunkte)
+    .optional(),
+});
+export type FadenCreateInput = z.infer<typeof fadenCreateInput>;
+
 /** Modell des Bots festlegen. */
 export const modelChoiceInput = z.strictObject({ modelId: idSchema("model") });
 

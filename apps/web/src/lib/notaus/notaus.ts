@@ -50,6 +50,30 @@ export async function letzterWechsel(db: Database): Promise<NotAusWechsel | unde
 export interface NotAusGeschaltet {
   an: boolean;
   beleg: { id: string; nummer: number };
+  /** Beim Einschalten: Zahl der Aufträge, die damit geendet haben. */
+  beendet?: number;
+}
+
+/**
+ * Grund, mit dem die Aufträge aller Fäden enden, wenn der Not-Aus angeht („alle Bots angehalten“).
+ * Fester Code im Format der Fehlercodes, wie `auftraege.end_grund` ihn verlangt.
+ */
+export const GRUND_NOTAUS = "notaus";
+
+const HALTEPUNKT = Symbol.for("paibot.web.notaus.haltepunkt");
+
+/**
+ * Nur für Tests: wird zwischen den beiden Transaktionen des Einschaltens gerufen. Dort liegt die
+ * einzige Stelle, an der ein Absturz etwas hinterlässt – der Schalter steht schon, die Aufträge
+ * laufen noch. Der Test lässt hier absichtlich etwas dazwischenkommen und prüft, dass trotzdem
+ * kein weiterer Lauf entsteht. `undefined` setzt zurück.
+ */
+export function _ersetzeNotausHaltepunkt(haltepunkt: (() => Promise<void>) | undefined): void {
+  (globalThis as { [HALTEPUNKT]?: () => Promise<void> })[HALTEPUNKT] = haltepunkt;
+}
+
+async function haltepunkt(): Promise<void> {
+  await (globalThis as { [HALTEPUNKT]?: () => Promise<void> })[HALTEPUNKT]?.();
 }
 
 /**
@@ -58,6 +82,18 @@ export interface NotAusGeschaltet {
  * und meldet dem Tor nur, ob es stimmt; ohne Passwort lehnt das Tor ab (V-10, `passwort_falsch`).
  * Ein laufender Lauf endet von selbst: Der Wächter des Laufs sieht den Schalter binnen einer
  * halben Sekunde und beendet ihn als „angehalten“; neue Läufe lehnt das Tor ab (G-05).
+ *
+ * Einschalten geschieht in **zwei** Transaktionen, in dieser Reihenfolge:
+ *
+ * 1. Der Schalter geht an; der Trigger `settings_epoche` erhöht dabei die Not-Aus-Epoche.
+ * 2. Alle offenen Aufträge aller Fäden enden `abgebrochen`.
+ *
+ * Die Reihenfolge ist die sichere: Nach Transaktion 1 kann kein Folge-Auftrag und kein Lauf mehr
+ * entstehen (`folgeAnlegenBedingt` und der Trigger `runs_auftrag` prüfen Schalter und Epoche in
+ * derselben Anweisung, die schreibt). Bricht die Anfrage zwischen beiden ab, stehen die Aufträge
+ * noch offen – es läuft aber nichts weiter, und das Aufheben startet nichts von selbst, weil die
+ * Epoche der alten Aufträge nicht mehr die der Einstellungen ist. Eine einzige Transaktion wäre
+ * nicht besser: Sie müsste alle Aufträge sperren, während ein Lauf noch schreibt.
  */
 export async function notAusUmschalten(
   kontext: RoutenKontext<"notausUmschalten">,
@@ -85,13 +121,20 @@ export async function notAusUmschalten(
     kontext.nachweis,
     { type: "notaus.umschalten", target: { installationId: vorher.installationId } },
     { on: eingabe.on, wasOn: vorher.killSwitch, currentPasswordVerified: bestaetigt },
-    async () => {
+    async (): Promise<{ value: { an: boolean; beendet?: number }; result: { status: "ok" } }> => {
       const neu = await repo.settings.update(db, { killSwitch: eingabe.on });
-      return { value: neu.killSwitch, result: { status: "ok" } };
+      if (!neu.killSwitch) return { value: { an: false }, result: { status: "ok" } };
+      await haltepunkt();
+      const beendet = await repo.auftraege.offeneAbbrechen(db, {
+        grund: GRUND_NOTAUS,
+        now: d.uhr.now(),
+      });
+      return { value: { an: true, beendet: beendet.length }, result: { status: "ok" } };
     },
   );
   return {
-    an: ergebnis.value,
+    an: ergebnis.value.an,
     beleg: { id: ergebnis.receipts.result.receiptId, nummer: ergebnis.receipts.result.seq },
+    ...(ergebnis.value.beendet === undefined ? {} : { beendet: ergebnis.value.beendet }),
   };
 }

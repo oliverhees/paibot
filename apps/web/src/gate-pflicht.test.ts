@@ -453,6 +453,32 @@ async function mitAngelegtemTeam(): Promise<Stand> {
   return s;
 }
 
+const FADEN = { title: "Kampagne", ziel: "Schreibe drei Entwürfe.", fertigWenn: ["Drei Texte"] };
+
+/** Eingerichtet, mit einem Team, dessen Leitung der zweite Bot ist – dazu ein Faden darin. */
+async function mitFaden(): Promise<Stand & { unterhaltung: string }> {
+  const s = await mitTeam();
+  const team = await teamId(s);
+  await rufe(s, "teamAendern", {
+    params: { id: team },
+    koerper: { lead: await zweiterBotId(s) },
+  });
+  await rufe(s, "fadenAnlegen", { params: { id: team }, koerper: FADEN });
+  const [faden] = await repo.faeden.listeJeTeam(s.u.db, team as never);
+  if (faden === undefined) throw new Error("kein Faden");
+  return { ...s, unterhaltung: faden.conversationId };
+}
+
+/** Ein Faden, in dem deine Nachricht einen offenen Auftragsbaum angelegt hat. */
+async function mitOffenemAuftrag(): Promise<Stand & { unterhaltung: string }> {
+  const s = await mitFaden();
+  await rufe(s, "nachrichtSenden", {
+    params: { id: s.unterhaltung },
+    koerper: { text: "Fang bitte an", schleuse: "off" },
+  });
+  return s;
+}
+
 const APP_ADRESSE = "https://mcp.beispiel.de/mcp";
 
 /** Eingerichtet, mit einer verbundenen App (Ersatz für die Liste der Werkzeuge). */
@@ -628,6 +654,14 @@ const AKTIONS_FAELLE: Record<AktionsRoute, Fall> = {
   teamEntwurfZuruecknehmen: {
     vorher: mitAngelegtemTeam,
     aufruf: async (s) => ({ params: { id: await entwurfId(s) } }),
+  },
+  fadenAnlegen: {
+    vorher: mitTeam,
+    aufruf: async (s) => ({ params: { id: await teamId(s) }, koerper: FADEN }),
+  },
+  fadenStoppen: {
+    vorher: mitOffenemAuftrag,
+    aufruf: async (s) => ({ params: { id: s.unterhaltung ?? "" } }),
   },
   anbieterAnlegen: {
     vorher: einrichten,

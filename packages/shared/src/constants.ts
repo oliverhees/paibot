@@ -34,6 +34,11 @@ export const LIMITS = {
   teamDraftsPerDay: 20,
   /** Nach so vielen Tagen verfällt ein offener Team-Entwurf: Er ist dann nur noch lesbar. */
   teamDraftValidDays: 7,
+  /** Längster Auftragszettel (Ziel eines Fadens, Zettel einer Übergabe) in Zeichen. */
+  zettelChars: 2000,
+  /** Höchstens so viele Punkte „fertig, wenn“ hat ein Faden, je so viele Zeichen. */
+  fertigWennPunkte: 12,
+  fertigWennChars: 200,
   conversationTitleChars: 200,
   providerNameChars: 100,
   apiKeyChars: 1000,

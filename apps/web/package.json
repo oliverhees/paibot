@@ -11,6 +11,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@paibot/agents": "workspace:*",
     "@paibot/crypto": "workspace:*",
     "@paibot/db": "workspace:*",
     "@paibot/gate": "workspace:*",
