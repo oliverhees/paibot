@@ -27,7 +27,13 @@ import {
 import { and, asc, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Database } from "../client";
-import { type AuftragId, auftraege, conversations, messages } from "../schema";
+import {
+  type AuftragId,
+  auftraege,
+  conversations,
+  type GespeicherteZeilen,
+  messages,
+} from "../schema";
 import type { NACHRICHT_HERKUENFTE } from "../schema/werte";
 import { toMessage } from "./abbildung";
 import { StatuswechselError, standardFehler, uebersetzen } from "./fehler";
@@ -85,6 +91,12 @@ export interface MessageFinalize {
    * zurücknehmen): So gibt es kein Fenster, in dem eine abgeschlossene Antwort ohne Kennzeichen steht.
    */
   untrusted?: boolean;
+  /**
+   * Die festen Zeilen, die der Server in dieser Antwort erkannt hat (nur im Faden). Sie entstehen
+   * im selben Schreibvorgang wie der Abschluss und sind danach unveränderlich (Trigger
+   * `messages_unveraenderlich`, Migration 0022).
+   */
+  zeilen?: GespeicherteZeilen;
 }
 
 /**
@@ -233,13 +245,23 @@ export async function listRaum(
 export async function antwortZuLauf(
   db: Database,
   runId: RunId,
-): Promise<{ id: MessageId; content: string; status: string; untrusted: boolean } | undefined> {
+): Promise<
+  | {
+      id: MessageId;
+      content: string;
+      status: string;
+      untrusted: boolean;
+      zeilen: GespeicherteZeilen | null;
+    }
+  | undefined
+> {
   const [row] = await db
     .select({
       id: messages.id,
       content: messages.content,
       status: messages.status,
       untrusted: messages.untrusted,
+      zeilen: messages.zeilen,
     })
     .from(messages)
     .where(and(eq(messages.runId, runId), eq(messages.role, "assistant"), isNull(messages.step)))
@@ -304,6 +326,7 @@ export async function finalize(
         : { servedProvider: input.servedBy.provider }),
       ...(input.servedBy?.model === undefined ? {} : { servedModel: input.servedBy.model }),
       ...(input.untrusted === true ? { untrusted: true } : {}),
+      ...(input.zeilen === undefined ? {} : { zeilen: input.zeilen }),
     })
     .where(and(eq(messages.id, id), eq(messages.status, "streaming")))
     .returning();

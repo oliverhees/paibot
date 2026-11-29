@@ -31,6 +31,7 @@ import type {
 import type { Route, Run, Settings } from "@paibot/shared/objekte";
 import { errorText, isTextKey, t } from "@paibot/shared/texte";
 import { LIMITS_BY_ID } from "@paibot/shared/tor";
+import { zeilenFuerAntwort } from "../faden/zeilen";
 import { buildSystemPrompt } from "../prompt";
 import { emptyToolRegistry, type RegisteredTool, type ToolRegistry } from "../werkzeuge/register";
 import { ladeAppWerkzeuge } from "./app-werkzeuge";
@@ -60,6 +61,7 @@ import {
   untrustedInput,
   werkzeugeFuerLauf,
 } from "./nahtstellen";
+import { zeilenRahmen } from "./rahmen";
 import { type AnswerStream, createAnswerStream, RunDatabaseError, write } from "./strom";
 import type { FinalRunStatus, RunDeps, RunTuning } from "./vertrag";
 import type { RunGuard, StopReason } from "./waechter";
@@ -193,6 +195,7 @@ export async function runLoop(
     werkzeuge.map((tool) => tool.definition.key),
     // Die Art der Unterhaltung: In einem `entwurf` kommt die feste Entwurfs-Anweisung dazu.
     context.conversation.kind,
+    zeilenRahmen(context.faden, run.botId),
   );
   const historyLimit =
     context.settings.historyTokenLimit === undefined
@@ -581,7 +584,7 @@ async function runStep(s: StepInput): Promise<{ value: StepResult; result: Recei
 
   const messageId =
     answer !== undefined
-      ? await saveLiveStep(s, answer, end, calls, tokens)
+      ? await saveLiveStep(s, answer, end, calls, tokens, finish?.finishReason ?? "")
       : await saveHeldStep(s, stream.text, end, calls, tokens);
 
   const text = stream.text;
@@ -693,6 +696,7 @@ async function saveLiveStep(
   end: StepEnd,
   calls: readonly PreparedCall[],
   tokens: { input: number; output: number },
+  finishReason: string,
 ): Promise<MessageId | undefined> {
   const { context, deps, step } = s;
   const run = context.run;
@@ -700,6 +704,29 @@ async function saveLiveStep(
   const messageId = await stream.ensureMessage();
   const model = s.input.model;
   const untrusted = s.untrusted;
+  // Im Faden: die festen Zeilen dieser Antwort, erkannt auf genau dem Text, der gespeichert wird,
+  // und gespeichert im selben Schreibvorgang wie der Abschluss. Wünsche gibt es nur, wenn die
+  // Antwort normal zu Ende ging (Schritt fertig ohne Wunsch nach Werkzeugen, Grund `stop`).
+  const zeilen =
+    context.faden === undefined
+      ? undefined
+      : zeilenFuerAntwort(
+          {
+            geberBotId: run.botId,
+            rolle: context.faden.raum.rolle,
+            bots: context.faden.raum.bots,
+            leitungId: context.faden.raum.leitungId,
+            auftragArt: context.faden.auftrag.art,
+            botIdsMitAuftrag: context.faden.raum.botIdsMitAuftrag,
+          },
+          {
+            text: stream.text,
+            // Ein Wunsch nach Werkzeugen beendet die Antwort als Fehler (`werkzeug_unbekannt`).
+            laufStatus:
+              end.kind !== "succeeded" ? end.kind : calls.length === 0 ? "succeeded" : "failed",
+            finishReason,
+          },
+        );
   // Das Kennzeichen „fremder Inhalt“ wird im selben Schreibvorgang wie der Abschluss gesetzt.
   const base = {
     content: stream.text,
@@ -707,6 +734,7 @@ async function saveLiveStep(
     providerId: context.provider.provider.id,
     route: model.route,
     ...(untrusted ? { untrusted: true } : {}),
+    ...(zeilen === undefined ? {} : { zeilen }),
   };
   await write(() =>
     repo.withTransaction(deps.db, async (tx) => {

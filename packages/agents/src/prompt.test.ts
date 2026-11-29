@@ -17,6 +17,7 @@ import {
   formatPromptDate,
   SATZ_DOKU,
   SATZ_OHNE_WERKZEUGE,
+  SATZ_ZEILEN,
   SYSTEM_PROMPT_FRAME,
   SYSTEM_PROMPT_TEMPLATE,
 } from "./prompt";
@@ -198,5 +199,45 @@ describe("Entwurfs-Anweisung", () => {
     );
     expect(nachher).toContain(SATZ_DOKU);
     expect(nachher).not.toContain(SATZ_OHNE_WERKZEUGE);
+  });
+});
+
+describe("Rahmen-Text zur Zeilen-Form", () => {
+  const mit = { name: "Redaktion", instructions: "Sei knapp." };
+  const ohne = { name: "Redaktion", instructions: "" };
+  const rahmen = { mitglieder: ["Ideen", "Entwurf"] };
+
+  it("steht nach dem Datum und vor der Anweisung der Person, mit den Namen der Mitglieder", () => {
+    const prompt = buildSystemPrompt(mit, settings, NOW, [], "faden", rahmen);
+    const text = SATZ_ZEILEN.replace("{{mitglieder}}", "Ideen, Entwurf");
+    expect(prompt).toBe(
+      buildSystemPrompt(mit, settings, NOW).replace(
+        "\n\nAnweisung der Person für dich:",
+        `\n\n${text}\n\nAnweisung der Person für dich:`,
+      ),
+    );
+    expect(buildSystemPrompt(ohne, settings, NOW, [], "faden", rahmen)).toBe(
+      `${buildSystemPrompt(ohne, settings, NOW)}\n\n${text}`,
+    );
+  });
+
+  it("erklärt genau die drei festen Zeilen der Leitung", () => {
+    expect(SATZ_ZEILEN).toContain(
+      "„@Ideen: Sammle fünf Blickwinkel. Fertig, wenn: fünf Stichpunkte“",
+    );
+    expect(SATZ_ZEILEN).toContain("„Zurück an @Name: Grund“");
+    expect(SATZ_ZEILEN).toContain("„Fertig: Kurzfassung“");
+    expect(SATZ_ZEILEN).not.toContain("freigegeben");
+  });
+
+  it("ohne Rahmen bleibt die Anweisung Zeichen für Zeichen gleich", () => {
+    expect(buildSystemPrompt(mit, settings, NOW, [], "faden", undefined)).toBe(
+      buildSystemPrompt(mit, settings, NOW),
+    );
+  });
+
+  it("Platzhalter in Namen der Mitglieder werden nicht ersetzt", () => {
+    const prompt = buildSystemPrompt(ohne, settings, NOW, [], "faden", { mitglieder: ["{{datum}}", "$&"] });
+    expect(prompt.endsWith("Mitglieder deines Teams: {{datum}}, $&.")).toBe(true);
   });
 });

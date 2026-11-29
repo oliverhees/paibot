@@ -38,6 +38,7 @@ import {
   AUTOR_BOT,
   AUTOR_PERSON,
   baueRaumVerlauf,
+  type RaumBot,
   type RaumNachricht,
   type VerlaufsBot,
   verlaufEnthaeltFremdenText,
@@ -73,6 +74,27 @@ export interface FadenKontext {
   zuschlagTokens: number;
   /** Grenzen des Baums aus den Einstellungen. */
   grenzen: { maxTokens: number; maxMinuten: number };
+  /**
+   * Was die Erkennung der festen Zeilen beim Abschluss der Antwort und der Rahmen-Text zur
+   * Zeilen-Form brauchen. Gelesen im selben Stand wie der Rest des Kontexts; ein Baum hat nur einen
+   * aktiven Lauf, deshalb ändern sich Aufträge des Baums während des Laufs nicht.
+   */
+  raum: FadenRaum;
+}
+
+/** Team, Rollen und Aufträge, aus denen feste Zeilen erkannt werden. */
+export interface FadenRaum {
+  leitungId: string | null;
+  /** Rolle des Bots dieses Laufs im Team. */
+  rolle: "leitung" | "mitglied";
+  /** Alle Bots des Teams mit ihrem Pausen-Stand. */
+  bots: readonly RaumBot[];
+  /** Bots mit einem Auftrag in dieser Wurzel (für `Zurück an`). */
+  botIdsMitAuftrag: readonly string[];
+  /** Schalter „Zusammenarbeit“ des Teams. */
+  zusammenarbeit: "aus" | "leitung_fuehrt";
+  /** Tiefe und Anzahl des Baums lassen noch einen Auftrag zu (G-09, G-10). */
+  baumFrei: boolean;
 }
 
 /** Alles, was ein Lauf aus der Datenbank braucht, gelesen in einem Lesestand. */
@@ -204,6 +226,11 @@ async function ladeFadenKontext(
     repo.settings.auftragsEinstellungen(db),
   ]);
   if (grenzen === undefined) return undefined;
+  const [team, baum] = await Promise.all([
+    repo.teams.get(db, teamId),
+    repo.auftraege.baum(db, stand.auftragRootId),
+  ]);
+  if (team === undefined) return undefined;
   // Trägt dieser Auftrag wirklich diesen Lauf? Empfänger ist der Bot des Laufs, der Auftrag
   // arbeitet gerade, und der Bot ist Mitglied dieses Teams und nicht pausiert. Nur dann ist
   // `botHatAuftrag` wahr und R-016 lässt die Antwort zu.
@@ -231,7 +258,35 @@ async function ladeFadenKontext(
     baumTokensVorher,
     zuschlagTokens: zuschlag.tokens,
     grenzen: { maxTokens: grenzen.maxTokens, maxMinuten: grenzen.maxMinuten },
+    raum: {
+      leitungId: team.leadBotId ?? null,
+      rolle: team.leadBotId === run.botId ? "leitung" : "mitglied",
+      bots: mitglieder.map((bot) => ({ id: bot.id, name: bot.name, pausiert: bot.paused })),
+      botIdsMitAuftrag: baum.map((a) => a.botId),
+      zusammenarbeit: team.collaboration,
+      baumFrei: baumFrei(baum, auftrag.id, grenzen),
+    },
   };
+}
+
+/**
+ * Lässt der Baum noch einen Auftrag unter `auftragId` zu? Dieselben Werte wie bei der Übergabe
+ * (`fadenWeiter`): Tiefe des neuen Auftrags `<= maxTiefe` (G-09), Zahl der Aufträge samt dem neuen
+ * `< maxAnzahl` (G-10). Nur für den Rahmen-Text: Entschieden wird die Übergabe allein vom Tor.
+ */
+function baumFrei(
+  baum: readonly { id: AuftragId; parentAuftragId: AuftragId | null }[],
+  auftragId: AuftragId,
+  grenzen: { maxTiefe: number; maxAnzahl: number },
+): boolean {
+  const nach = new Map(baum.map((a) => [a.id, a]));
+  let tiefe = 0;
+  let aktuell = nach.get(auftragId);
+  while (aktuell?.parentAuftragId != null && tiefe <= baum.length) {
+    aktuell = nach.get(aktuell.parentAuftragId);
+    tiefe += 1;
+  }
+  return tiefe + 1 <= grenzen.maxTiefe && baum.length + 1 < grenzen.maxAnzahl;
 }
 
 /**
