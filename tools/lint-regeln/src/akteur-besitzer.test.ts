@@ -346,6 +346,8 @@ describe("Bestandsliste: wo der Text `besitzer` im Quelltext steht", () => {
     "packages/db/src/testdaten.ts": "Testdaten für die Datenbank-Tests",
     "packages/db/src/apps-testhilfe.ts":
       "Testhilfe für die Apps-Datenbank: Entscheidungen des Besitzers im Beleg",
+    "tools/e2e/src/e2e.mjs":
+      "Ende-zu-Ende-Prüfung: prüft den gelesenen Wert der Spalte stab_bei eines Fadens (kein Akteur fürs Tor)",
   };
 
   function dateien(): string[] {
