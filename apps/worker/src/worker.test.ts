@@ -104,6 +104,7 @@ interface FakeOptions {
   stateError?: boolean;
   role?: RoleCheck;
   stale?: () => Promise<RunId[]>;
+  fadenNachholen?: WorkerDeps["fadenNachholen"];
   executeRun?: WorkerDeps["executeRun"];
   toolsInternal?: boolean;
   probe?: () => Promise<void>;
@@ -165,6 +166,7 @@ function fakeDeps(options: FakeOptions = {}) {
     },
     executeRun: options.executeRun ?? (async (runId) => ({ runId, status: "succeeded" })),
     fadenWeiter: async () => ({ aktion: "nichts", grund: "kein_auftrag_im_faden" }),
+    fadenNachholen: options.fadenNachholen ?? (async () => []),
     failStaleRuns: async (staleDeps) => {
       calls.push(`failStaleRuns${staleDeps.receipts === undefined ? "" : " mit Belegen"}`);
       if (options.stale) return options.stale();
@@ -570,6 +572,50 @@ describe("Start", () => {
     const nachStop = durchgaenge;
     await sleep(60);
     expect(durchgaenge).toBe(nachStop);
+  });
+
+  it("holt im selben Takt unterbrochene Fäden nach – erst aufräumen, dann nachholen", async () => {
+    const reihenfolge: string[] = [];
+    let nachgeholt = 0;
+    const { deps, lines } = fakeDeps({
+      stale: async () => {
+        reihenfolge.push("aufraeumen");
+        return [];
+      },
+      fadenNachholen: async () => {
+        reihenfolge.push("nachholen");
+        nachgeholt += 1;
+        // Erst scheitert ein Faden, danach geht einer weiter.
+        if (nachgeholt === 1) {
+          return [
+            {
+              conversationId: newId("conversation"),
+              runId: newId("run"),
+              fehler: new Error("connection terminated"),
+            },
+          ];
+        }
+        return [
+          {
+            conversationId: newId("conversation"),
+            runId: newId("run"),
+            ergebnis: { aktion: "stab_an_besitzer", grund: "keine_zeile" },
+          },
+        ];
+      },
+    });
+    deps.timing = { ...deps.timing, staleIntervalMs: 15 };
+    const worker = await runWorker(CONFIG, ENV, deps);
+    for (let i = 0; i < 100 && nachgeholt < 2; i++) await sleep(10);
+    await worker.stop();
+
+    expect(nachgeholt).toBeGreaterThanOrEqual(2);
+    // Beim Start wird nur aufgeräumt; im Takt danach folgt das Nachholen auf das Aufräumen –
+    // ein hängender Lauf muss beendet sein, bevor sein Faden weitergeht.
+    expect(reihenfolge[0]).toBe("aufraeumen");
+    expect(reihenfolge.slice(1, 3)).toEqual(["aufraeumen", "nachholen"]);
+    expect(lines.filter((l) => l.startsWith("warn Unterbrochener Faden "))).not.toHaveLength(0);
+    expect(lines).toContain("info Unterbrochene Fäden fortgesetzt: 1.");
   });
 
   it("warnt, wenn die Migrations-Adresse gesetzt ist", async () => {

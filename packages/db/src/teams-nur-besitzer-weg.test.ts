@@ -53,6 +53,8 @@ const ERLAUBT = new Set([
   "bots.listJeTeam",
   "teams.get",
   "faeden.get",
+  // Reines Lesen: findet Fäden, deren Lauf endete, ohne dass etwas folgte (Nachholen nach Absturz).
+  "faeden.unterbrochene",
   "faeden.standSetzen",
   // Reine Konstante (`"besitzer"`), kein Zugriff auf die Tabelle.
   "faeden.STAB_PERSON",
