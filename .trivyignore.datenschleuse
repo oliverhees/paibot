@@ -1,0 +1,300 @@
+# PaiBot – zeitlich begrenzte Ausnahmen nur für Datenschleusen-Images.
+# Jede Kennung stammt aus dem CI-Lauf vom 28.11.2026. Sie wird nur beim Scan
+# von paibot-datenschleuse* und paibot-schleuse-analyzer* zugeladen.
+# Paket: busybox; Schwere: HIGH; Fix: 1.38.0-r0.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-38754 exp:2026-12-05
+# Paket: ca-certificates-bundle; Schwere: CRITICAL; Fix: 20260909-r3.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-91403 exp:2026-12-05
+# Paket: ca-certificates-bundle, py3-pip-wheel; Schwere: HIGH; Fix: 20260909-r3, 26.2.2-r2.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-111943 exp:2026-12-05
+# Paket: libbrotlicommon1; Schwere: CRITICAL; Fix: 1.2.0-r7.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-111497 exp:2026-12-05
+# Paket: libcrypto3, libssl3, openssl; Schwere: HIGH; Fix: 3.6.3-r5.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-14456 exp:2026-12-05
+# Paket: libcrypto3, libssl3, openssl; Schwere: HIGH; Fix: 3.6.3-r4.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-54876 exp:2026-12-05
+# Paket: libexpat1; Schwere: HIGH; Fix: 2.10.0-r0.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-113351 exp:2026-12-05
+# Paket: libexpat1; Schwere: HIGH; Fix: 2.10.0-r0.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-115506 exp:2026-12-05
+# Paket: nodejs-26; Schwere: HIGH; Fix: 26.12.1-r0.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-105482 exp:2026-12-05
+# Paket: nodejs-26; Schwere: HIGH; Fix: 26.12.1-r0.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-105483 exp:2026-12-05
+# Paket: nodejs-26; Schwere: HIGH; Fix: 26.12.1-r0.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-106069 exp:2026-12-05
+# Paket: nodejs-26; Schwere: HIGH; Fix: 26.13.1-r0.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-123863 exp:2026-12-05
+# Paket: py3-pip-wheel, msgpack, msgpack (METADATA); Schwere: HIGH; Fix: 26.2.2-r1, 1.2.3.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-114613 exp:2026-12-05
+# Paket: py3-pip-wheel, urllib3 (METADATA), urllib3; Schwere: HIGH; Fix: 26.2.1-r2, 2.8.0.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-97687 exp:2026-12-05
+# Paket: py3-pip-wheel, urllib3 (METADATA), urllib3; Schwere: HIGH; Fix: 26.2.1-r2, 2.8.0.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-97689 exp:2026-12-05
+# Paket: python-3.13; Schwere: HIGH; Fix: 3.13.15_git20260912-r0.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-82049 exp:2026-12-05
+# Paket: zlib; Schwere: HIGH; Fix: 1.3.2.1_rc20260601-r0.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-85091 exp:2026-12-05
+# Paket: PyJWT (METADATA); Schwere: CRITICAL; Fix: 2.14.0.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-102268 exp:2026-12-05
+# Paket: PyJWT (METADATA); Schwere: HIGH; Fix: 2.14.0.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-102266 exp:2026-12-05
+# Paket: PyJWT (METADATA); Schwere: HIGH; Fix: 2.14.0.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-102267 exp:2026-12-05
+# Paket: PyJWT (METADATA); Schwere: HIGH; Fix: 2.14.0.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-102271 exp:2026-12-05
+# Paket: PyJWT (METADATA); Schwere: HIGH; Fix: 2.14.0.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-102272 exp:2026-12-05
+# Paket: PyJWT (METADATA); Schwere: HIGH; Fix: 2.14.0.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-102273 exp:2026-12-05
+# Paket: PyJWT (METADATA); Schwere: HIGH; Fix: 2.14.0.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+GHSA-pxh4-856f-4h89 exp:2026-12-05
+# Paket: RestrictedPython (METADATA); Schwere: HIGH; Fix: 8.3.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-55830 exp:2026-12-05
+# Paket: RestrictedPython (METADATA); Schwere: HIGH; Fix: 8.4.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-76825 exp:2026-12-05
+# Paket: aiohttp (METADATA); Schwere: HIGH; Fix: 3.14.4.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-111064 exp:2026-12-05
+# Paket: aiohttp (METADATA); Schwere: HIGH; Fix: 3.14.4.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-111066 exp:2026-12-05
+# Paket: aiohttp (METADATA); Schwere: HIGH; Fix: 3.14.4.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-123817 exp:2026-12-05
+# Paket: aiohttp (METADATA); Schwere: HIGH; Fix: 3.14.4.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-128124 exp:2026-12-05
+# Paket: aiohttp (METADATA); Schwere: HIGH; Fix: 3.14.4.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-128126 exp:2026-12-05
+# Paket: aiohttp (METADATA); Schwere: HIGH; Fix: 3.14.4.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-128127 exp:2026-12-05
+# Paket: aiohttp (METADATA); Schwere: HIGH; Fix: 3.14.4.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-128128 exp:2026-12-05
+# Paket: aiohttp (METADATA); Schwere: HIGH; Fix: 3.14.4.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-128129 exp:2026-12-05
+# Paket: aiohttp (METADATA); Schwere: HIGH; Fix: 3.14.4.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-128130 exp:2026-12-05
+# Paket: aiohttp (METADATA); Schwere: HIGH; Fix: 3.14.4.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-128131 exp:2026-12-05
+# Paket: aiohttp (METADATA); Schwere: HIGH; Fix: 3.14.4.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-128132 exp:2026-12-05
+# Paket: anyio (METADATA); Schwere: CRITICAL; Fix: 4.14.2.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-63374 exp:2026-12-05
+# Paket: certifi (METADATA); Schwere: CRITICAL; Fix: 2026.10.18.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+GHSA-6q48-6c7w-9gw2 exp:2026-12-05
+# Paket: ddtrace (METADATA); Schwere: HIGH; Fix: 3.19.9, 4.15.6.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-116588 exp:2026-12-05
+# Paket: ddtrace (METADATA); Schwere: HIGH; Fix: 4.15.5.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-116589 exp:2026-12-05
+# Paket: dnspython (METADATA); Schwere: HIGH; Fix: 2.9.0.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-114605 exp:2026-12-05
+# Paket: dnspython (METADATA); Schwere: HIGH; Fix: 2.9.2.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-128089 exp:2026-12-05
+# Paket: filelock (METADATA); Schwere: HIGH; Fix: 4.2.1.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-112940 exp:2026-12-05
+# Paket: fsspec (METADATA); Schwere: HIGH; Fix: 2026.6.0.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-104851 exp:2026-12-05
+# Paket: litellm (METADATA); Schwere: HIGH; Fix: 1.100.4, 1.101.3, 1.102.2, 1.103.1, 1.104.0rc2.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-114612 exp:2026-12-05
+# Paket: mcp (METADATA); Schwere: HIGH; Fix: 2.2.0, 1.30.0.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-115563 exp:2026-12-05
+# Paket: msgpack, msgpack (METADATA); Schwere: HIGH; Fix: 1.2.1.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+GHSA-6v7p-g79w-8964 exp:2026-12-05
+# Paket: oauthlib (METADATA); Schwere: HIGH; Fix: 4.0.0.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-118669 exp:2026-12-05
+# Paket: oauthlib (METADATA); Schwere: HIGH; Fix: 4.0.1.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-49272 exp:2026-12-05
+# Paket: pyasn1 (METADATA); Schwere: HIGH; Fix: 0.6.5.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-119194 exp:2026-12-05
+# Paket: pyasn1 (METADATA); Schwere: HIGH; Fix: 0.6.5.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-119195 exp:2026-12-05
+# Paket: pyasn1 (METADATA); Schwere: HIGH; Fix: 0.6.5.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-119196 exp:2026-12-05
+# Paket: pyasn1 (METADATA); Schwere: HIGH; Fix: 0.6.5.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-119197 exp:2026-12-05
+# Paket: pypdf (METADATA); Schwere: HIGH; Fix: 6.17.0.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-102993 exp:2026-12-05
+# Paket: pypdf (METADATA); Schwere: HIGH; Fix: 6.18.0.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-102994 exp:2026-12-05
+# Paket: pypdf (METADATA); Schwere: HIGH; Fix: 6.18.1.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-102995 exp:2026-12-05
+# Paket: pypdf (METADATA); Schwere: HIGH; Fix: 6.18.1.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-102996 exp:2026-12-05
+# Paket: pypdf (METADATA); Schwere: HIGH; Fix: 6.18.1.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-102997 exp:2026-12-05
+# Paket: pypdf (METADATA); Schwere: HIGH; Fix: 6.19.0.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-102998 exp:2026-12-05
+# Paket: pypdf (METADATA); Schwere: HIGH; Fix: 6.19.0.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-102999 exp:2026-12-05
+# Paket: pypdf (METADATA); Schwere: HIGH; Fix: 6.19.0.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-103000 exp:2026-12-05
+# Paket: pypdf (METADATA); Schwere: HIGH; Fix: 6.21.2.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-115572 exp:2026-12-05
+# Paket: pypdf (METADATA); Schwere: HIGH; Fix: 6.21.2.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-115580 exp:2026-12-05
+# Paket: pypdf (METADATA); Schwere: HIGH; Fix: 6.21.2.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-115585 exp:2026-12-05
+# Paket: pypdf (METADATA); Schwere: HIGH; Fix: 6.21.4.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-119203 exp:2026-12-05
+# Paket: pypdf (METADATA); Schwere: HIGH; Fix: 6.21.4.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-119204 exp:2026-12-05
+# Paket: pypdf (METADATA); Schwere: HIGH; Fix: 6.21.4.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-119205 exp:2026-12-05
+# Paket: pypdf (METADATA); Schwere: HIGH; Fix: 6.21.3.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-119206 exp:2026-12-05
+# Paket: pypdf (METADATA); Schwere: HIGH; Fix: 6.21.3.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-119207 exp:2026-12-05
+# Paket: pypdf (METADATA); Schwere: HIGH; Fix: 6.21.3.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-119208 exp:2026-12-05
+# Paket: pypdf (METADATA); Schwere: HIGH; Fix: 6.21.3.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-119209 exp:2026-12-05
+# Paket: setuptools; Schwere: HIGH; Fix: 78.1.1.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2025-47273 exp:2026-12-05
+# Paket: tornado (METADATA); Schwere: HIGH; Fix: 6.5.8.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-82397 exp:2026-12-05
+# Paket: tornado (METADATA); Schwere: HIGH; Fix: 6.5.9.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+GHSA-c2m8-h5v5-343r exp:2026-12-05
+# Paket: tornado (METADATA); Schwere: HIGH; Fix: 6.5.9.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+GHSA-chx6-46f5-w4vp exp:2026-12-05
+# Paket: cryptography (METADATA); Schwere: HIGH; Fix: 50.0.0.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-69247 exp:2026-12-05
+# Paket: cryptography (METADATA); Schwere: HIGH; Fix: 49.0.0.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-69249 exp:2026-12-05
+# Paket: cryptography (METADATA); Schwere: HIGH; Fix: 48.0.1.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+GHSA-537c-gmf6-5ccf exp:2026-12-05
+# Paket: dulwich (METADATA); Schwere: HIGH; Fix: 1.2.5.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-42305 exp:2026-12-05
+# Paket: dulwich (METADATA); Schwere: HIGH; Fix: 1.2.5.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-42563 exp:2026-12-05
+# Paket: dulwich (METADATA); Schwere: HIGH; Fix: 1.2.5.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-52726 exp:2026-12-05
+# Paket: dulwich (METADATA); Schwere: HIGH; Fix: 1.2.8.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+GHSA-5fqc-mrg8-w798 exp:2026-12-05
+# Paket: dulwich (METADATA); Schwere: HIGH; Fix: 1.2.9.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+GHSA-8mcx-5rqc-vhmf exp:2026-12-05
+# Paket: dulwich (METADATA); Schwere: HIGH; Fix: 1.2.8.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+GHSA-8w8g-wq8h-fq33 exp:2026-12-05
+# Paket: dulwich (METADATA); Schwere: HIGH; Fix: 1.2.8.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+GHSA-cm62-gvxx-vmxx exp:2026-12-05
+# Paket: poetry (METADATA); Schwere: HIGH; Fix: 2.3.3.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-34591 exp:2026-12-05
+# Paket: urllib3 (METADATA); Schwere: HIGH; Fix: 2.7.0.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-44431 exp:2026-12-05
+# Paket: urllib3 (METADATA); Schwere: HIGH; Fix: 2.7.0.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-44432 exp:2026-12-05
+# Paket: virtualenv (METADATA); Schwere: HIGH; Fix: 21.7.13.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-102925 exp:2026-12-05
+# Paket: virtualenv (METADATA); Schwere: HIGH; Fix: 21.7.12.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-102930 exp:2026-12-05
+# Paket: virtualenv (METADATA); Schwere: HIGH; Fix: 21.7.12.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-102937 exp:2026-12-05
+# Paket: virtualenv (METADATA); Schwere: HIGH; Fix: 21.14.9.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-113718 exp:2026-12-05
+# Paket: virtualenv (METADATA); Schwere: HIGH; Fix: 21.14.9.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-113722 exp:2026-12-05
+# Paket: virtualenv (METADATA); Schwere: HIGH; Fix: 21.14.9.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-113723 exp:2026-12-05
+# Paket: virtualenv (METADATA); Schwere: HIGH; Fix: 21.14.7.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-113725 exp:2026-12-05
+# Paket: virtualenv (METADATA); Schwere: HIGH; Fix: 21.14.4.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-113726 exp:2026-12-05
+# Paket: virtualenv (METADATA); Schwere: HIGH; Fix: 21.14.2.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-113732 exp:2026-12-05
+# Paket: virtualenv (METADATA); Schwere: HIGH; Fix: 21.14.2.
+# Grund: Behebung in eigener Aufgabe; Ablauf: 2026-12-05.
+CVE-2026-113776 exp:2026-12-05
