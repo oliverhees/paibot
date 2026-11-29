@@ -10,7 +10,7 @@ Seit:      2026-11-28
 
 # Datenbank für Aufträge – für Entwickler
 
-**Anwender-Doku:** keine eigene Seite. Die Datenbank ist da, aber noch kein Lauf legt Aufträge an; das kommt mit den Übergaben zwischen Bots. Was das Tor zu Aufträgen entscheidet, steht in [Tor und Belege](tor.md).
+**Anwender-Doku:** [Teamchat: der Faden](../funktion-teamchat.md) – dort steht, was ein Faden für dich tut. Diese Seite beschreibt die Datenbank darunter; wie Web-App und Worker sie benutzen, steht in [Teamchat (Entwickler)](teamchat.md). Was das Tor zu Aufträgen entscheidet, steht in [Tor und Belege](tor.md).
 
 ## Zweck und Entscheidung
 
@@ -104,7 +104,9 @@ Kein Weg zurück auf eine ältere Version nach dieser Migration: Die Herkunft `r
 | Konstante | `AKTIVER_LAUF_JE_BAUM_INDEX` (wird zu `lauf_aktiv`)                                                                                                                 | `packages/db/src/repo/fehler.ts`      |
 | Typ       | `Auftrag`, `AuftragId`, `AuftragEreignis`, `AuftragZuschlag`                                                                                                        | `packages/db/src/schema/auftraege.ts` |
 
-Im Index von `@paibot/db` als `repo.auftraege` (`packages/db/src/repo/index.ts`). Die Aktionen des Tors stehen in der Tor-Fassung 5 (`packages/shared/src/tor-fassung-5.ts#AUFTRAG_ACTION_SHAPES`); es gibt noch keine Route.
+Im Index von `@paibot/db` als `repo.auftraege` und `repo.faeden` (`packages/db/src/repo/index.ts`, `packages/db/src/repo/faeden.ts`). Die Aktionen des Tors stehen in der Tor-Fassung 5 (`packages/shared/src/tor-fassung-5.ts#AUFTRAG_ACTION_SHAPES`). Die Routen, die sie benutzen, stehen in [Teamchat (Entwickler)](teamchat.md): Faden anlegen, Nachricht im Faden, Kopf lesen, Faden stoppen.
+
+Der Folge-Auftrag entsteht mit einer eigenen Funktion, nicht mit `anlegen`: `packages/db/src/repo/auftraege.ts#folgeAnlegenBedingt` schreibt ihn in **einer** bedingten Anweisung (Not-Aus aus, gleiche Epoche, Wurzel offen, Empfänger nicht pausiert) und liefert `undefined`, wenn eine der vier Bedingungen nicht gilt.
 
 ## Sicherheit
 
@@ -134,7 +136,7 @@ PAIBOT_TEST_DATABASE_URL=postgres://… pnpm --filter @paibot/db exec vitest run
 
 ## Bekannte Schwächen
 
-- **Noch kein Aufrufer:** Kein Lauf legt heute Aufträge an; Worker und Web-App nutzen die neuen Spalten noch nicht. Bis dahin bleiben alle neuen Spalten der bestehenden Zeilen leer.
+- **Nur Fäden legen Aufträge an:** Im Chat mit einem einzelnen Bot bleiben `runs.auftrag_id` und die übrigen neuen Spalten leer, ebenso bei allen Zeilen von vor dem Update. Pais Aufträge an ein Team (`rueckmeldung`, Stabschef) gibt es noch nicht.
 - **Zurückgeben einer fertigen Wurzel:** Die Datenbank erlaubt `fertig` → `arbeitet` für jede Wurzel mit einem neuen Lauf, ohne die Entscheidung `auftrag.zurueckgeben` selbst zu prüfen. Das prüft der Server, bevor er den Lauf anlegt.
 - **Herkunft im Vertrag:** `vorschlag` hat im Vertrag noch kein eigenes Wort und erscheint ohne Herkunft (`packages/db/src/repo/abbildung.ts#herkunftImVertrag`).
 - **Faden-Antworten ohne Autor:** Ältere Antworten in Fäden haben keinen Autor; die Pflicht gilt nur für neue Zeilen.

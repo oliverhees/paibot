@@ -10,7 +10,9 @@ Seit:      2026-11-21
 
 # Teamchat: Regeln für Teams – für Entwickler
 
-**Anwender-Doku:** keine eigene Seite. Dieser Stand enthält nur reine Funktionen ohne Oberfläche und ohne Anschluss an Datenbank, Worker oder Lauf-Steuerung. Die Anwender-Seite entsteht mit der Funktion, die sie benutzt.
+**Anwender-Doku:** [Teamchat: der Faden](../funktion-teamchat.md).
+
+Die Seite hat zwei Teile: zuerst die reinen Raum-Regeln (`packages/agents/src/raum/`, ohne Datenbank, ohne Uhr, ohne Modell), danach ab „Der Faden“ der Weg, auf dem Web-App und Worker sie benutzen.
 
 ## Zweck und Entscheidung
 
@@ -36,7 +38,7 @@ Entscheidungen, die im Code belegt sind:
 | `packages/agents/src/raum/verlauf.ts`      | `baueRaumVerlauf`: Beiträge anderer Bots als fremde Beiträge mit Namen, Lauf-Kennung und Kennzeichen                 |
 | `packages/agents/src/raum/index.ts`        | Sammelexport innerhalb des Ordners                                                                                   |
 
-Die Funktionen sind nicht aus `packages/agents/src/index.ts` exportiert und werden außerhalb des Ordners noch nicht aufgerufen. Die Typen sind eigene Typen des Ordners; es gibt keinen Import aus `packages/shared`.
+Die Typen sind eigene Typen des Ordners; es gibt keinen Import aus `packages/shared`. Nach außen führt ein eigener Eingang `@paibot/agents/raum` (`packages/agents/package.json`): Die Web-App darf nur diesen importieren, nicht `@paibot/agents` im Ganzen (Regel in `biome.json`). Der Worker ruft die Regeln über `packages/agents/src/faden/weiter.ts` auf, nicht einzeln.
 
 ### Feste Zeilen (`erkenneZeilen`)
 
@@ -63,9 +65,33 @@ Jeder Wunsch mit Ziel trägt einen Fakt `weg` mit festem Code (`WegCode`): erlau
 
 Je Auftragsbaum arbeitet genau einer (`packages/agents/src/raum/regeln.ts#ermittleNaechstenSchritt`): Not-Aus und abgebrochene Wurzel stoppen alles, ein laufender Lauf lässt warten, ein fehlgeschlagener oder abgebrochener Lauf stoppt die Kette. Nach einem Mitglied geht der Stab an den Geber zurück (bei einer Bitte an den Bittenden; vorher kommt das nächste Mitglied eines Fächers). Endet die Leitung ohne gültige Zeile, geht der Stab an die Person, nicht wieder an die Leitung. `bewerteBesitzerNachricht` liefert, ob eine Nachricht der Person eine neue Wurzel beginnt (außer sie beantwortet eine offene Frage); `ermittleSammelAusloeser` sagt, wann ein Fächer gesammelt wird (alle im Endzustand oder Frist abgelaufen, nie nach Not-Aus oder nach dem Stoppen des Eltern-Fadens).
 
+## Der Faden: wer die Regeln aufruft
+
+Ein Faden ist eine Unterhaltung der Art `faden` (Team statt Bot, mit Zettel). Jeder Schritt darin ist ein Lauf unter einem Auftrag; alle Aufträge eines Schreibens hängen an einer Wurzel. Der Weg einmal durch:
+
+| Nr. | Wo                                       | Was geschieht                                                                                                                                                                                                                                                     |
+| --- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | `apps/web/src/lib/faden/anlegen.ts`      | `POST /api/teams/:id/faeden`: Tor-Aktion `faden.anlegen` mit dem Abdruck des Zettels, dann `repo.faeden.anlegen`. Die Abnahme-Art kommt aus dem Team.                                                                                                             |
+| 2   | `apps/web/src/lib/faden/senden.ts`       | Deine Nachricht: `bestimmeAntworter` und `bewerteBesitzerNachricht` entscheiden, wer antwortet und ob eine neue Wurzel beginnt. Danach in EINER Transaktion: Nachricht, alter Baum `abgebrochen` (Grund `besitzer_uebernimmt`), neue Wurzel, Lauf, Warteschlange. |
+| 3   | `packages/agents/src/run/kontext.ts`     | Der Lauf im Faden: Verlauf über `baueRaumVerlauf` mit Autor je Beitrag, `untrustedInput` als ODER aus Lauf, Wurzel und Faden, Fakten aus `packages/agents/src/run/auftrag-fakten.ts` und `messeAuftragsGrenzen`.                                                  |
+| 4   | `packages/agents/src/run/schleife.ts`    | Im Faden bietet der Lauf keine Werkzeuge an; der Abschluss-Grund des Motors wird in derselben Transaktion gespeichert, die den Lauf schließt.                                                                                                                     |
+| 5   | `packages/agents/src/faden/weiter.ts`    | Nach dem Lauf, im Handler des Workers (`apps/worker/src/lauf.ts`): `erkenneZeilen` auf dem gespeicherten End-Text, eine Übergabe durchs Tor (`auftrag.uebergeben`), `ermittleNaechstenSchritt`, dann der Folge-Lauf oder der Stab an dich.                        |
+| 6   | `packages/agents/src/faden/nachholen.ts` | Im Aufräum-Takt des Workers (`apps/worker/src/worker.ts`): Fäden, deren Lauf seit über einer Minute beendet ist, ohne dass es weiterging, werden mit demselben Schritt fortgesetzt.                                                                               |
+| 7   | `apps/web/src/lib/faden/kopf.ts`         | `GET /api/unterhaltungen/:id/faden`: Stand, Staffelstab und „unterbrochen“ – gerechnet aus derselben Abfrage (`repo.faeden.unterbrochene`), mit der der Worker nachholt.                                                                                          |
+| 8   | `apps/web/src/lib/faden/stoppen.ts`      | `POST /api/unterhaltungen/:id/stoppen`: der ganze Baum dieses Fadens endet (Grund `besitzer_stoppt`), der Stab geht an dich; andere Fäden laufen weiter.                                                                                                          |
+| 9   | `apps/web/src/lib/notaus/notaus.ts`      | Not-Aus: Transaktion 1 schaltet den Schalter (Trigger erhöht die Epoche), Transaktion 2 bricht die offenen Aufträge aller Fäden ab (Grund `notaus`).                                                                                                              |
+
+Entscheidungen auf diesem Weg:
+
+- **Der Folge-Lauf entsteht in einer einzigen bedingten Anweisung** (`packages/db/src/repo/auftraege.ts#folgeAnlegenBedingt`): Not-Aus aus **und** gleiche Epoche **und** Wurzel offen **und** Empfänger nicht pausiert stehen in der `insert … select`-Anweisung selbst. Geprüft-dann-geschrieben gäbe ein Fenster, in dem der Not-Aus dazwischenkommt; den Teil-Index „ein aktiver Lauf je Auftragsbaum“ gibt es zusätzlich.
+- **Die Kennung der Entscheidung ist abgeleitet, nicht gespeichert** (`packages/shared/src/id.ts#abgeleiteteId` über Antwort und Zeilennummer). Läuft `fadenWeiter` nach einem Absturz ein zweites Mal, entsteht dieselbe Kennung, und es bleibt bei genau einem Folge-Lauf. Eine eigene Spalte hätte eine Migration gebraucht, die diese Aufgabe nicht anfasst.
+- **`fadenWeiter` läuft im Handler, nie im Lauf.** Solange der Lauf offen ist, lehnt das Tor jede Übergabe mit `lauf_aktiv` ab.
+- **„Unterbrochen“ wird gerechnet, nicht gespeichert** (`apps/web/src/lib/faden/kopf.ts`): Es gibt keinen zweiten Ort, der vom Stand der Aufträge abweichen könnte, und die Anzeige nennt genau die Fäden, die der Worker gleich fortsetzt.
+- **Was das Tor nicht erlaubt, gilt als „keine Zeile“**: Der Stab geht dann zurück, statt dass der Faden stockt (`packages/agents/src/faden/weiter.ts#fadenWeiter`).
+
 ## Datenmodell und Migrationen
 
-Keine eigenen Tabellen. Die Funktionen bekommen ihre Eingaben als Werte; die Liste der Aufträge für `packages/agents/src/raum/zaehlen.ts` ist ein Typ (`AuftragsEintrag`), keine Tabelle. Keine Migration.
+Keine eigenen Tabellen und keine eigene Migration. Die Raum-Regeln bekommen ihre Eingaben als Werte; die Liste der Aufträge für `packages/agents/src/raum/zaehlen.ts` ist ein Typ (`AuftragsEintrag`), keine Tabelle. Der Faden benutzt die Tabellen aus Migration `packages/db/drizzle/0020_auftraege.sql` – `auftraege`, `faeden`, die neuen Spalten an `messages` und `runs` – über `packages/db/src/repo/faeden.ts` und `packages/db/src/repo/auftraege.ts` ([Datenbank für Aufträge](auftraege.md)).
 
 ## Schnittstellen
 
@@ -80,7 +106,21 @@ Keine eigenen Tabellen. Die Funktionen bekommen ihre Eingaben als Werte; die Lis
 | Funktion | `zaehleBitten`              | `packages/agents/src/raum/zaehlen.ts` |
 | Funktion | `zaehleBreite`              | `packages/agents/src/raum/zaehlen.ts` |
 
-Keine Aktion, keine Route, kein Ereignis.
+Dazu für den Faden:
+
+| Art      | Name                                                           | Datei                                       |
+| -------- | -------------------------------------------------------------- | ------------------------------------------- |
+| Funktion | `fadenWeiter`                                                  | `packages/agents/src/faden/weiter.ts`       |
+| Funktion | `fadenNachholen`                                               | `packages/agents/src/faden/nachholen.ts`    |
+| Funktion | `ladeFadenLage`                                                | `packages/agents/src/faden/lage.ts`         |
+| Funktion | `auftragFakten`                                                | `packages/agents/src/run/auftrag-fakten.ts` |
+| Route    | `POST /api/teams/:id/faeden` (`fadenAnlegen`, `faden.anlegen`) | `apps/web/src/lib/faden/anlegen.ts`         |
+| Route    | `POST /api/unterhaltungen/:id/nachrichten` im Faden            | `apps/web/src/lib/faden/senden.ts`          |
+| Route    | `GET /api/unterhaltungen/:id/faden` (`fadenKopf`, ohne Tor)    | `apps/web/src/lib/faden/kopf.ts`            |
+| Route    | `POST /api/unterhaltungen/:id/stoppen` (`auftrag.abbrechen`)   | `apps/web/src/lib/faden/stoppen.ts`         |
+| Aktion   | `auftrag.uebergeben` (einzige Aktion, die ein Bot auslöst)     | `packages/agents/src/faden/weiter.ts`       |
+
+Alle Routen stehen in `apps/web/src/lib/routen.ts`. Eigene Ereignisse kommen nicht dazu; ein Lauf im Faden schreibt dieselben wie ein Lauf im Chat.
 
 ## Sicherheit
 
@@ -89,7 +129,15 @@ Keine Aktion, keine Route, kein Ereignis.
 - Namen werden nie geraten: gleiche Namen sind mehrdeutig, ähnlich aussehende Zeichen treffen niemanden (`packages/agents/src/raum/zeilen.ts#suche`, `packages/agents/src/raum/namen.ts#aehnlichkeitsForm`).
 - Gezählt wird aus der Liste der Aufträge, nie aus einem Zähler am Knoten; eine neue `@Name:`-Übergabe der Leitung zählt wie eine Rückgabe (`packages/agents/src/raum/zaehlen.ts#zaehleAuftraegeJeMitglied`). Bitten und vom Server angelegte Aufträge (`rueckkehr`, `sammeln`, `rueckmeldung`) zählen nicht mit.
 - Beiträge anderer Bots gehen als gekennzeichnete, zitierte Beiträge mit Namen ans Modell, mit Lauf-Kennung und Kennzeichen „enthält fremden Text“ (`packages/agents/src/raum/verlauf.ts#baueRaumVerlauf`).
-- Der Besitzer-Akteur kommt in diesen Dateien nicht vor; sie rufen das Tor nicht auf.
+- Der Besitzer-Akteur kommt in den Dateien unter `packages/agents/src/raum/` nicht vor; sie rufen das Tor nicht auf.
+
+Für den Faden kommt dazu:
+
+- **Kein Werkzeug im Faden** (`packages/agents/src/run/schleife.ts`): Ein Lauf im Faden bietet dem Modell keine Werkzeuge an, auch wenn der Bot welche hätte.
+- **Das Kennzeichen „aus fremden Inhalten“ geht nie verloren:** Der Lauf übernimmt es als ODER aus dem gespeicherten Wert des Laufs, „belastet“ der Wurzel und „belastet“ des Fadens (`packages/agents/src/run/kontext.ts`); die Datenbank nimmt „belastet“ nie zurück.
+- **Der Not-Aus wirkt über die Epoche**, nicht nur über den Schalter: Nach dem Aufheben startet kein Auftrag von vorher mehr (`apps/web/src/lib/notaus/notaus.ts`, Trigger `runs_auftrag`).
+- **Eine Entscheidung je Zeile:** Die abgeleitete Kennung sorgt dafür, dass ein zweiter Durchlauf nach einem Absturz dieselbe Entscheidung trifft und keinen zweiten Lauf anlegt.
+- **Stoppen trifft nur einen Faden**, der Not-Aus alle (`apps/web/src/lib/faden/stoppen.ts`, `apps/web/src/lib/notaus/notaus.ts`).
 
 ## Tests
 
@@ -102,15 +150,36 @@ Keine Aktion, keine Route, kein Ereignis.
 | `packages/agents/src/raum/verlauf.test.ts`                                           | Verlauf mit fremden Beiträgen                                                                                                            |
 | `packages/agents/src/raum/grenzen.test.ts`, `packages/agents/src/raum/kreis.test.ts` | Fakten zu Grenzen und Kreis                                                                                                              |
 
+Für den Faden:
+
+| Test                                                                                    | Prüft                                                                                                                                                                      |
+| --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/agents/src/faden/weiter.test.ts`                                              | Folge-Lauf nur bei ausgeschaltetem Not-Aus, gleicher Epoche, offener Wurzel und nicht angehaltenem Empfänger; Stab zurück an dich; nach einem Absturz genau ein Folge-Lauf |
+| `packages/agents/src/faden/nachholen.test.ts`                                           | Nachholen im Takt: nur Fäden ohne aktiven Lauf, deren letzter Lauf seit über einer Minute beendet ist                                                                      |
+| `packages/agents/src/run/faden-lauf.test.ts`, `packages/agents/src/run/kontext.test.ts` | Lauf im Faden: Raum-Verlauf mit Autor, Kennzeichen bleibt, keine Werkzeuge, Fakten des Auftrags                                                                            |
+| `packages/agents/src/run/auftrag-fakten.test.ts`                                        | Fakten `conversationKind`, `botHatAuftrag`, `auftragArt` und die Grenzen des Baums                                                                                         |
+| `packages/agents/src/run/schleife.test.ts`                                              | Abschluss-Grund des Motors wird mit dem Lauf gespeichert, auch wenn er scheitert oder abgebrochen wird                                                                     |
+| `apps/web/src/lib/faden/senden.test.ts`                                                 | ohne `@` die Leitung, mit `@A @B` nacheinander, nur ungültige Namen → niemand mit festem Hinweis; neue Wurzel bzw. Antwort auf eine offene Frage                           |
+| `apps/web/src/lib/faden/stoppen.test.ts`, `apps/web/src/lib/faden/notaus.test.ts`       | Stoppen je Faden (ganzer Baum, andere Fäden laufen weiter); Not-Aus mit Haltepunkt zwischen den beiden Transaktionen                                                       |
+| `apps/web/src/lib/faden/kopf.test.ts`                                                   | Kopf des Fadens: Stand, Stab, gerechnete Unterbrechung samt festem Hinweis                                                                                                 |
+| `apps/web/src/lib/chat/aktionen.test.ts`                                                | „Neu erzeugen“ im Faden wird abgelehnt                                                                                                                                     |
+| `apps/worker/src/lauf.test.ts`, `apps/worker/src/worker.test.ts`                        | `fadenWeiter` im Handler nach dem Lauf, `fadenNachholen` im Aufräum-Takt                                                                                                   |
+| `tools/e2e/src/e2e.mjs`                                                                 | Schritte „Faden“: du → Leitung → Mitglied → Leitung → du im Produktions-Build mit echtem Worker                                                                            |
+
 Ausführen:
 
 ```bash
-pnpm --filter @paibot/agents exec vitest run src/raum
+pnpm --filter @paibot/agents exec vitest run src/raum src/faden src/run
+pnpm --filter @paibot/web exec vitest run src/lib/faden
+pnpm e2e
 ```
 
 ## Bekannte Schwächen
 
-- Die Funktionen sind noch nirgends angeschlossen; Abschluss-Grund und Lauf-Status müssen vom Lauf-Code gespeichert und übergeben werden (`messages` hat keine Spalte für den Abschluss-Grund, `packages/db/src/schema/unterhaltungen.ts`).
+- **Eine Zeile je Antwort:** `packages/agents/src/faden/weiter.ts` wertet nur den ersten Wunsch aus; der Fächer (mehrere Mitglieder auf einmal) und das Sammeln der Ergebnisse fehlen noch, `wartendeFaecher` ist dort fest leer.
+- **Keine Anleitung für die Bots:** Dass ein Modell die feste Zeile von selbst schreibt, steht in keiner Anweisung; gelesen und geprüft wird sie schon. Der Ende-zu-Ende-Lauf benutzt dafür eine feste Zeile aus dem Drehbuch des Test-Anbieters.
+- **Keine Oberfläche:** Fäden lassen sich nur über die Routen anlegen, lesen und stoppen; der Baustein `packages/ui/src/faden/Kopf.tsx` zeigt bisher nur die Vorschau unter `/_komponenten/faden`.
+- **Der Abschluss-Grund steht am Lauf, nicht an der Nachricht** (`runs.finish_reason`, `packages/db/src/schema/unterhaltungen.ts`). Wer Zeilen einer Antwort erkennen will, muss den Lauf dazu laden.
 - HTML wird mit einfachen Mustern gefunden, nicht mit dem Markdown-Parser der Anzeige: Jedes `<` vor einem Buchstaben, `/`, `!` oder `?` außerhalb von Code zählt, auch in Fließtext wie `a<b`; ein mit Backslash entwertetes `\<b>` zählt ebenfalls. Das ist streng und sicher, kann aber eine harmlose Antwort verwerfen.
 - Antworten mit `\r\n` ergeben keine Wünsche, auch wenn ein Anbieter sie so liefert.
 - Beim Bereinigen des Zettels fallen auch Zeichen wie der Zero-Width-Joiner weg; zusammengesetzte Emoji im Zettel werden dadurch getrennt.

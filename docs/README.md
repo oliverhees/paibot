@@ -31,6 +31,7 @@ Für jeden Teil von PaiBot gibt es einen eigenen Doku-Teil. Die Doku wächst Fun
 | Belege                                 | [funktion-belege.md](funktion-belege.md)                                 | vorhanden, mit Bildern                      |
 | Das Tor und die Regeln                 | [funktion-tor.md](funktion-tor.md)                                       | vorhanden, mit Bildern                      |
 | Datenbank für Teams (A)                | [funktion-datenbank-teams-a.md](funktion-datenbank-teams-a.md)           | vorhanden, ohne Oberfläche                  |
+| Teamchat: der Faden                    | [funktion-teamchat.md](funktion-teamchat.md)                             | vorhanden, ohne Oberfläche                  |
 | Datenbank (Abgleich-Klasse je Tabelle) | [entwickler/datenbank.md](entwickler/datenbank.md)                       | vorhanden (Vertrag, ohne Oberfläche)        |
 | Fertige Apps                           | [funktion-fertige-apps.md](funktion-fertige-apps.md)                     | vorhanden, ohne Oberfläche                  |
 | Einstellungen und Info                 | [funktion-einstellungen.md](funktion-einstellungen.md)                   | vorhanden, mit Bildern                      |
@@ -77,6 +78,8 @@ Nach Themen geordnet, ohne Anspruch auf Vollständigkeit; die Seiten in der Tabe
 - **Eigener Anbieter in der Oberfläche:** OpenAI-kompatible Anbieter anlegen, ändern und entfernen, auch auf deinem Rechner ([Anbieter und Modelle](funktion-anbieter-und-modelle.md)).
 - **Chat-Eingabe:** Nach dem Senden bleibt der Cursor im Feld; die Leiste zeigt schon die Plätze für geplante Funktionen (gesperrt, „kommt später“). Dazu Suche in allen Unterhaltungen, Unterhaltung als Datei sichern und Antwort neu erzeugen ([Chat](funktion-chat.md)).
 - **Seitenleiste mit Menü „Du“:** Unten links stehen die Werkzeuge (Belege, Regeln, Datenschleuse, Modell und Anbieter, Apps), ein- und ausklappbar. Der Knopf „Du“ öffnet Zugang, Einstellungen, Neuigkeiten, Hilfe (Dokumentation, Roadmap, Selbsttest), Info und Abmelden ([Einstellungen und Info](funktion-einstellungen.md)).
+
+- **Faden im Team:** Eine Aufgabe eines Teams läuft als Faden: Ohne `@` antwortet die Leitung, mit `@Name` die Genannten nacheinander; es arbeitet immer nur ein Bot, der Staffelstab kommt zu dir zurück, und deine nächste Nachricht übernimmt. Noch ohne eigene Seite ([Teamchat: der Faden](funktion-teamchat.md)).
 
 **Belege und Tor**
 
