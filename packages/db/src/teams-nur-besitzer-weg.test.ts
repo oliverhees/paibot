@@ -147,7 +147,9 @@ describe("Bots, Teams, Entwürfe und Fäden: nur der Besitzer-Weg schreibt", () 
   it("erkennt Schreibfunktionen, Tabellen-Objekte und ignoriert Kommentare und Lesen", () => {
     expect(verbotenes("await repo.bots.remove(db, id);")).toEqual(["repo.bots.remove"]);
     expect(verbotenes("await repo.bots.create(db, x);")).toEqual(["repo.bots.create"]);
-    expect(verbotenes("await repo.entwuerfe.anwenden(db, e);")).toEqual(["repo.entwuerfe.anwenden"]);
+    expect(verbotenes("await repo.entwuerfe.anwenden(db, e);")).toEqual([
+      "repo.entwuerfe.anwenden",
+    ]);
     expect(verbotenes("await repo.teams.create(db, x);")).toEqual(["repo.teams.create"]);
     expect(verbotenes("repo.faeden.insert(tx, k)")).toEqual(["repo.faeden.insert"]);
     // Ein Name, den niemand aufgenommen hat, ist verboten – auch ein lesend klingender.
