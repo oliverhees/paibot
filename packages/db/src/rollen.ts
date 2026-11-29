@@ -57,7 +57,7 @@ export const APP_DEFAULT_TABLE_RIGHTS = "select, insert, update, delete";
  *   Löschen ab; gelöscht wird nur mit dem Auftrag).
  * - Diese Rechte gelten für die Web-App. Der Worker hat eine eigene Rolle (`WORKER_TABLE_RIGHTS`),
  *   die `bots`, `teams`, `team_entwuerfe`, `team_anlagen` und `faden_punkte` nur liest und an
- *   `faeden` nur Stand, Stab und Belastung ändert. Zusätzlich prüft ein Quelltext-Test, dass Worker
+ *   `faeden` nur Stand, Stab, Belastung und Zeit ändert. Zusätzlich prüft ein Quelltext-Test, dass Worker
  *   und Lauf-Steuerung die Schreibfunktionen dafür nicht aufrufen (`teams-nur-besitzer-weg.test.ts`).
  * - `runs`: lesen, anlegen, fortschreiben; gelöscht wird nur mit der Unterhaltung (sonst verschwänden
  *   mit einem Lauf auch seine Werkzeug-Aufrufe).
@@ -124,7 +124,7 @@ export const APP_TABLE_RIGHTS: Readonly<Record<string, string>> = {
  * - `conversation_events`, `belege`, `app_tools`, `auftrag_ereignisse`, `auftrag_zuschlaege`: lesen
  *   und anhängen.
  * - `schleuse_zustand`: lesen und den Zustand der Datenschleuse melden.
- * - `faeden`: lesen, nur Stand, Staffelstab und „belastet“ ändern. Ziel, Abnahme, Herkunft und
+ * - `faeden`: lesen, nur Stand, Staffelstab, „belastet“ und Zeit ändern. Ziel, Abnahme, Herkunft und
  *   Entscheidung (Kopf-Felder des Besitzers) bleiben gesperrt, ebenso Anlegen und Löschen.
  * - Nur lesen: `apps`, `bot_app_grants`, `bots`, `faden_punkte`, `installation_keys`, `models`,
  *   `providers`, `rules`, `settings`, `team_anlagen`, `team_entwuerfe`, `teams`.
@@ -143,7 +143,7 @@ export const WORKER_TABLE_RIGHTS: Readonly<Record<string, string>> = {
   conversation_events: "select, insert",
   conversations: "select, update (last_message_at, updated_at)",
   faden_punkte: "select",
-  faeden: "select, update (stand, stab_bei, belastet)",
+  faeden: "select, update (stand, stab_bei, belastet, updated_at)",
   geraete: "",
   installation_keys: "select",
   messages: APP_TABLE_RIGHTS.messages ?? "select",
@@ -174,8 +174,12 @@ export const WORKER_READ_ONLY_TABLES = [
 /** Tabellen, die der Worker gar nicht sieht. */
 export const WORKER_HIDDEN_TABLES = ["owner", "sessions", "geraete", "rate_limits"] as const;
 
-/** Spalten von `faeden`, die der Worker ändern darf; alle anderen sind Kopf-Felder des Besitzers. */
-export const WORKER_FADEN_COLUMNS = ["stand", "stab_bei", "belastet"] as const;
+/**
+ * Spalten von `faeden`, die der Worker ändern darf; alle anderen sind Kopf-Felder des Besitzers.
+ * `updated_at` gehört dazu, weil jedes Update der Tabelle die Zeit mitschreibt (`$onUpdate` im
+ * Schema): Ohne das Recht an dieser einen Spalte scheitert jedes Schreiben an `faeden` mit `42501`.
+ */
+export const WORKER_FADEN_COLUMNS = ["stand", "stab_bei", "belastet", "updated_at"] as const;
 
 /** Tabellen, auf denen die App-Rolle weder ändern noch löschen noch leeren darf. */
 export const APPEND_ONLY_TABLES = [
