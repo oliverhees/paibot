@@ -14,6 +14,7 @@ import {
   type Auftrag,
   type AuftragId,
   type Database,
+  type GespeicherteZeilen,
   repo,
   type TEAM_ZUSAMMENARBEIT,
 } from "@paibot/db";
@@ -31,6 +32,7 @@ export interface FadenGrenzen {
   maxBreite: number;
   auftraegeJeMitglied: number;
   bittenJeAuftrag: number;
+  rueckfragenJeFaden: number;
   stabschefErlaubt: boolean;
   killSwitch: boolean;
 }
@@ -57,7 +59,17 @@ export interface BeendeterLauf {
   auftrag: Auftrag;
   wurzel: Auftrag;
   /** End-Antwort des Laufs; fehlt, wenn der Lauf keine hinterlassen hat. */
-  antwort?: { id: string; content: string; status: string; untrusted: boolean };
+  antwort?: {
+    id: string;
+    content: string;
+    status: string;
+    untrusted: boolean;
+    /**
+     * Die festen Zeilen, die beim Abschluss der Antwort erkannt und mit ihr gespeichert wurden
+     * (`zeilenFuerAntwort`); `null` bei älteren Antworten. `fadenWeiter` erkennt nie neu.
+     */
+    zeilen: GespeicherteZeilen | null;
+  };
 }
 
 /** Alles, was `fadenWeiter` über den Faden wissen muss. */
@@ -179,6 +191,7 @@ export async function ladeFadenLage(db: Database, runId: RunId): Promise<FadenLa
       maxBreite: einstellungen.maxBreite,
       auftraegeJeMitglied: einstellungen.auftraegeJeMitglied,
       bittenJeAuftrag: einstellungen.bittenJeAuftrag,
+      rueckfragenJeFaden: einstellungen.rueckfragenJeFaden,
       stabschefErlaubt: einstellungen.stabschefErlaubt,
       killSwitch: settings.killSwitch,
     },

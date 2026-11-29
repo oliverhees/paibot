@@ -12,7 +12,7 @@
  * @since     2026-11-29
  */
 
-import { type AuftragId, type Database, repo } from "@paibot/db";
+import { type AuftragId, type Database, type GespeicherterWunsch, repo } from "@paibot/db";
 import { type Gate, isGateDenied } from "@paibot/gate";
 import { type ActionRequest, botActor } from "@paibot/shared/aktionen";
 import { PaiBotError } from "@paibot/shared/fehler";
@@ -24,15 +24,13 @@ import {
   type RunId,
 } from "@paibot/shared/ids";
 import { LIMITS } from "@paibot/shared/konstanten";
+import { meldungPasstZurRolle } from "@paibot/shared/tor-fassung-5";
 import { zettelAbdruck, zettelBereinigen } from "@paibot/shared/zettel";
 import {
-  erkenneZeilen,
   ermittleNaechstenSchritt,
   messeAuftragsGrenzen,
   type NaechsterSchritt,
   type StabZeile,
-  type WegFakt,
-  type Wunsch,
   type ZielRolle,
   zaehleAuftraegeJeMitglied,
   zaehleBitten,
@@ -70,31 +68,14 @@ function ergebnisVon(status: string): "normal" | "fehlgeschlagen" | "abgebrochen
   return "fehlgeschlagen";
 }
 
-/** Die erste Zeile der Antwort, die für den Stab zählt; mehrere Zeilen kommen später dazu. */
-function ersterWunsch(lage: FadenLage): Wunsch | undefined {
-  const antwort = lage.lauf.antwort;
-  if (antwort === undefined) return undefined;
-  const ergebnis = erkenneZeilen({
-    text: antwort.content,
-    geber: { botId: lage.lauf.botId, rolle: lage.rolle },
-    mitglieder: lage.mitglieder,
-    leitungId: lage.leitungId,
-    abschluss: { laufStatus: lage.lauf.status, grund: lage.lauf.finishReason },
-    auftragArt: lage.lauf.auftrag.art,
-    conversationKind: "faden",
-    botIdsMitAuftrag: lage.baum
-      .filter((a) => a.wurzelId === lage.lauf.wurzel.id)
-      .map((a) => a.empfaengerBotId),
-  });
-  return ergebnis.wuensche[0];
-}
-
 /**
  * Ein Weg, dessen Ziel-Rolle das Tor kennt. `team_fremd` steht nur an einer Zeile `@Team …:`, und
  * die schreibt im Faden niemand: `waehleWeg` nennt sie dort `verboten_team_von_nicht_pai` und lässt
  * das Ziel leer. Die Fassung 5 führt die Rolle deshalb gar nicht (`ZIEL_ROLLEN`).
  */
-type TorWeg = Omit<WegFakt, "zielRolle"> & { readonly zielRolle: Exclude<ZielRolle, "team_fremd"> };
+type TorWeg = Omit<NonNullable<GespeicherterWunsch["weg"]>, "zielRolle"> & {
+  readonly zielRolle: Exclude<ZielRolle, "team_fremd">;
+};
 
 /**
  * Fakten der Aktion `auftrag.uebergeben`: alle aus der Datenbank, keiner aus dem Text. Die Länge
@@ -103,7 +84,8 @@ type TorWeg = Omit<WegFakt, "zielRolle"> & { readonly zielRolle: Exclude<ZielRol
  */
 function uebergabeFakten(
   lage: FadenLage,
-  wunsch: Wunsch,
+  zielBotId: BotId,
+  zielPausiert: boolean,
   weg: TorWeg,
   zettel: { chars: number; now: Date },
 ) {
@@ -128,7 +110,7 @@ function uebergabeFakten(
     lage.baum,
     lage.lauf.wurzel.id,
     lage.lauf.botId,
-    wunsch.ziel?.botId ?? "",
+    zielBotId,
     weg.art,
     lage.grenzen.auftraegeJeMitglied,
   );
@@ -153,7 +135,7 @@ function uebergabeFakten(
     trigger: lage.lauf.ausloeser,
     untrustedInput: lage.lauf.untrustedInput || lage.fadenBelastet,
     killSwitch: lage.grenzen.killSwitch,
-    toBotPaused: wunsch.ziel?.pausiert ?? true,
+    toBotPaused: zielPausiert,
     auftragOffen: !repo.auftraege.istEnde(lage.lauf.auftrag.status),
     zielHatAuftrag: weg.zielHatAuftrag ?? false,
     zielImPfad: weg.zielRolle === "selbst",
@@ -188,7 +170,7 @@ async function folgeLauf(
   deps: FadenWeiterDeps,
   lage: FadenLage,
   eingabe: {
-    art: "uebergabe" | "rueckkehr";
+    art: "uebergabe" | "rueckgabe" | "rueckkehr";
     parentAuftragId: AuftragId;
     botId: BotId;
     geber?: string;
@@ -214,7 +196,7 @@ async function folgeLaufAnlegen(
   deps: FadenWeiterDeps,
   lage: FadenLage,
   eingabe: {
-    art: "uebergabe" | "rueckkehr";
+    art: "uebergabe" | "rueckgabe" | "rueckkehr";
     parentAuftragId: AuftragId;
     botId: BotId;
     geber?: string;
@@ -321,16 +303,47 @@ async function stabAnBesitzer(
   deps: FadenWeiterDeps,
   lage: FadenLage,
   grund: string,
+  stand: "wartet_auf_dich" | "wartet_auf_abnahme" = "wartet_auf_dich",
 ): Promise<FadenWeiterErgebnis> {
   if (lage.lauf.auftrag.id !== lage.lauf.wurzel.id) {
     await auftragSchliessen(deps, lage, "fertig", grund);
   }
   await wurzelSetzen(deps, lage, "wartet_auf_dich", grund);
   await repo.faeden.standSetzen(deps.db, lage.lauf.conversationId, {
-    stand: "wartet_auf_dich",
+    stand,
     stabBei: repo.faeden.STAB_PERSON,
   });
   return { aktion: "stab_an_besitzer", grund };
+}
+
+/**
+ * Bei „fertig“ sind auch die noch offenen Aufträge auf dem Weg zur Wurzel erledigt (etwa der
+ * Auftrag, unter dem die Leitung eine Rückgabe schrieb: Er blieb offen, damit die Rückkehr an ihn
+ * anknüpft). Ohne das bräche `offeneAbbrechen` sie ab, und ein fertiger Baum sähe teilweise
+ * abgebrochen aus.
+ */
+async function vorfahrenFertig(deps: FadenWeiterDeps, lage: FadenLage, grund: string) {
+  const nach = new Map(lage.baum.map((a) => [a.id, a]));
+  let id = lage.lauf.auftrag.parentAuftragId;
+  for (let i = 0; id !== null && i <= lage.baum.length; i++) {
+    const eintrag = nach.get(id);
+    if (eintrag === undefined || eintrag.id === lage.lauf.wurzel.id) return;
+    const art = eintrag.art as Parameters<typeof repo.auftraege.canTransition>[0];
+    const stand = eintrag.status as Parameters<typeof repo.auftraege.canTransition>[1];
+    if (!repo.auftraege.istEnde(stand) && repo.auftraege.canTransition(art, stand, "fertig")) {
+      try {
+        await repo.auftraege.statusSetzen(deps.db, eintrag.id as AuftragId, {
+          von: stand,
+          nach: "fertig",
+          grund,
+          now: deps.now(),
+        });
+      } catch (fehler) {
+        if (!(fehler instanceof repo.StatuswechselError)) throw fehler;
+      }
+    }
+    id = eintrag.elternId as AuftragId | null;
+  }
 }
 
 /** Der Baum ist zu Ende: Auftrag und Wurzel schließen, der Faden wartet wieder auf dich. */
@@ -343,7 +356,10 @@ async function baumBeenden(
   await auftragSchliessen(deps, lage, fertig ? "fertig" : "abgebrochen", grund);
   // „Fertig“ gilt für den ganzen Baum: Erst die Wurzel schließen, dann den Rest abbrechen – sonst
   // bräche der Abbruch die Wurzel mit ab, und ein fertiger Faden sähe aus wie ein abgebrochener.
-  if (fertig) await wurzelSetzen(deps, lage, "fertig", grund);
+  if (fertig) {
+    await vorfahrenFertig(deps, lage, grund);
+    await wurzelSetzen(deps, lage, "fertig", grund);
+  }
   await repo.auftraege.offeneAbbrechen(deps.db, {
     grund,
     rootId: lage.lauf.wurzel.id,
@@ -360,9 +376,13 @@ async function baumBeenden(
  * Setzt den Faden nach dem Ende eines Laufs fort. Reihenfolge:
  *
  * 1. Lage in einem Lesestand laden. Kein Faden, kein Auftrag → nichts zu tun.
- * 2. Feste Zeilen der Antwort lesen (`erkenneZeilen`). Eine Übergabe geht durchs Tor
- *    (`auftrag.uebergeben`); lehnt es ab, zählt die Antwort als „keine Zeile“.
- * 3. `ermittleNaechstenSchritt` sagt, wer den Stab bekommt. Ein Folge-Lauf entsteht als **neuer**
+ * 2. Die festen Zeilen lesen, die **beim Abschluss der Antwort** erkannt und mit ihr gespeichert
+ *    wurden (`messages.zeilen`). Hier wird nie neu erkannt: Hätte sich zwischen dem Ende der
+ *    Antwort und diesem Handler ein Name geändert, entschiede sonst ein anderer Stand.
+ * 3. Jede Zeile bekommt genau eine Entscheidung des Tors mit Beleg: `@Name:` und `Zurück an
+ *    @Name:` als `auftrag.uebergeben` (Art `uebergabe` bzw. `rueckgabe`, auch verbotene Wege –
+ *    die lehnt V-40 ab), `Fertig:` als `auftrag.melden`.
+ * 4. `ermittleNaechstenSchritt` sagt, wer den Stab bekommt. Ein Folge-Lauf entsteht als **neuer**
  *    Lauf unter einem **neuen** Auftrag – nie als Fortsetzung des alten.
  *
  * Wirft nie wegen einer Entscheidung: Jeder Ausgang steht im Ergebnis. Geworfen wird nur, wenn die
@@ -385,18 +405,244 @@ export async function fadenWeiter(
     return fuehreSchrittAus(deps, lage, vorab);
   }
 
-  const wunsch = ersterWunsch(lage);
   let zeile: StabZeile = "keine";
-  if (wunsch?.art === "fertig") zeile = "fertig";
-  else if (wunsch?.art === "frage") zeile = "frage";
-  else if (wunsch?.weg != null && wunsch.ziel != null) {
-    // Die Übergabe ist der einzige Schritt, den ein Bot auslöst. Sie geht durchs Tor; was das Tor
-    // nicht erlaubt, gilt danach als „keine Zeile“ – der Stab geht dann zurück, statt zu stocken.
-    const ergebnis = await uebergeben(deps, lage, wunsch);
-    if (ergebnis !== undefined) return ergebnis;
+  for (const wunsch of lage.lauf.antwort?.zeilen?.wuensche ?? []) {
+    const ausgang = await zeileEntscheiden(deps, lage, wunsch);
+    if (ausgang.ergebnis !== undefined) return ausgang.ergebnis;
+    if (ausgang.zeile !== "keine") zeile = ausgang.zeile;
   }
-
   return fuehreSchrittAus(deps, lage, naechsterSchritt(lage, zeile));
+}
+
+/** Was eine einzelne Zeile bewirkt hat. */
+interface ZeilenAusgang {
+  readonly zeile: StabZeile;
+  /** Gesetzt, wenn die Zeile den Faden schon selbst weitergeführt hat. */
+  readonly ergebnis?: FadenWeiterErgebnis;
+}
+
+/**
+ * Wie eine gespeicherte Zeile in dieser Stufe wirkt. Bitte eines Mitglieds auf erlaubtem Weg und
+ * `Frage an dich:` kommen mit der nächsten Stufe: Sie gehen nicht durchs Tor, legen keinen Auftrag
+ * an und gelten als „keine Zeile“ (die Anzeige sagt das mit einem festen Hinweis). Eine Zeile
+ * `@Team …:` im Faden hat kein Ziel (nur Pai erreicht Teams, und nur aus seinem Chat); ohne Ziel
+ * gibt es keinen Auftrag, also auch nichts zu entscheiden.
+ */
+export function zeileInDieserStufe(
+  wunsch: GespeicherterWunsch,
+): "melden" | "uebergeben" | "spaeter" | "ohne_ziel" {
+  if (wunsch.art === "fertig") return "melden";
+  if (wunsch.art === "frage") return "spaeter";
+  if (wunsch.art === "bitte" && wunsch.weg?.inTabelle === true) return "spaeter";
+  if (wunsch.weg === null || wunsch.ziel === null || wunsch.weg.zielRolle === "team_fremd") {
+    return "ohne_ziel";
+  }
+  return "uebergeben";
+}
+
+async function zeileEntscheiden(
+  deps: FadenWeiterDeps,
+  lage: FadenLage,
+  wunsch: GespeicherterWunsch,
+): Promise<ZeilenAusgang> {
+  switch (zeileInDieserStufe(wunsch)) {
+    case "melden":
+      return melden(deps, lage, wunsch);
+    case "uebergeben":
+      return uebergeben(deps, lage, wunsch);
+    default:
+      return { zeile: "keine" };
+  }
+}
+
+/**
+ * Kennung der Entscheidung zu einer Zeile. Sie ist **abgeleitet**, nicht gewürfelt: aus der
+ * Nachricht, in der die Zeile steht, und ihrer Zeilennummer. Beides ist nach dem Abschluss
+ * unveränderlich (Trigger `messages_unveraenderlich`). Läuft `fadenWeiter` nach einem Absturz noch
+ * einmal über dieselbe Antwort, trägt die Aktion dieselbe Kennung und läuft in die eindeutigen
+ * Indizes (`belege_aktion_einmal`, `auftraege_einmal_je_entscheidung`) – es entsteht nie eine
+ * zweite. Die Anzeige findet über dieselbe Ableitung den Beleg zu jeder Zeile.
+ */
+export function zeilenAktionId(antwortId: string, zeile: number): Promise<ActionId> {
+  return abgeleiteteId("action", antwortId, String(zeile));
+}
+
+/** Ausgang einer Entscheidung, ob frisch getroffen oder aus dem Beleg eines früheren Gangs. */
+type Entschieden<T> =
+  | { readonly outcome: "allow"; readonly value: T }
+  | { readonly outcome: "deny"; readonly limits: readonly { name: string; result: string }[] }
+  | { readonly outcome: "fehler" };
+
+/**
+ * Entscheidet eine Aktion genau einmal. Ist sie zu dieser Kennung schon beurkundet (ein früherer
+ * Gang starb zwischen Beleg und Wirkung), gilt die alte Entscheidung: bei `allow` wird nur die
+ * Wirkung nachgeholt, sonst bleibt es bei der Ablehnung. Erst wenn nichts beurkundet ist, geht die
+ * Aktion durchs Tor.
+ *
+ * Das Tor beurkundet die Entscheidung in einer **eigenen** Transaktion, bevor es die Aktion
+ * ausführt (`packages/gate/src/gate.ts`). Ein zweiter Gang durchs Tor liefe in den eindeutigen
+ * Index `belege_aktion_einmal`, und der Faden käme nie wieder in Gang – deshalb diese Vorfrage.
+ */
+async function einmalEntscheiden<T, A extends "auftrag.uebergeben" | "auftrag.melden">(
+  deps: FadenWeiterDeps,
+  aktion: ActionRequest<A>,
+  fakten: Record<string, unknown>,
+  wirkung: () => Promise<T>,
+): Promise<Entschieden<T>> {
+  const beleg = await repo.belege.entscheidungZu(deps.db, aktion.actionId);
+  if (beleg !== undefined) {
+    if (beleg.body.type !== "decision") return { outcome: "fehler" };
+    if (beleg.body.decision.outcome !== "allow") {
+      return { outcome: "deny", limits: beleg.body.decision.limits };
+    }
+    return { outcome: "allow", value: await wirkung() };
+  }
+  try {
+    const { value } = await deps.gate.run(aktion, fakten as never, async () => ({
+      value: await wirkung(),
+      result: { status: "ok" as const },
+    }));
+    return { outcome: "allow", value };
+  } catch (fehler) {
+    if (isGateDenied(fehler)) return { outcome: "deny", limits: fehler.decision.limits };
+    // Ungültige Fakten oder eine Datenbank, die die Wirkung nicht zuließ: Der Lauf ist trotzdem zu
+    // Ende und die Antwort steht im Faden; es gilt „keine Zeile“.
+    if (fehler instanceof PaiBotError) return { outcome: "fehler" };
+    throw fehler;
+  }
+}
+
+/** Hat das Tor wegen G-43 abgelehnt (die Leitung hat diesem Mitglied genug Aufträge gegeben)? */
+function g43Verletzt(limits: readonly { name: string; result: string }[]): boolean {
+  return limits.some((l) => l.name === "auftraege_je_mitglied" && l.result === "verletzt");
+}
+
+/**
+ * `Fertig:` geht als Meldung durchs Tor (`auftrag.melden`, R-018). Nur ein `allow` macht die Zeile
+ * zu „fertig“; die Wirkung selbst (Baum schließen) folgt danach aus `ermittleNaechstenSchritt`.
+ * Ein Mitglied darf nicht `Fertig:` melden (`meldungPasstZurRolle`): Das Tor lehnt ab, und der
+ * Stab geht wie ohne Zeile an den Geber zurück.
+ */
+async function melden(
+  deps: FadenWeiterDeps,
+  lage: FadenLage,
+  wunsch: GespeicherterWunsch,
+): Promise<ZeilenAusgang> {
+  const antwortId = lage.lauf.antwort?.id;
+  if (antwortId === undefined) return { zeile: "keine" };
+  const auftrag = lage.lauf.auftrag;
+  const auftragOffen = !repo.auftraege.istEnde(auftrag.status);
+  const aktion: ActionRequest<"auftrag.melden"> = {
+    actionId: await zeilenAktionId(antwortId, wunsch.zeile),
+    type: "auftrag.melden",
+    actor: botActor(lage.lauf.botId),
+    target: {
+      conversationId: lage.lauf.conversationId,
+      runId: lage.lauf.runId,
+      botId: lage.lauf.botId,
+      auftragId: auftrag.id,
+    },
+  };
+  const ergebnis = await einmalEntscheiden(
+    deps,
+    aktion,
+    {
+      meldung: "fertig",
+      botRolle: lage.rolle,
+      meldungPasstZurRolle: meldungPasstZurRolle("fertig", lage.rolle),
+      botHatAuftrag: auftrag.botId === lage.lauf.botId && auftragOffen,
+      conversationKind: "faden",
+      auftragArt: auftrag.art,
+      auftragOffen,
+      untrustedInput: lage.lauf.untrustedInput || lage.fadenBelastet,
+      killSwitch: lage.grenzen.killSwitch,
+      // Rückfragen zählen erst mit der nächsten Stufe; an einer Meldung `fertig` entfällt G-44.
+      rueckfragenImFaden: 0,
+      maxRueckfragen: lage.grenzen.rueckfragenJeFaden,
+    },
+    async () => undefined,
+  );
+  return { zeile: ergebnis.outcome === "allow" ? "fertig" : "keine" };
+}
+
+/**
+ * Übergabe oder Rückgabe einer Zeile mit Ziel. Erlaubt das Tor, entsteht der Folge-Auftrag der
+ * passenden Art samt Lauf. Lehnt es wegen G-43 ab (die Leitung gab diesem Mitglied in dieser
+ * Wurzel schon so viele Aufträge, wie erlaubt sind), geht der Stab an dich: „Abnahme wartet auf
+ * dich“. Jede andere Ablehnung zählt als „keine Zeile“.
+ */
+async function uebergeben(
+  deps: FadenWeiterDeps,
+  lage: FadenLage,
+  wunsch: GespeicherterWunsch,
+): Promise<ZeilenAusgang> {
+  const weg = wunsch.weg;
+  const ziel = wunsch.ziel;
+  const antwortId = lage.lauf.antwort?.id;
+  if (weg === null || ziel === null || antwortId === undefined) return { zeile: "keine" };
+  if (weg.zielRolle === "team_fremd") return { zeile: "keine" };
+  const torWeg: TorWeg = { ...weg, zielRolle: weg.zielRolle };
+  // Der Zettel wurde beim Abschluss bereinigt gespeichert; noch einmal bereinigen ändert nichts
+  // und hält fest, dass Abdruck, gespeicherter Zettel und gemeldete Länge aus demselben Text
+  // entstehen: Ein Beleg, der einen anderen Zettel belegt als den gespeicherten, wäre keiner.
+  const zettel = zettelBereinigen(wunsch.zettel);
+  const art = weg.art === "rueckgabe" ? "rueckgabe" : "uebergabe";
+  const botId = ziel.botId as BotId;
+  const actionId = await zeilenAktionId(antwortId, wunsch.zeile);
+  // Steht der Auftrag zu dieser Entscheidung schon, lief `fadenWeiter` über dieselbe Antwort ein
+  // zweites Mal. Dann wird nicht erneut entschieden; der Stab liegt längst beim Empfänger.
+  const schon = await repo.auftraege.zuEntscheidung(deps.db, { actionId, art, botId });
+  if (schon !== undefined) {
+    return { zeile: "weitergegeben", ergebnis: { aktion: "nichts", grund: "schon_angelegt" } };
+  }
+  const aktion: ActionRequest<"auftrag.uebergeben"> = {
+    actionId,
+    type: "auftrag.uebergeben",
+    actor: botActor(lage.lauf.botId),
+    target: {
+      conversationId: lage.lauf.conversationId,
+      runId: lage.lauf.runId,
+      botId: lage.lauf.botId,
+      toBotId: botId,
+      auftragId: lage.lauf.auftrag.id,
+      zettelDigest: await zettelAbdruck(zettel),
+      teamId: lage.teamId,
+    },
+  };
+  const ergebnis = await einmalEntscheiden(
+    deps,
+    aktion,
+    // Ob der Empfänger angehalten ist, gilt wie jetzt, nicht wie beim Abschluss der Antwort.
+    uebergabeFakten(
+      lage,
+      botId,
+      lage.mitglieder.find((m) => m.id === botId)?.pausiert ?? true,
+      torWeg,
+      {
+        chars: Array.from(zettel).length,
+        now: deps.now(),
+      },
+    ),
+    // Der Auftrag des Gebers bleibt offen, damit die Rückkehr später an ihn anknüpfen kann.
+    () =>
+      folgeLauf(deps, lage, {
+        art,
+        parentAuftragId: lage.lauf.auftrag.id,
+        botId,
+        geber: botActor(lage.lauf.botId),
+        zettel,
+        ...(wunsch.fertigWenn === null ? {} : { fertigWenn: wunsch.fertigWenn }),
+        actionId,
+      }),
+  );
+  if (ergebnis.outcome === "allow") return { zeile: "weitergegeben", ergebnis: ergebnis.value };
+  if (ergebnis.outcome === "deny" && g43Verletzt(ergebnis.limits) && lage.rolle === "leitung") {
+    return {
+      zeile: "keine",
+      ergebnis: await stabAnBesitzer(deps, lage, "abnahme_wartet", "wartet_auf_abnahme"),
+    };
+  }
+  return { zeile: "keine" };
 }
 
 /** Fragt die Raum-Regel, wer den Stab bekommt – mit der Zeile, die die Antwort hergab. */
@@ -428,136 +674,6 @@ function geberBotIdVon(lage: FadenLage): string | null {
   // Eine Rückkehr trägt keinen Geber (der Server legt sie an); ihr Geber ist der des Eltern-Auftrags.
   const eltern = lage.baum.find((a) => a.id === lage.lauf.auftrag.parentAuftragId);
   return eltern?.geberBotId ?? null;
-}
-
-/**
- * Führt eine Übergabe aus, wenn das Tor sie erlaubt. `undefined` heißt: Es wurde nichts übergeben;
- * der Aufrufer entscheidet dann über `ermittleNaechstenSchritt` weiter.
- */
-async function uebergeben(
-  deps: FadenWeiterDeps,
-  lage: FadenLage,
-  wunsch: Wunsch,
-): Promise<FadenWeiterErgebnis | undefined> {
-  const weg = wunsch.weg;
-  const ziel = wunsch.ziel;
-  if (weg == null || ziel == null) return undefined;
-  // In dieser Fassung geht nur die Übergabe der Leitung an ein Mitglied. Bitte, Rückgabe und die
-  // Zeile an ein fremdes Team kommen mit der nächsten Aufgabe; bis dahin gelten sie als keine
-  // Zeile, und der Stab geht zurück, statt dass ein Auftrag der falschen Art entsteht.
-  if (weg.art !== "uebergabe" || weg.zielRolle === "team_fremd") return undefined;
-  const torWeg: TorWeg = { ...weg, zielRolle: weg.zielRolle };
-  // Abdruck, gespeicherter Zettel und gemeldete Länge entstehen aus demselben bereinigten Text:
-  // Ein Beleg, der einen anderen Zettel belegt als den gespeicherten, wäre keiner.
-  const zettel = zettelBereinigen(wunsch.zettel);
-  // Die Kennung der Entscheidung ist **abgeleitet**, nicht gewürfelt: aus der Nachricht, in der die
-  // Zeile steht, und ihrer Zeilennummer. Beides ist nach dem Abschluss unveränderlich (Trigger
-  // `messages_unveraenderlich`). Läuft `fadenWeiter` nach einem Absturz noch einmal über dieselbe
-  // Antwort, trägt die Übergabe dieselbe Kennung und läuft in die eindeutigen Indizes
-  // (`belege_aktion_einmal`, `auftraege_einmal_je_entscheidung`) – es entsteht nie eine zweite.
-  const actionId = await abgeleiteteId("action", lage.lauf.antwort?.id ?? "", String(wunsch.zeile));
-  // Steht der Auftrag zu dieser Entscheidung schon, lief `fadenWeiter` über dieselbe Antwort ein
-  // zweites Mal. Dann wird nicht erneut entschieden; der Stab liegt längst beim Empfänger.
-  const schon = await repo.auftraege.zuEntscheidung(deps.db, {
-    actionId,
-    art: "uebergabe",
-    botId: ziel.botId as BotId,
-  });
-  if (schon !== undefined) return { aktion: "nichts", grund: "schon_angelegt" };
-  const fertig = await nachEntscheidung(deps, lage, actionId, {
-    botId: ziel.botId as BotId,
-    zettel,
-    ...(wunsch.fertigWenn === null ? {} : { fertigWenn: wunsch.fertigWenn }),
-  });
-  if (fertig !== undefined) return fertig.ergebnis;
-  const aktion: ActionRequest<"auftrag.uebergeben"> = {
-    actionId,
-    type: "auftrag.uebergeben",
-    actor: botActor(lage.lauf.botId),
-    target: {
-      conversationId: lage.lauf.conversationId,
-      runId: lage.lauf.runId,
-      botId: lage.lauf.botId,
-      toBotId: ziel.botId as BotId,
-      auftragId: lage.lauf.auftrag.id,
-      zettelDigest: await zettelAbdruck(zettel),
-      teamId: lage.teamId,
-    },
-  };
-  try {
-    const { value } = await deps.gate.run(
-      aktion,
-      uebergabeFakten(lage, wunsch, torWeg, {
-        chars: Array.from(zettel).length,
-        now: deps.now(),
-      }),
-      async (permit) =>
-        // Der Auftrag des Gebers bleibt offen, damit die Rückkehr später an ihn anknüpfen kann.
-        ({
-          value: await folgeLauf(deps, lage, {
-            art: "uebergabe",
-            parentAuftragId: lage.lauf.auftrag.id,
-            botId: ziel.botId as BotId,
-            geber: botActor(lage.lauf.botId),
-            zettel,
-            ...(wunsch.fertigWenn === null ? {} : { fertigWenn: wunsch.fertigWenn }),
-            actionId: permit.actionId,
-          }),
-          result: { status: "ok" as const },
-        }),
-    );
-    return value;
-  } catch (fehler) {
-    // Das Tor hat abgelehnt (Grenze, Weg, fremde Inhalte) oder die Datenbank hat die Übergabe
-    // nicht zugelassen. Der Lauf ist trotzdem zu Ende und die Antwort steht im Faden. Es gilt
-    // danach „keine Zeile“, und der Stab geht zurück, statt dass der Faden stockt.
-    if (fehler instanceof PaiBotError || isGateDenied(fehler)) return undefined;
-    throw fehler;
-  }
-}
-
-/**
- * Zweiter Teil des Wiederanlauf-Schutzes, für das Loch zwischen Beleg und Auftrag.
- *
- * Das Tor beurkundet die Entscheidung in einer **eigenen** Transaktion, bevor es die Aktion
- * ausführt (`packages/gate/src/gate.ts`). Stirbt der Worker danach – oder scheitert die Aktion
- * selbst –, steht der Entscheidungs-Beleg, der Folge-Auftrag aber nicht. `zuEntscheidung` findet
- * dann nichts, und ein zweiter Gang durchs Tor liefe in den eindeutigen Index
- * `belege_aktion_einmal`: Der Faden käme nie wieder in Gang.
- *
- * Deshalb wird vorher gefragt, ob die Entscheidung zu dieser Kennung schon beurkundet ist:
- *
- * - **nicht beurkundet** (`undefined`): Es ist noch nichts entschieden; der Aufrufer geht wie
- *   immer durchs Tor.
- * - **beurkundet und erlaubt**: Die Entscheidung gilt weiter, ein zweites Mal wird nicht
- *   entschieden. Der Folge-Lauf entsteht aus ihr – und zwar wieder nur in der bedingten
- *   Anweisung: Not-Aus, Epoche, Wurzel und Empfänger prüft `folgeAnlegenBedingt` samt Trigger
- *   erneut. Lagen sie inzwischen anders, entsteht nichts.
- * - **beurkundet und abgelehnt**: Der erste Gang hat die Übergabe abgelehnt. Dann gilt wie damals
- *   „keine Zeile“, und der Stab geht zurück.
- */
-async function nachEntscheidung(
-  deps: FadenWeiterDeps,
-  lage: FadenLage,
-  actionId: ActionId,
-  eingabe: { botId: BotId; zettel: string; fertigWenn?: string },
-): Promise<{ ergebnis: FadenWeiterErgebnis | undefined } | undefined> {
-  const beleg = await repo.belege.entscheidungZu(deps.db, actionId);
-  if (beleg === undefined) return undefined;
-  if (beleg.body.type !== "decision" || beleg.body.decision.outcome !== "allow") {
-    return { ergebnis: undefined };
-  }
-  return {
-    ergebnis: await folgeLauf(deps, lage, {
-      art: "uebergabe",
-      parentAuftragId: lage.lauf.auftrag.id,
-      botId: eingabe.botId,
-      geber: botActor(lage.lauf.botId),
-      zettel: eingabe.zettel,
-      ...(eingabe.fertigWenn === undefined ? {} : { fertigWenn: eingabe.fertigWenn }),
-      actionId,
-    }),
-  };
 }
 
 /** Setzt um, was `ermittleNaechstenSchritt` vorgeschlagen hat. */
