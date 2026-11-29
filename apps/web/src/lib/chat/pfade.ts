@@ -16,6 +16,9 @@ export const CHAT_PFADE = {
   unterhaltung: (id: string) => `/api/unterhaltungen/${teil(id)}`,
   nachrichten: (id: string) => `/api/unterhaltungen/${teil(id)}/nachrichten`,
   schleuse: (id: string) => `/api/unterhaltungen/${teil(id)}/schleuse`,
+  faden: (id: string) => `/api/unterhaltungen/${teil(id)}/faden`,
+  abnehmen: (id: string) => `/api/unterhaltungen/${teil(id)}/abnehmen`,
+  zurueckgeben: (id: string) => `/api/unterhaltungen/${teil(id)}/zurueckgeben`,
   laufWerkzeuge: (id: string, laufId: string) =>
     `/api/unterhaltungen/${teil(id)}/laeufe/${teil(laufId)}/werkzeuge`,
   abbrechen: (id: string, laufId: string) =>

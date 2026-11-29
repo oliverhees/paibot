@@ -117,12 +117,14 @@ import type {
   UnterhaltungInfo,
   ZeileAnzeige,
 } from "../../../lib/chat/typen";
+import { abnahmeLeiste, type FadenStandWert } from "../../../lib/faden/abnahme-leiste";
 import { erkannteZeile } from "../../../lib/faden/zeilen-anzeige";
 import { regelImSatz } from "../../../lib/modelle/ansicht";
 import { antwortHerkunft } from "../../../lib/modelle/herkunft";
 import { ausweichKurz, euMarke, euSatz, kennzeichnungKurz } from "../../../lib/modelle/vorgabe";
 import { entwurfLesen, entwurfMerken } from "../../../lib/speicher";
 import { useConversationEvents } from "../../../lib/sse/use-conversation-events";
+import { AbnahmeLeiste } from "./AbnahmeLeiste";
 import { BelegeFlaeche } from "./BelegeFlaeche";
 import styles from "./chat.module.css";
 import { useChatAvatar } from "./useChatAvatar";
@@ -231,6 +233,8 @@ export function ChatSeite({
   );
   // Erkannte Zeilen unter den Antworten eines Fadens (nur Fäden eines Teams tragen welche).
   const [zeilen, setZeilen] = useState<Record<string, ZeileAnzeige[]>>(verlauf?.zeilen ?? {});
+  // Stand des Fadens für die Leiste der Abnahme (nur im Faden eines Teams).
+  const [fadenStand, setFadenStand] = useState<FadenStandWert | undefined>();
   // Der Kopf zeigt die Kennzeichnung nur, solange kein Lauf mit „Regel unbekannt“ endete.
   const kopfModell = useMemo(
     () => kopfModellVon(bereitschaft.modell, ansicht.eintraege),
@@ -334,6 +338,8 @@ export function ChatSeite({
     const zeitgeber = setTimeout(async () => {
       const r = await apiFetch<ChatVerlauf>("GET", CHAT_PFADE.nachrichten(id));
       if (aktiv && r.ok) setZeilen(r.daten.zeilen ?? {});
+      const k = await apiFetch<{ faden: { stand: FadenStandWert } }>("GET", CHAT_PFADE.faden(id));
+      if (aktiv && k.ok) setFadenStand(k.daten.faden.stand);
     }, ZEILEN_WARTEN_MS);
     return () => {
       aktiv = false;
@@ -534,6 +540,31 @@ export function ChatSeite({
     setAnsicht(abbruchZurueck);
     // Schon zu Ende: dann ist nichts mehr abzubrechen, die Ereignisse zeigen das Ergebnis.
     if (r.status !== 404) setFehler(r.fehler);
+  }
+
+  async function abnehmen() {
+    if (id === undefined) return;
+    setFehler(undefined);
+    const r = await apiFetch("POST", CHAT_PFADE.abnehmen(id));
+    if (!r.ok) {
+      setFehler(r.fehler);
+      return;
+    }
+    setFadenStand("fertig");
+    setAnsage(t("faden.abnahme.abgenommen"));
+  }
+
+  async function zurueckgeben(grund: string): Promise<boolean> {
+    if (id === undefined) return false;
+    setFehler(undefined);
+    ankleben.current = true;
+    const r = await apiFetch("POST", CHAT_PFADE.zurueckgeben(id), { grund });
+    if (!r.ok) {
+      setFehler(r.fehler);
+      return false;
+    }
+    setFadenStand("laufend");
+    return true;
   }
 
   async function neuErzeugen(antwortId: string): Promise<boolean> {
@@ -742,6 +773,9 @@ export function ChatSeite({
     [unterhaltung, ansicht.belege, zeitzone, botName, belegOffen],
   );
   useFlaeche(flaeche);
+
+  const abnahmeZustand =
+    istFaden && fadenStand !== undefined ? abnahmeLeiste(fadenStand) : undefined;
 
   // ---------- Verlauf ----------
   function antwortZeile(n: AnsichtNachricht): ReactNode {
@@ -1378,6 +1412,13 @@ export function ChatSeite({
             onAnfang={beispiel}
             eingabe={eingabeFeld}
             leer={text === ""}
+          />
+        )}
+        {abnahmeZustand && lauf === undefined && (
+          <AbnahmeLeiste
+            zustand={abnahmeZustand}
+            onAbnehmen={abnehmen}
+            onZurueckgeben={zurueckgeben}
           />
         )}
         <ChatEingabe
