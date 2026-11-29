@@ -80,5 +80,4 @@ pnpm --filter @paibot/db test
 ## Bekannte Schwächen
 
 - Keine Bedienung: Teams, Entwürfe und Fäden lassen sich nur über Tor und Datenbank anlegen; Seiten fehlen.
-- Eine Rolle für Web-App und Worker (siehe Sicherheit).
 - Einzelheiten und weitere Punkte: [Bots und Teams](bots-und-teams.md#bekannte-schwächen).

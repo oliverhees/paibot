@@ -21,7 +21,7 @@ PaiBot läuft als Docker-Compose-Stack: Postgres, der Einmal-Dienst für die Mig
 | `datenschleuse`     | nur mit Profil `schleuse`: maskiert Anfragen an das Modell | kein Port; nur der Worker erreicht sie         |
 | `schleuse-analyzer` | nur mit Profil `schleuse`: erkennt Namen, Orte, Nummern    | kein Port; nur die Datenschleuse erreicht ihn  |
 
-`migrate`, `web` und `worker` kommen aus demselben Image. Die Variable `PAIBOT_ROLE` (`migrate`, `web` oder `worker`) wählt, was startet. Nur `migrate` bekommt die Zugangsdaten des Tabellen-Besitzers (`DATABASE_MIGRATION_URL`); er beendet sich nach getaner Arbeit mit Exit 0. `web` und `worker` starten erst danach (`service_completed_successfully`) und bekommen nur die eingeschränkte Rolle der Datenbank (`DATABASE_URL`). Speicher-Grenzen: `PAIBOT_WEB_SPEICHER` (768m), `PAIBOT_WORKER_SPEICHER` (512m), `PAIBOT_MIGRATE_SPEICHER` (384m).
+`migrate`, `web` und `worker` kommen aus demselben Image. Die Variable `PAIBOT_ROLE` (`migrate`, `web` oder `worker`) wählt, was startet. Nur `migrate` bekommt die Zugangsdaten des Tabellen-Besitzers (`DATABASE_MIGRATION_URL`); er beendet sich nach getaner Arbeit mit Exit 0. `migrate` legt die beiden eingeschränkten Rollen an und setzt ihre Rechte: die App-Rolle (`DATABASE_URL`) und die Worker-Rolle (`DATABASE_WORKER_URL`). `web` und `worker` starten erst danach (`service_completed_successfully`); `web` bekommt nur `DATABASE_URL`, `worker` nur `DATABASE_WORKER_URL`. Speicher-Grenzen: `PAIBOT_WEB_SPEICHER` (768m), `PAIBOT_WORKER_SPEICHER` (512m), `PAIBOT_MIGRATE_SPEICHER` (384m).
 
 ## Lokal testen
 
