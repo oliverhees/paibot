@@ -16,7 +16,13 @@ import { type AuftragId, type Database, repo } from "@paibot/db";
 import { type Gate, isGateDenied } from "@paibot/gate";
 import { type ActionRequest, botActor } from "@paibot/shared/aktionen";
 import { PaiBotError } from "@paibot/shared/fehler";
-import { abgeleiteteId, type BotId, type ConversationId, type RunId } from "@paibot/shared/ids";
+import {
+  type ActionId,
+  abgeleiteteId,
+  type BotId,
+  type ConversationId,
+  type RunId,
+} from "@paibot/shared/ids";
 import { LIMITS } from "@paibot/shared/konstanten";
 import { zettelAbdruck, zettelBereinigen } from "@paibot/shared/zettel";
 import {
@@ -458,6 +464,12 @@ async function uebergeben(
     botId: ziel.botId as BotId,
   });
   if (schon !== undefined) return { aktion: "nichts", grund: "schon_angelegt" };
+  const fertig = await nachEntscheidung(deps, lage, actionId, {
+    botId: ziel.botId as BotId,
+    zettel,
+    ...(wunsch.fertigWenn === null ? {} : { fertigWenn: wunsch.fertigWenn }),
+  });
+  if (fertig !== undefined) return fertig.ergebnis;
   const aktion: ActionRequest<"auftrag.uebergeben"> = {
     actionId,
     type: "auftrag.uebergeben",
@@ -502,6 +514,50 @@ async function uebergeben(
     if (fehler instanceof PaiBotError || isGateDenied(fehler)) return undefined;
     throw fehler;
   }
+}
+
+/**
+ * Zweiter Teil des Wiederanlauf-Schutzes, für das Loch zwischen Beleg und Auftrag.
+ *
+ * Das Tor beurkundet die Entscheidung in einer **eigenen** Transaktion, bevor es die Aktion
+ * ausführt (`packages/gate/src/gate.ts`). Stirbt der Worker danach – oder scheitert die Aktion
+ * selbst –, steht der Entscheidungs-Beleg, der Folge-Auftrag aber nicht. `zuEntscheidung` findet
+ * dann nichts, und ein zweiter Gang durchs Tor liefe in den eindeutigen Index
+ * `belege_aktion_einmal`: Der Faden käme nie wieder in Gang.
+ *
+ * Deshalb wird vorher gefragt, ob die Entscheidung zu dieser Kennung schon beurkundet ist:
+ *
+ * - **nicht beurkundet** (`undefined`): Es ist noch nichts entschieden; der Aufrufer geht wie
+ *   immer durchs Tor.
+ * - **beurkundet und erlaubt**: Die Entscheidung gilt weiter, ein zweites Mal wird nicht
+ *   entschieden. Der Folge-Lauf entsteht aus ihr – und zwar wieder nur in der bedingten
+ *   Anweisung: Not-Aus, Epoche, Wurzel und Empfänger prüft `folgeAnlegenBedingt` samt Trigger
+ *   erneut. Lagen sie inzwischen anders, entsteht nichts.
+ * - **beurkundet und abgelehnt**: Der erste Gang hat die Übergabe abgelehnt. Dann gilt wie damals
+ *   „keine Zeile“, und der Stab geht zurück.
+ */
+async function nachEntscheidung(
+  deps: FadenWeiterDeps,
+  lage: FadenLage,
+  actionId: ActionId,
+  eingabe: { botId: BotId; zettel: string; fertigWenn?: string },
+): Promise<{ ergebnis: FadenWeiterErgebnis | undefined } | undefined> {
+  const beleg = await repo.belege.entscheidungZu(deps.db, actionId);
+  if (beleg === undefined) return undefined;
+  if (beleg.body.type !== "decision" || beleg.body.decision.outcome !== "allow") {
+    return { ergebnis: undefined };
+  }
+  return {
+    ergebnis: await folgeLauf(deps, lage, {
+      art: "uebergabe",
+      parentAuftragId: lage.lauf.auftrag.id,
+      botId: eingabe.botId,
+      geber: botActor(lage.lauf.botId),
+      zettel: eingabe.zettel,
+      ...(eingabe.fertigWenn === undefined ? {} : { fertigWenn: eingabe.fertigWenn }),
+      actionId,
+    }),
+  };
 }
 
 /** Setzt um, was `ermittleNaechstenSchritt` vorgeschlagen hat. */

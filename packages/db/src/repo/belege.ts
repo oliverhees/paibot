@@ -8,7 +8,7 @@
  * @since     2026-11-20
  */
 
-import type { ActionType, ConversationId, ReceiptEntry, ReceiptId } from "@paibot/shared";
+import type { ActionId, ActionType, ConversationId, ReceiptEntry, ReceiptId } from "@paibot/shared";
 import { and, asc, desc, eq, gte, lt } from "drizzle-orm";
 import type { Database } from "../client";
 import { belege } from "../schema";
@@ -60,6 +60,27 @@ export async function get(db: Database, id: ReceiptId): Promise<ReceiptEntry | u
 
 export async function getBySeq(db: Database, seq: number): Promise<ReceiptEntry | undefined> {
   const [row] = await db.select().from(belege).where(eq(belege.seq, seq));
+  return row === undefined ? undefined : toReceiptEntry(row);
+}
+
+/**
+ * Die beurkundete Entscheidung zu einer Aktions-Kennung, `undefined`, wenn es zu ihr noch keine
+ * gibt. Das Tor beurkundet die Entscheidung, **bevor** es die Aktion ausführt
+ * (`packages/gate/src/gate.ts`), und über `(action_id, entry_type)` liegt ein eindeutiger Index
+ * (`belege_aktion_einmal`): Zu einer Kennung gibt es genau eine Entscheidung, für immer.
+ *
+ * Wer eine Aktion mit abgeleiteter Kennung nach einem Absturz wiederholt, fragt deshalb zuerst
+ * hier: Steht die Entscheidung schon, wird nicht erneut entschieden – sonst liefe das zweite
+ * Beurkunden in den Index, und die Arbeit bliebe für immer liegen.
+ */
+export async function entscheidungZu(
+  db: Database,
+  actionId: ActionId,
+): Promise<ReceiptEntry | undefined> {
+  const [row] = await db
+    .select()
+    .from(belege)
+    .where(and(eq(belege.actionId, actionId), eq(belege.entryType, "decision")));
   return row === undefined ? undefined : toReceiptEntry(row);
 }
 

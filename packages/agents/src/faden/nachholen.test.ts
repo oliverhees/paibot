@@ -140,6 +140,49 @@ describe("fadenNachholen", () => {
     expect(env.warteschlange).toEqual([]);
   });
 
+  it("Absturz zwischen Entscheidungs-Beleg und Folge-Auftrag: der Faden kommt trotzdem weiter", async () => {
+    const env = await setup(sagt("@Ideen: Sammle Ideen zu Wiesen."));
+    const { auftrag, runId } = await env.faden.frage();
+    if (runId === undefined) throw new Error("kein Lauf");
+    expect(await executeRun(runId, env.deps, never())).toMatchObject({ status: "succeeded" });
+
+    // Der erste Versuch stirbt **nach** dem Beleg des Tors und **vor** dem Festschreiben des
+    // Folge-Auftrags: Das Einreihen ist der letzte Schritt in derselben Transaktion.
+    let platzt = true;
+    const stirbt: FadenWeiterDeps = {
+      ...env.deps2,
+      einreihen: {
+        lauf: async (job, tx) => {
+          if (platzt) throw new Error("Worker gestorben");
+          await env.deps2.einreihen.lauf(job, tx);
+        },
+      },
+    };
+    const erst = await fadenNachholen(stirbt, { stillSeitMs: 0 });
+    expect(erst[0]?.fehler).toBeInstanceOf(Error);
+    expect(env.warteschlange).toEqual([]);
+    const entscheidung = await repo.belege.listPage(env.db, { action: "auftrag.uebergeben" });
+    expect(entscheidung.items.filter((b) => b.body.type === "decision")).toHaveLength(1);
+    expect(
+      (await repo.auftraege.baum(env.db, auftrag.rootId)).filter((a) => a.art === "uebergabe"),
+    ).toHaveLength(0);
+
+    // Der zweite Versuch entscheidet nicht erneut – er nimmt die beurkundete Entscheidung.
+    platzt = false;
+    const zweit = await fadenNachholen(env.deps2, { stillSeitMs: 0 });
+    expect(zweit).toMatchObject([{ runId, ergebnis: { aktion: "folge_lauf", art: "uebergabe" } }]);
+    expect(env.warteschlange).toHaveLength(1);
+    expect(
+      (await repo.auftraege.baum(env.db, auftrag.rootId)).filter((a) => a.art === "uebergabe"),
+    ).toHaveLength(1);
+
+    // Und es bleibt bei genau einer Entscheidung und einem Folge-Lauf.
+    const nachher = await repo.belege.listPage(env.db, { action: "auftrag.uebergeben" });
+    expect(nachher.items.filter((b) => b.body.type === "decision")).toHaveLength(1);
+    expect(await fadenNachholen(env.deps2, { stillSeitMs: 0 })).toEqual([]);
+    expect(env.warteschlange).toHaveLength(1);
+  });
+
   it("ein Lauf ohne Auftrag (Zwiegespräch) taucht nie auf", async () => {
     const env = await setup(sagt("Hallo."));
     const { runId } = await env.queueMessage("Und im Zwiegespräch?");
