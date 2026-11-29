@@ -4883,9 +4883,15 @@
         },
         {
           "warteAuf": "[data-baustein='entwurf']"
+        },
+        {
+          "zeige": {
+            "rolle": "button",
+            "name": "Team anlegen"
+          }
         }
       ],
-      "beschreibung": "Die Vorschau: Leitung, Zusammenarbeit, Abnahme, jeder Bot mit „aus Vorlage“ und Häkchen, Kosten-Hinweis und „Team anlegen“. Legt den Entwurf an, auf dem die nächsten Aufnahmen stehen."
+      "beschreibung": "Die Vorschau, bis ans Ende gescrollt: jeder Bot mit „aus Vorlage“ und Häkchen, darunter Kosten-Hinweis und „Team anlegen“. Legt den Entwurf an, auf dem die nächsten Aufnahmen stehen."
     },
     {
       "name": "team-vorlage-wortlaut",
@@ -4904,6 +4910,9 @@
         },
         {
           "warteAuf": "[data-baustein='entwurf-bot'][data-bot='Ideen'] textarea"
+        },
+        {
+          "zeige": "[data-baustein='entwurf-bot'][data-bot='Ideen'] textarea"
         }
       ],
       "beschreibung": "„Anweisung im vollen Wortlaut“ ist aufgeklappt: Der ganze Text steht da und lässt sich vor dem Anlegen ändern."
@@ -4916,7 +4925,7 @@
       "breite": 390,
       "hoehe": 844,
       "warteAuf": "[data-baustein='entwurf']",
-      "beschreibung": "Dieselbe Vorschau auf dem Handy: Häkchen, Wortlaut und Knöpfe bleiben erreichbar."
+      "beschreibung": "Dieselbe Vorschau auf dem Handy, vom Anfang her: Kopf, Teile des Entwurfs und die vier Bots mit Häkchen. Weiter unten stehen Kosten-Hinweis und Knöpfe – dass man sie am Handy erreicht, prüft der Browser-Lauf bei 390x844."
     },
     {
       "name": "team-vorlage-angelegt",
@@ -4935,6 +4944,9 @@
         },
         {
           "warteAuf": "[data-baustein='entwurf-angelegt']"
+        },
+        {
+          "zeige": "[data-baustein='entwurf-angelegt']"
         }
       ],
       "beschreibung": "Nach dem Klick: Das Team steht, und „Rückgängig“ nimmt es als Ganzes zurück, solange niemand einem der neuen Bots geschrieben hat."
@@ -4956,6 +4968,9 @@
         },
         {
           "warteAuf": "[data-baustein='entwurf-zu']"
+        },
+        {
+          "zeige": "[data-baustein='entwurf-zu']"
         }
       ],
       "beschreibung": "Nach „Rückgängig“: Team und Bots sind weg, der Entwurf bleibt nachlesbar. Letzte Aufnahme der Reihe – sie gibt den Namen „Content“ wieder frei."
