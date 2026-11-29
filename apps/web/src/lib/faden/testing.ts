@@ -27,6 +27,7 @@ import {
   vorabDose,
 } from "../zugang/testing";
 import { fadenAnlegen } from "./anlegen";
+import { fadenKopf } from "./kopf";
 import { fadenStoppen } from "./stoppen";
 
 /** Warteschlange, die sich merkt, was eingereiht wurde – statt wirklich einen Worker zu rufen. */
@@ -75,6 +76,8 @@ export interface Welt {
   neuerFaden: (titel: string) => Promise<ConversationId>;
   senden: (text: string, id?: ConversationId) => ReturnType<typeof anfrage>;
   stoppen: (id?: ConversationId) => ReturnType<typeof anfrage>;
+  /** Liest den Kopf eines Fadens (`GET /api/unterhaltungen/:id/faden`). */
+  kopf: (id?: ConversationId) => ReturnType<typeof anfrage>;
   /** Not-Aus ein- oder ausschalten; zum Aufheben gehört das Passwort. */
   notaus: (an: boolean) => ReturnType<typeof anfrage>;
 }
@@ -128,6 +131,7 @@ export async function welt(): Promise<Welt> {
     anlegen: u.handler("fadenAnlegen", fadenAnlegen),
     senden: u.handler("nachrichtSenden", nachrichtSenden(einreihen)),
     stoppen: u.handler("fadenStoppen", fadenStoppen),
+    kopf: u.handler("fadenKopf", fadenKopf),
     notaus: u.handler("notausUmschalten", async (k) => ({ daten: await notAusUmschalten(k) })),
   };
   const neuerFaden = async (titel: string): Promise<ConversationId> => {
@@ -163,6 +167,8 @@ export async function welt(): Promise<Welt> {
         dose,
         params: { id },
       }),
+    kopf: (id = faden) =>
+      anfrage(u, h.kopf, "GET", `/api/unterhaltungen/${id}/faden`, { dose, params: { id } }),
     notaus: (an) =>
       anfrage(u, h.notaus, "PUT", "/api/notaus", {
         dose,

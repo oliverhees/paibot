@@ -879,6 +879,12 @@ const LESE_FAELLE: Record<LeseRoute, Fall | null> = {
     vorher: mitUnterhaltung,
     aufruf: async (s) => ({ params: { id: s.unterhaltung ?? "" } }),
   },
+  // Der Kopf eines Fadens, während ein Auftragsbaum offen ist: Er rechnet aus Faden, Aufträgen und
+  // Läufen, ob eine Antwort hängt – und schreibt dabei nichts.
+  fadenKopf: {
+    vorher: mitOffenemAuftrag,
+    aufruf: async (s) => ({ params: { id: s.unterhaltung ?? "" } }),
+  },
   laufWerkzeuge: {
     vorher: async () => {
       const s = await mitUnterhaltung();

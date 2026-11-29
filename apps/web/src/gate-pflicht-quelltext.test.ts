@@ -261,6 +261,12 @@ const ERLAUBT: Record<string, { art: "aktion" } | { art: "betrieb"; nur: readonl
   // Team-Entwürfe: Schreiben nur in der Ausführung der Aktionen (erstellen, verwerfen, anlegen,
   // zurücknehmen). Das Anlegen ist dabei eine Transaktion in `repo.entwuerfe.anwenden`.
   "web/src/lib/team/entwurf/verwaltung.ts": { art: "aktion" },
+  // Fäden: Schreiben nur in der Ausführung der Aktionen – einen Faden anlegen (`faden.anlegen`),
+  // im Faden schreiben (`nachricht.senden`, mit Auftragsbaum, Lauf und Stand des Kopfes) und ihn
+  // stoppen (`auftrag.abbrechen`).
+  "web/src/lib/faden/anlegen.ts": { art: "aktion" },
+  "web/src/lib/faden/senden.ts": { art: "aktion" },
+  "web/src/lib/faden/stoppen.ts": { art: "aktion" },
 };
 
 function quelltexte(): { datei: string; text: string }[] {
