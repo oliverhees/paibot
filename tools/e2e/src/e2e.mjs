@@ -1024,6 +1024,73 @@ async function main() {
     await seite.setViewportSize(DESKTOP);
   });
 
+  // ---- Nach dem Anlegen: Karte oben, Vorlagen und Pai darunter, zweiter Entwurf möglich -------
+  await schritt(
+    "Team aus Vorlage: nach dem Anlegen bleiben Vorlagen und Pai-Abschnitt erreichbar",
+    seite,
+    async () => {
+      const vorher = await botNamen(seite, app);
+      await seite.goto(`${app}/team-entwurf`);
+      // Aus dem vorigen Durchgang steht ein zurückgenommener Entwurf da; er weicht mit einem Klick.
+      const wieder = seite.getByRole("button", { name: "Entwurf wieder öffnen", exact: true });
+      if ((await wieder.count()) > 0) await wieder.click();
+      await seite.getByRole("button", { name: "Vorschau öffnen", exact: true }).first().click();
+      await seite.locator("[data-baustein='entwurf']").waitFor();
+      await seite.getByRole("button", { name: "Team anlegen", exact: true }).click();
+      await seite.locator("[data-baustein='entwurf-angelegt-karte']").waitFor({ timeout: 60_000 });
+
+      // Neu laden: Die Karte steht oben – und darunter stehen Vorlagen und Pai-Abschnitt wieder da.
+      // Genau das ging vorher verloren: Wer sein Team behalten wollte, kam auf dieser Seite nie
+      // wieder an eine Vorlage.
+      await seite.goto(`${app}/team-entwurf`);
+      const karte = seite.locator("[data-baustein='entwurf-angelegt-karte']");
+      await karte.waitFor();
+      await karte.getByRole("button", { name: "Rückgängig", exact: true }).waitFor();
+      if ((await seite.locator("[data-baustein='vorlage']").count()) === 0) {
+        throw new Error("Nach dem Anlegen fehlt die Vorlagen-Liste.");
+      }
+      if ((await seite.locator("[data-baustein='mit-pai']").count()) === 0) {
+        throw new Error("Nach dem Anlegen fehlt der Abschnitt „Mit Pai entwerfen“.");
+      }
+      // „Zum Team“ führt wirklich zum neuen Team, nicht auf eine halbe Adresse.
+      await karte.getByRole("link", { name: "Zum Team", exact: true }).click();
+      await seite.waitForURL(/\/teams\/tea_/u);
+      if (!((await seite.locator("main").textContent()) ?? "").includes(VORLAGEN_TEAM)) {
+        throw new Error("„Zum Team“ führt nicht zum angelegten Team.");
+      }
+
+      // Und ein zweites Team aus derselben Vorlage lässt sich von hier aus entwerfen. Der neue,
+      // offene Entwurf verdeckt Karte und Vorlagen weiter – daran ändert diese Aufgabe nichts.
+      await seite.goto(`${app}/team-entwurf`);
+      await seite.getByRole("button", { name: "Vorschau öffnen", exact: true }).first().click();
+      const zweiter = seite.locator("[data-baustein='entwurf'][data-status='offen']");
+      await zweiter.waitFor();
+      if ((await seite.locator("[data-baustein='vorlage']").count()) > 0) {
+        throw new Error("Ein offener Entwurf verdeckt die Vorlagen-Liste nicht mehr.");
+      }
+      if ((await seite.locator("[data-baustein='entwurf-angelegt-karte']").count()) > 0) {
+        throw new Error("Ein offener Entwurf verdeckt die Karte „Team angelegt“ nicht.");
+      }
+      await zweiter.getByRole("button", { name: "Verwerfen", exact: true }).click();
+      await seite.locator("[data-baustein='entwurf-zu']").waitFor({ timeout: 60_000 });
+
+      // Aufräumen für die folgenden Schritte: Das Team dieses Schritts wieder zurücknehmen. Über
+      // die Route, nicht über die Seite – der verworfene zweite Entwurf ist jetzt der neueste und
+      // verdeckt die Karte mit „Rückgängig“ (bekannte Grenze, siehe docs/funktion-team-entwurf.md).
+      const liste = await seite.request.get(`${app}/api/team-entwuerfe`);
+      if (!liste.ok()) throw new Error(`Entwürfe lesen: Status ${liste.status()}.`);
+      const angelegt = ((await liste.json()).daten?.entwuerfe ?? []).find(
+        (e) => e.status === "angelegt",
+      );
+      if (angelegt === undefined) throw new Error("Der angelegte Entwurf ist nicht zu finden.");
+      await rufOk(seite, "POST", `/api/team-entwuerfe/${angelegt.id}/zuruecknehmen`);
+      const danach = await botNamen(seite, app);
+      if (JSON.stringify([...danach].sort()) !== JSON.stringify([...vorher].sort())) {
+        throw new Error(`Nach dem Aufräumen bleiben Bots übrig (${danach.join(", ")}).`);
+      }
+    },
+  );
+
   // ---- Mehrere Bots und Teams: anlegen, eigene Unterhaltung, pausieren, löschen ---------------
   await schritt(
     "Bots und Teams: zweiter Bot, eigene Unterhaltung, Pause, Löschen mit Rückfrage",

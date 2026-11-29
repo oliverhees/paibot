@@ -115,6 +115,10 @@ export async function geprueftMitAbdruck(inhalt: TeamEntwurf): Promise<VorschauE
  * und wer gerade einen erstellt hat, will ihn sehen. Ist keiner offen, steht der letzte da, damit
  * „Rückgängig“ erreichbar bleibt.
  *
+ * Was die Seite daraus macht, entscheidet sie selbst (`TeamEntwurfSeite.tsx`): Ein **angelegter**
+ * Entwurf kommt in die kleine Karte „Team … angelegt“, und Vorlagen-Liste und Pai-Abschnitt stehen
+ * darunter weiter. Jeder andere Stand füllt die große Vorschau und verdeckt beides.
+ *
  * `uebersprungen` ist die Kennung des geschlossenen Entwurfs, den „Entwurf wieder öffnen“ gerade
  * beiseitegeschoben hat. Die Kennung statt eines Schalters: Ein Schalter bliebe stehen und
  * verdeckte auch alles, was danach entsteht – genau das ging zweimal schief, erst beim Erstellen

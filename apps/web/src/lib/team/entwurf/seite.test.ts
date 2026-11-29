@@ -1,7 +1,7 @@
 /**
  * PaiBot – Tests des Lesens für die Seite „Team aus Vorlage“: die Vorlagen kommen aus dem Image,
- * die Entwürfe mit dem Stand, mit dem auch das Anlegen rechnet (der Verfall wirkt mit), und der
- * Not-Aus steht als Angabe darin.
+ * die Entwürfe mit dem Stand, mit dem auch das Anlegen rechnet (der Verfall wirkt mit), die
+ * Kennung des angelegten Teams für „Zum Team“, und der Not-Aus steht als Angabe darin.
  *
  * @author    Oliver Hees
  * @link      https://paibot.de
@@ -12,6 +12,7 @@
 
 import { type Database, repo } from "@paibot/db";
 import { createTestDb } from "@paibot/db/testing";
+import { type ActionId, newId } from "@paibot/shared/ids";
 import { describe, expect, it, vi } from "vitest";
 import { entwurfSeite } from "./seite";
 import { ENTWURF_FORMAT_FASSUNG } from "./verwaltung";
@@ -33,6 +34,27 @@ async function mitEntwurf(db: Database, gilt_bis?: Date) {
     digest: vorlage.abdruck,
     formatVersion: ENTWURF_FORMAT_FASSUNG,
     ...(gilt_bis === undefined ? {} : { validUntil: gilt_bis }),
+  });
+}
+
+/** Legt aus einem offenen Entwurf ein Team mit einem Bot an – wie `teamEntwurfAnlegen` es tut. */
+async function anlegen(db: Database, entwurfId: Parameters<typeof repo.entwuerfe.anlagen>[1]) {
+  return repo.entwuerfe.anwenden(db, {
+    entwurfId,
+    actionId: newId("action") as ActionId,
+    team: { name: "Content", collaboration: "leitung_fuehrt", acceptanceDefault: "leitung" },
+    bots: [
+      {
+        name: "Redaktion",
+        role: "Leitet die Arbeit",
+        instructions: "Du leitest.",
+        avatarShape: "blatt",
+        color: "blau",
+        maxOutputTokens: 2048,
+        leitung: true,
+      },
+    ],
+    maxBots: 50,
   });
 }
 
@@ -103,6 +125,32 @@ describe("entwurfSeite", () => {
     expect((await entwurfSeite(db)).notAus).toBe(false);
     await repo.settings.update(db, { killSwitch: true });
     expect((await entwurfSeite(db)).notAus).toBe(true);
+  });
+
+  // Die Karte „Team … angelegt“ braucht die Kennung für „Zum Team“. Sie steht in `team_anlagen`,
+  // nicht im Inhalt des Entwurfs – dort steht nur der Name.
+  //
+  // Gegenprobe: in `seite.ts` `angelegtesTeam` immer `undefined` zurückgeben lassen → rot.
+  it("ein angelegter Entwurf nennt die Kennung des Teams, das daraus entstand", async () => {
+    const { db } = await createTestDb();
+    const entwurf = await mitEntwurf(db);
+    // Vorher: Es gibt kein Team, also auch keine Kennung.
+    expect((await entwurfSeite(db)).entwuerfe[0]?.teamId).toBeUndefined();
+    const ergebnis = await anlegen(db, entwurf.id);
+    const [eintrag] = (await entwurfSeite(db)).entwuerfe;
+    expect(eintrag?.stand).toBe("angelegt");
+    expect(eintrag?.teamId).toBe(ergebnis.team.id);
+    expect(eintrag?.rueckgaengig).toBe(true);
+  });
+
+  it("nach dem Zurücknehmen bleibt keine Team-Kennung stehen", async () => {
+    const { db } = await createTestDb();
+    const entwurf = await mitEntwurf(db);
+    await anlegen(db, entwurf.id);
+    await repo.entwuerfe.zuruecknehmen(db, entwurf.id, newId("action") as ActionId);
+    const [eintrag] = (await entwurfSeite(db)).entwuerfe;
+    expect(eintrag?.stand).toBe("zurueck");
+    expect(eintrag?.teamId).toBeUndefined();
   });
 
   it("ein verworfener Entwurf bleibt lesbar, und der Verfall rührt ihn nicht an", async () => {

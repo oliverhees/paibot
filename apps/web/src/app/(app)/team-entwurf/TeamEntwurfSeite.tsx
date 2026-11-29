@@ -1,7 +1,9 @@
 /**
  * PaiBot – „Team aus Vorlage“ in der App: Vorlage öffnen oder Pai entwerfen lassen, Vorschau lesen
- * und ändern, mit einem Klick anlegen, als Ganzes zurücknehmen. Jede Änderung geht über die Routen
- * des Tors und bekommt dort einen Beleg; die Seite selbst schreibt nichts, und Pai legt nie an.
+ * und ändern, mit einem Klick anlegen, als Ganzes zurücknehmen. Nach dem Anlegen bleibt oben eine
+ * kleine Karte mit „Rückgängig“ und „Zum Team“, und darunter stehen Vorlagen und Pai-Abschnitt
+ * wieder zur Verfügung. Jede Änderung geht über die Routen des Tors und bekommt dort einen Beleg;
+ * die Seite selbst schreibt nichts, und Pai legt nie an.
  *
  * @author    Oliver Hees
  * @link      https://paibot.de
@@ -28,7 +30,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { apiFetch } from "../../../lib/api/client";
 import { CHAT_PFADE } from "../../../lib/chat/pfade";
-import { TEAMS_ADRESSE } from "../../../lib/navigation";
+import { TEAMS_ADRESSE, teamAdresse } from "../../../lib/navigation";
 import { useConversationEvents } from "../../../lib/sse/use-conversation-events";
 import type { EntwurfSeiteDaten, EntwurfSeiteEintrag } from "../../../lib/team/entwurf/seite";
 import {
@@ -74,6 +76,56 @@ export function paiNachricht(text: string, daten: Pick<EntwurfSeiteDaten, "schle
   return { text, schleuse: daten.schleuseStandard };
 }
 
+/**
+ * Nach dem Anlegen: eine kleine Karte statt der großen Vorschau. Das Team steht schon – es gibt
+ * nichts mehr abzuhaken und keinen Wortlaut mehr zu ändern. Geblieben sind die zwei Wege, die jetzt
+ * zählen: „Rückgängig“, solange das Tor es noch erlaubt, und „Zum Team“. Die Seite gehört darunter
+ * wieder den Vorlagen und Pai: Wer sein Team behält, soll hier ein zweites entwerfen können.
+ *
+ * „Entwurf wieder öffnen“ gibt es hier bewusst nicht: Aus diesem Entwurf ist ein Team geworden,
+ * und ein zweites Mal anlegen würde am vergebenen Namen scheitern.
+ */
+export function AngelegtKarte(p: {
+  eintrag: EntwurfSeiteEintrag;
+  sendet: boolean;
+  fehler?: string;
+  onRueckgaengig: () => void;
+}) {
+  const name = p.eintrag.vorlage.team.name;
+  return (
+    <section
+      className={styles.angelegt}
+      data-baustein="entwurf-angelegt-karte"
+      aria-label={t("teams.entwurf.angelegt", { name })}
+    >
+      <p className={styles.angelegtSatz} role="status" data-baustein="entwurf-angelegt">
+        {t("teams.entwurf.angelegt", { name })}
+      </p>
+      {p.fehler !== undefined && (
+        <p className={styles.fehler} role="alert" data-baustein="entwurf-fehler">
+          {p.fehler}
+        </p>
+      )}
+      <div className={styles.angelegtAktionen}>
+        {/* Hat jemand mit einem der neuen Bots gearbeitet, nimmt das Tor nichts mehr zurück. Dann
+          steht hier kein Knopf, der gleich darauf abgelehnt würde – nur der Hinweis, warum. */}
+        {p.eintrag.rueckgaengig === true && (
+          <Button laedt={p.sendet} onClick={p.onRueckgaengig}>
+            {t("teams.entwurf.rueckgaengig")}
+          </Button>
+        )}
+        {/* Ohne Kennung in `team_anlagen` fehlt der Verweis: kein Weg ist besser als ein Weg ins Leere. */}
+        {p.eintrag.teamId !== undefined && (
+          <Link className={styles.link} href={teamAdresse(p.eintrag.teamId)}>
+            {t("teams.entwurf.zum_team")}
+          </Link>
+        )}
+        <span className={styles.leise}>{t("teams.entwurf.rueckgaengig_hinweis")}</span>
+      </div>
+    </section>
+  );
+}
+
 export function TeamEntwurfSeite({ daten }: { daten: EntwurfSeiteDaten }) {
   const router = useRouter();
   const [sendet, setSendet] = useState(false);
@@ -84,6 +136,13 @@ export function TeamEntwurfSeite({ daten }: { daten: EntwurfSeiteDaten }) {
   // öffnen“ zeigt stattdessen die Vorlagen: Ein verworfener Entwurf lässt sich nicht aufwecken, ein
   // neuer entsteht aus derselben Vorlage.
   const letzter = entwurfDerSeite(daten.entwuerfe, uebersprungen);
+  // Ein **angelegter** Entwurf kommt in die kleine Karte, nicht in die große Vorschau: Das Team
+  // existiert schon. Darunter stehen Vorlagen und Pai-Abschnitt wie bei einer leeren Seite – sonst
+  // käme, wer sein Team behält, auf dieser Seite nie wieder an eine Vorlage. Ein **offener**
+  // Entwurf behält den Vorrang und verdeckt beides wie bisher.
+  const angelegt = letzter?.stand === "angelegt" ? letzter : undefined;
+  const vorschau = angelegt === undefined ? letzter : undefined;
+  const zeigeVorlagen = vorschau === undefined;
   // „Mit Pai entwerfen“: der Satz der Person, die laufende Entwurfs-Unterhaltung und ihr Fehler.
   const [wunsch, setWunsch] = useState("");
   const [paiLaeuft, setPaiLaeuft] = useState(false);
@@ -206,14 +265,25 @@ export function TeamEntwurfSeite({ daten }: { daten: EntwurfSeiteDaten }) {
         {/* Titel und Vorspann stehen bei der Vorlagen-Liste. Die Vorschau bringt ihre eigene
           Hauptüberschrift mit („Entwurf: Team …“); stünden beide da, hätte die Seite zwei davon,
           und der Vorspann erklärte etwas, das schon offen auf dem Schirm liegt. */}
-        {letzter === undefined ? (
+        {angelegt !== undefined && (
+          <AngelegtKarte
+            eintrag={angelegt}
+            sendet={sendet}
+            {...(fehler === undefined ? {} : { fehler })}
+            onRueckgaengig={() =>
+              rufe("POST", TEAM_PFADE.teamEntwurfZuruecknehmen(angelegt.id), undefined)
+            }
+          />
+        )}
+        {zeigeVorlagen ? (
           <section aria-labelledby="vorlagen" data-baustein="vorlagen">
             <h1 className={styles.titel}>{t("teams.entwurf.seite_titel")}</h1>
             <p className={styles.vorspann}>{t("teams.entwurf.seite_vorspann")}</p>
             <h2 id="vorlagen" className={styles.abschnitt}>
               {t("teams.entwurf.vorlagen")}
             </h2>
-            {fehler !== undefined && (
+            {/* Zeigt die Karte oben schon einen Fehler, steht er nicht zweimal da. */}
+            {fehler !== undefined && angelegt === undefined && (
               <p className={styles.fehler} role="alert">
                 {fehler}
               </p>
@@ -246,7 +316,7 @@ export function TeamEntwurfSeite({ daten }: { daten: EntwurfSeiteDaten }) {
             )}
           </section>
         ) : null}
-        {letzter === undefined && daten.paiBotId !== undefined ? (
+        {zeigeVorlagen && daten.paiBotId !== undefined ? (
           <section aria-labelledby="mit-pai" data-baustein="mit-pai">
             <h2 id="mit-pai" className={styles.abschnitt}>
               {t("teams.entwurf.mit_pai")}
@@ -278,21 +348,21 @@ export function TeamEntwurfSeite({ daten }: { daten: EntwurfSeiteDaten }) {
             )}
           </section>
         ) : null}
-        {letzter !== undefined && (
+        {vorschau !== undefined && (
           <EntwurfVorschau
-            vorlage={letzter.vorlage}
-            status={letzter.stand}
-            herkunft={letzter.herkunft}
-            fremdeInhalte={letzter.fremdeInhalte}
+            vorlage={vorschau.vorlage}
+            status={vorschau.stand}
+            herkunft={vorschau.herkunft}
+            fremdeInhalte={vorschau.fremdeInhalte}
             notAus={daten.notAus}
             sendet={sendet}
             {...(fehler === undefined ? {} : { fehler })}
-            onAnlegen={(bots) => void anlegen(letzter, bots)}
-            onVerwerfen={() => rufe("DELETE", TEAM_PFADE.teamEntwurf(letzter.id))}
+            onAnlegen={(bots) => void anlegen(vorschau, bots)}
+            onVerwerfen={() => rufe("DELETE", TEAM_PFADE.teamEntwurf(vorschau.id))}
             onRueckgaengig={() =>
-              rufe("POST", TEAM_PFADE.teamEntwurfZuruecknehmen(letzter.id), undefined)
+              rufe("POST", TEAM_PFADE.teamEntwurfZuruecknehmen(vorschau.id), undefined)
             }
-            onWiederOeffnen={() => setUebersprungen(letzter.id)}
+            onWiederOeffnen={() => setUebersprungen(vorschau.id)}
           />
         )}
       </div>

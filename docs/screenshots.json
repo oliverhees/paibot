@@ -4943,13 +4943,16 @@
           }
         },
         {
-          "warteAuf": "[data-baustein='entwurf-angelegt']"
+          "warteAuf": "[data-baustein='entwurf-angelegt-karte']"
         },
         {
-          "zeige": "[data-baustein='entwurf-angelegt']"
+          "warteAuf": "[data-baustein='vorlage']"
+        },
+        {
+          "zeige": "[data-baustein='entwurf-angelegt-karte']"
         }
       ],
-      "beschreibung": "Nach dem Klick: Das Team steht, und „Rückgängig“ nimmt es als Ganzes zurück, solange niemand einem der neuen Bots geschrieben hat."
+      "beschreibung": "Nach dem Klick: Die kleine Karte sagt, dass das Team steht, „Rückgängig“ nimmt es als Ganzes zurück, solange niemand einem der neuen Bots geschrieben hat, und „Zum Team“ führt hin. Darunter stehen die Vorlagen und „Mit Pai entwerfen“ wieder zur Verfügung."
     },
     {
       "name": "team-vorlage-rueckgaengig",
@@ -4958,7 +4961,7 @@
       "anmeldung": true,
       "breite": 1440,
       "hoehe": 900,
-      "warteAuf": "[data-baustein='entwurf']",
+      "warteAuf": "[data-baustein='entwurf-angelegt-karte']",
       "vorher": [
         {
           "klick": {

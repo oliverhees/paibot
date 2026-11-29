@@ -53,6 +53,13 @@ export interface EntwurfSeiteEintrag {
   inhalt: TeamEntwurf;
   /** Nur bei `angelegt`: Ob „Rückgängig“ jetzt noch ginge. */
   rueckgaengig?: boolean;
+  /**
+   * Nur bei `angelegt`: die Kennung des Teams, das daraus entstanden ist – für den Verweis „Zum
+   * Team“. Sie kommt aus `team_anlagen`, nicht aus dem Inhalt des Entwurfs: Dort steht nur der
+   * Name, und zwei Teams desselben Namens gibt es nicht, aber eine Adresse braucht die Kennung.
+   * Fehlt die Zeile, fehlt der Verweis – lieber kein Weg als ein Weg ins Leere.
+   */
+  teamId?: string;
 }
 
 export interface EntwurfSeiteDaten {
@@ -100,7 +107,7 @@ export function zuVorlage(inhalt: EntwurfAnsicht["inhalt"]): Vorlage {
   };
 }
 
-function eintrag(e: EntwurfAnsicht): EntwurfSeiteEintrag {
+function eintrag(e: EntwurfAnsicht, teamId?: string): EntwurfSeiteEintrag {
   return {
     id: e.id,
     stand: STAND[e.status],
@@ -110,7 +117,21 @@ function eintrag(e: EntwurfAnsicht): EntwurfSeiteEintrag {
     vorlage: zuVorlage(e.inhalt),
     inhalt: e.inhalt,
     ...(e.rueckgaengig === undefined ? {} : { rueckgaengig: e.rueckgaengig.moeglich }),
+    ...(teamId === undefined ? {} : { teamId }),
   };
+}
+
+/**
+ * Das Team, das dieser Entwurf angelegt hat. Nur für den Stand `angelegt` gefragt: Jeder andere
+ * Stand hat kein Team, und ein Blick in `team_anlagen` je Zeile wäre eine Abfrage für nichts.
+ */
+async function angelegtesTeam(
+  db: Database,
+  zeile: repo.entwuerfe.Entwurf,
+): Promise<string | undefined> {
+  if (zeile.status !== "angelegt") return undefined;
+  const anlagen = await repo.entwuerfe.anlagen(db, zeile.id);
+  return anlagen.find((a) => a.objektArt === "team")?.objektId;
 }
 
 function vorlageEintrag(v: VorlageAnsicht) {
@@ -139,8 +160,9 @@ export async function entwurfSeite(db: Database, jetzt = new Date()): Promise<En
     // Der Verfall wirkt hier mit, aber nur in der Anzeige: Sonst stünde ein Entwurf, dessen Frist
     // um ist, noch als „offen“ mit einem Knopf da, den das Tor gleich darauf ablehnt. Wer liest,
     // sieht denselben Stand, mit dem das Anlegen rechnet – und die Seite schreibt dafür nichts.
+    const stand = repo.entwuerfe.wirksamerStand(zeile, jetzt);
     entwuerfe.push(
-      eintrag(await entwurfAnsicht(db, repo.entwuerfe.wirksamerStand(zeile, jetzt), modelle)),
+      eintrag(await entwurfAnsicht(db, stand, modelle), await angelegtesTeam(db, stand)),
     );
   }
   return {
