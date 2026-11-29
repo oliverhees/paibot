@@ -13,7 +13,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, describe, expect, it } from "vitest";
 import { TeamsAnsicht } from "./Ansicht";
 import { beispielDaten, SZENEN } from "./beispiel";
-import { EntwurfVorschau } from "./Entwurf";
+import { type EntwurfHerkunft, EntwurfVorschau } from "./Entwurf";
 import { Steckbrief } from "./Steckbrief";
 import type { TeamsSzene, Vorlage } from "./typen";
 import { TeamsUebersicht } from "./Uebersicht";
@@ -53,7 +53,13 @@ const zeige = (start: TeamsSzene, startBot?: string) =>
 const entwurf = (
   notAus: boolean,
   status: "offen" | "angelegt" = "offen",
-  weiter: { sendet?: boolean; fehler?: string; vorlage?: Vorlage } = {},
+  weiter: {
+    sendet?: boolean;
+    fehler?: string;
+    vorlage?: Vorlage;
+    herkunft?: EntwurfHerkunft;
+    fremdeInhalte?: boolean;
+  } = {},
 ) =>
   renderToStaticMarkup(
     h(EntwurfVorschau, {
@@ -66,6 +72,8 @@ const entwurf = (
       onWiederOeffnen: () => {},
       ...(weiter.sendet === undefined ? {} : { sendet: weiter.sendet }),
       ...(weiter.fehler === undefined ? {} : { fehler: weiter.fehler }),
+      ...(weiter.herkunft === undefined ? {} : { herkunft: weiter.herkunft }),
+      ...(weiter.fremdeInhalte === undefined ? {} : { fremdeInhalte: weiter.fremdeInhalte }),
     }),
   );
 const alle = SZENEN.map((s) => s.id);
@@ -280,6 +288,40 @@ describe("Teams-Bausteine: Team-Entwurf", () => {
     );
     expect(entwurf(false)).not.toMatch(
       /<button[^>]*disabled=""[^>]*>(<svg.*?<\/svg>)?Team anlegen/,
+    );
+  });
+
+  // Gegenprobe: in `Entwurf.tsx` `vonPai` durch `false` ersetzen → Kopfsatz und Marke bleiben die
+  // der Vorlage, rot.
+  it("ein Entwurf von Pai sagt im Kopf und an jedem Bot, dass er von Pai kommt", () => {
+    const html = entwurf(false, "offen", { herkunft: "pai" });
+    expect(html).toContain('data-herkunft="pai"');
+    expect(html).toContain("Dieser Entwurf kommt von Pai und ist ein Vorschlag.");
+    expect(html).toContain("von Pai");
+    expect(html).not.toContain("Dieser Entwurf kommt aus einer Vorlage.");
+    expect(html).not.toContain("aus Vorlage");
+    // Ohne Angabe bleibt alles die Vorlage.
+    expect(entwurf(false)).toContain('data-herkunft="vorlage"');
+    expect(entwurf(false)).not.toContain("von Pai");
+  });
+
+  it("die Zusammenarbeit steht in der Vorschau, auch bei einem Entwurf von Pai", () => {
+    const aus: Vorlage = { ...vorlage, team: { ...vorlage.team, zusammenarbeit: "aus" } };
+    const html = entwurf(false, "offen", { herkunft: "pai", vorlage: aus });
+    expect(html).toContain("Zusammenarbeit „Aus“");
+    // Gegenprobe: eine Vorlage mit führender Leitung zeigt den anderen Wert.
+    expect(entwurf(false, "offen", { herkunft: "pai" })).toContain(
+      "Zusammenarbeit „Leitung führt“",
+    );
+  });
+
+  // Gegenprobe: die Abfrage `p.fremdeInhalte === true` entfernen → die Zeile stünde immer da, rot.
+  it("waren fremde Inhalte im Spiel, warnt die Vorschau davor", () => {
+    const html = entwurf(false, "offen", { herkunft: "pai", fremdeInhalte: true });
+    expect(html).toContain('data-baustein="entwurf-fremde-inhalte"');
+    expect(html).toContain("In dieser Unterhaltung waren fremde Inhalte im Spiel.");
+    expect(entwurf(false, "offen", { herkunft: "pai" })).not.toContain(
+      'data-baustein="entwurf-fremde-inhalte"',
     );
   });
 });

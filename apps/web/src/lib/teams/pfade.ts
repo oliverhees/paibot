@@ -20,6 +20,7 @@ export const TEAM_PFADE = {
   team: (id: string) => `/api/teams/${teil(id)}`,
   teamVorlagen: () => "/api/team-vorlagen",
   teamEntwuerfe: () => "/api/team-entwuerfe",
+  teamEntwurfAusPai: () => "/api/team-entwuerfe/aus-pai",
   teamEntwurf: (id: string) => `/api/team-entwuerfe/${teil(id)}`,
   teamEntwurfAnlegen: (id: string) => `/api/team-entwuerfe/${teil(id)}/anlegen`,
   teamEntwurfZuruecknehmen: (id: string) => `/api/team-entwuerfe/${teil(id)}/zuruecknehmen`,

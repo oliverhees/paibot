@@ -137,6 +137,12 @@ export type SendMessageInput = z.infer<typeof sendMessageInput>;
 export const conversationCreateInput = z.strictObject({
   title: z.string().trim().min(1).max(LIMITS.conversationTitleChars).optional(),
   botId: idSchema("bot").optional(),
+  /**
+   * Art der Unterhaltung; ohne Angabe ein Direkt-Chat. `entwurf` ist die Unterhaltung, in der Pai
+   * ein Team entwirft: Sie gehört wie ein Direkt-Chat einem Bot, und der Lauf bekommt darin die
+   * feste Entwurfs-Anweisung. Ein Faden gehört einem Team und entsteht nicht über diesen Weg.
+   */
+  kind: z.enum(["direkt", "entwurf"]).optional(),
 });
 export type ConversationCreateInput = z.infer<typeof conversationCreateInput>;
 
@@ -338,6 +344,14 @@ export const fadenCreateInput = z.strictObject({
     .optional(),
 });
 export type FadenCreateInput = z.infer<typeof fadenCreateInput>;
+
+/**
+ * Einen Entwurf aus einer Antwort von Pai erstellen: nur die Kennung der Nachricht. Den Text holt
+ * der Server aus der Datenbank, nie aus der Anfrage – sonst käme der Inhalt des Entwurfs aus dem
+ * Browser und nicht von dem Modell, dessen Antwort der Beleg nennt.
+ */
+export const teamDraftFromPaiInput = z.strictObject({ messageId: idSchema("message") });
+export type TeamDraftFromPaiInput = z.infer<typeof teamDraftFromPaiInput>;
 
 /** Modell des Bots festlegen. */
 export const modelChoiceInput = z.strictObject({ modelId: idSchema("model") });

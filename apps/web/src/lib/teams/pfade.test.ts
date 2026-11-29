@@ -31,6 +31,7 @@ describe("TEAM_PFADE", () => {
     expect(TEAM_PFADE.teamVorlagen()).toBe(routenPfad("teamVorlagenListe", {}));
     expect(TEAM_PFADE.teamEntwuerfe()).toBe(routenPfad("teamEntwuerfeListe", {}));
     expect(TEAM_PFADE.teamEntwuerfe()).toBe(routenPfad("teamEntwurfErstellen", {}));
+    expect(TEAM_PFADE.teamEntwurfAusPai()).toBe(routenPfad("teamEntwurfAusPai", {}));
     expect(TEAM_PFADE.teamEntwurf(entwurfId)).toBe(
       routenPfad("teamEntwurfLesen", { id: entwurfId }),
     );

@@ -559,11 +559,17 @@ export const ACTIONS = {
       ),
     ]),
   ) as {
+    // Der Typ sagt dasselbe wie der Aufruf darüber: Bei `team.entwurf_erstellen` ist die Herkunft
+    // die der Fassung 5 (auch `pai`), sonst die der Fassung 4.
     [K in TeamActionType]: ReturnType<
       typeof action<
         (typeof TEAM_ACTION_SHAPES)[K]["actorKind"],
         (typeof TEAM_ACTION_SHAPES)[K]["target"],
-        (typeof TEAM_ACTION_SHAPES)[K]["facts"]
+        K extends "team.entwurf_erstellen"
+          ? Omit<(typeof TEAM_ACTION_SHAPES)[K]["facts"], "herkunft"> & {
+              herkunft: typeof ENTWURF_ERSTELLEN_HERKUNFT_5;
+            }
+          : (typeof TEAM_ACTION_SHAPES)[K]["facts"]
       >
     >;
   }),

@@ -59,8 +59,11 @@ export const ENTWURF_STATUS = [
   "verworfen",
   "verfallen",
 ] as const;
-/** Woher ein Entwurf kommt. In Fassung 4 nur `vorlage` oder `datei`. */
-export const ENTWURF_HERKUENFTE = ["vorlage", "datei"] as const;
+/**
+ * Woher ein Entwurf kommt: eine Vorlage aus dem Abbild, eine Datei des Besitzers oder Pai, der ihn
+ * geschrieben hat (`pai`, ab Tor-Fassung 5 und Migration 0021).
+ */
+export const ENTWURF_HERKUENFTE = ["vorlage", "datei", "pai"] as const;
 /** Was ein Entwurf anlegen kann. */
 export const TEAM_ANLAGE_ARTEN = ["bot", "team"] as const;
 

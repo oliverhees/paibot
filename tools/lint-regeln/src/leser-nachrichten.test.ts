@@ -229,6 +229,9 @@ const ERWARTET = [
   "apps/web/src/lib/einstellungen/grenzen.ts",
   // Faden: deine Nachricht beginnt eine neue Wurzel, außer sie beantwortet eine offene Frage
   "apps/web/src/lib/faden/senden.ts",
+  // genau eine fertige Antwort von Pai, aus der ein Team-Entwurf wird (`repo.messages.get`, kein
+  // Verlauf): nur Rolle `assistant` und Status `complete` zählen, also nie ein Zwischentext
+  "apps/web/src/lib/team/entwurf/verwaltung.ts",
   // Faden: die End-Antwort des beendeten Laufs, aus der die feste Zeile gelesen wird
   "packages/agents/src/faden/lage.ts",
   // Lauf-Steuerung: Verlauf ans Modell, Aufräumen, Schreiben von Antworten

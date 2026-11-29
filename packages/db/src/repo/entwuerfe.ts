@@ -69,6 +69,8 @@ export interface Entwurf {
   content: unknown;
   digest: Sha256Digest;
   formatVersion: number;
+  /** Der Entwurf stammt aus einer Unterhaltung mit fremden Inhalten (nur Herkunft `pai`). */
+  fremdeInhalte: boolean;
   /** Bis wann der Entwurf angelegt werden darf; danach verfällt er. */
   validUntil?: string;
   createdActionId?: ActionId;
@@ -85,6 +87,8 @@ export interface EntwurfCreate {
   content: unknown;
   digest: Sha256Digest;
   formatVersion: number;
+  /** Nur für Entwürfe von Pai: Die Unterhaltung hat fremde Inhalte gesehen. Ohne Angabe `false`. */
+  fremdeInhalte?: boolean;
   validUntil?: Date;
 }
 
@@ -154,6 +158,7 @@ function toEntwurf(row: Zeile): Entwurf {
     content: row.content,
     digest: row.digest as Sha256Digest,
     formatVersion: row.formatVersion,
+    fremdeInhalte: row.fremdeInhalte,
     ...wennGesetzt("validUntil", row.validUntil === null ? null : toIsoTime(row.validUntil)),
     ...wennGesetzt("createdActionId", row.createdActionId),
     ...wennGesetzt("revertedActionId", row.revertedActionId),
@@ -194,6 +199,7 @@ export async function create(db: Database, input: EntwurfCreate): Promise<Entwur
           content: input.content,
           digest: input.digest,
           formatVersion: input.formatVersion,
+          fremdeInhalte: input.fremdeInhalte ?? false,
           ...(input.validUntil === undefined ? {} : { validUntil: input.validUntil }),
         })
         .returning(),

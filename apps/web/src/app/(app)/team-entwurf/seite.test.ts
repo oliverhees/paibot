@@ -17,7 +17,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { TeamEntwurf } from "../../../lib/team/entwurf/format";
 import type { EntwurfSeiteDaten, EntwurfSeiteEintrag } from "../../../lib/team/entwurf/seite";
-import { TeamEntwurfSeite } from "./TeamEntwurfSeite";
+import { PaiFehler, TeamEntwurfSeite } from "./TeamEntwurfSeite";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => undefined, replace: () => undefined, refresh: () => undefined }),
@@ -64,6 +64,8 @@ function eintrag(teil: Partial<EntwurfSeiteEintrag> = {}): EntwurfSeiteEintrag {
   return {
     id: newId("entwurf"),
     stand: "offen",
+    herkunft: "vorlage",
+    fremdeInhalte: false,
     abdruck: "a".repeat(64),
     vorlage: VORLAGE,
     inhalt: INHALT,
@@ -141,5 +143,94 @@ describe("Seite „Team aus Vorlage“", () => {
       entwuerfe: [eintrag({ stand: "verworfen" }), eintrag({ stand: "offen" })],
     });
     expect(html).toContain(t("teams.entwurf.anlegen"));
+  });
+});
+
+describe("Mit Pai entwerfen", () => {
+  const PAI = newId("bot");
+
+  it("ohne offenen Entwurf steht der Abschnitt da: Feld und Knopf", () => {
+    const html = seite({ paiBotId: PAI });
+    expect(html).toContain(t("teams.entwurf.mit_pai"));
+    expect(html).toContain(t("teams.entwurf.mit_pai_feld"));
+    expect(html).toContain(t("teams.entwurf.mit_pai_knopf"));
+    expect(html).toContain(t("teams.entwurf.mit_pai_hinweis"));
+  });
+
+  // Gegenprobe: `daten.paiBotId !== undefined` aus der Abfrage entfernen → der Abschnitt stünde
+  // ohne Bot da, rot.
+  it("ohne Standard-Bot fehlt der Abschnitt", () => {
+    expect(seite({})).not.toContain(t("teams.entwurf.mit_pai_knopf"));
+  });
+
+  it("mit offenem Entwurf weicht der Abschnitt der Vorschau", () => {
+    const html = seite({ paiBotId: PAI, entwuerfe: [eintrag()] });
+    expect(html).not.toContain(t("teams.entwurf.mit_pai_knopf"));
+    expect(html).toContain(t("teams.entwurf.anlegen"));
+  });
+
+  it("das Fehlerbild sagt den Satz und bietet „Nochmal“ und „Leer von Hand“", () => {
+    const html = renderToStaticMarkup(
+      h(PaiFehler, {
+        text: t("teams.entwurf.pai_unlesbar"),
+        laeuft: false,
+        nochmal: () => undefined,
+      }),
+    );
+    expect(html).toContain(t("teams.entwurf.pai_unlesbar"));
+    expect(html).toContain(t("teams.entwurf.nochmal"));
+    expect(html).toContain(t("teams.entwurf.leer_von_hand"));
+    expect(html).toContain('role="alert"');
+  });
+});
+
+describe("Vorschau eines Entwurfs von Pai", () => {
+  // Gegenprobe: in `Entwurf.tsx` `vonPai` auf `false` festnageln → der Kopfsatz und die Marke
+  // sagen „aus einer Vorlage“, rot.
+  it("sagt, dass der Entwurf von Pai kommt, und nennt ihn einen Vorschlag", () => {
+    const html = seite({ entwuerfe: [eintrag({ herkunft: "pai" })] });
+    expect(html).toContain(t("teams.entwurf.kopf_pai"));
+    expect(html).toContain(t("teams.entwurf.von_pai"));
+    expect(html).not.toContain(t("teams.entwurf.kopf"));
+    expect(html).toContain('data-herkunft="pai"');
+  });
+
+  it("aus einer Vorlage bleibt es beim alten Satz", () => {
+    const html = seite({ entwuerfe: [eintrag()] });
+    expect(html).toContain(t("teams.entwurf.kopf"));
+    expect(html).not.toContain(t("teams.entwurf.kopf_pai"));
+    expect(html).not.toContain(t("teams.entwurf.von_pai"));
+    expect(html).toContain('data-herkunft="vorlage"');
+  });
+
+  // Gegenprobe: die Zeile `p.fremdeInhalte === true && …` entfernen → der Hinweis fehlt, rot.
+  it("waren fremde Inhalte im Spiel, steht der Hinweis in der Vorschau", () => {
+    const html = seite({ entwuerfe: [eintrag({ herkunft: "pai", fremdeInhalte: true })] });
+    expect(html).toContain(t("teams.entwurf.fremde_inhalte"));
+    expect(html).toContain('data-baustein="entwurf-fremde-inhalte"');
+    // Gegenprobe im Fall selbst: ohne das Kennzeichen fehlt der Hinweis.
+    expect(seite({ entwuerfe: [eintrag({ herkunft: "pai" })] })).not.toContain(
+      t("teams.entwurf.fremde_inhalte"),
+    );
+  });
+
+  it("zeigt die Zusammenarbeit; in einem Entwurf von Pai steht dort `aus`", () => {
+    const html = seite({
+      entwuerfe: [
+        eintrag({
+          herkunft: "pai",
+          vorlage: { ...VORLAGE, team: { ...VORLAGE.team, zusammenarbeit: "aus" } },
+        }),
+      ],
+    });
+    expect(html).toContain(
+      t("teams.entwurf.teil_team_text", {
+        name: VORLAGE.team.name,
+        zusammenarbeit: t("teams.verwaltung.aus"),
+        abnahme: t("teams.entwurf.abnahme_leitung"),
+      }),
+    );
+    // Gegenprobe: Mit `leitung_fuehrt` in der Vorlage stünde dort der andere Wert.
+    expect(seite({ entwuerfe: [eintrag()] })).toContain(t("teams.verwaltung.fuehrt"));
   });
 });

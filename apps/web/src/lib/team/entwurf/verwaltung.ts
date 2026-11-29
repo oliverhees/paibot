@@ -15,9 +15,11 @@ import { PaiBotError } from "@paibot/shared/fehler";
 import { type BotId, type EntwurfId, isId, type ModelId, newId } from "@paibot/shared/ids";
 import { LIMITS } from "@paibot/shared/konstanten";
 import { neuerNameUnzulaessig } from "@paibot/shared/namen";
+import { t } from "@paibot/shared/texte";
 import type { RoutenAktion } from "../../api/route";
 import { tagesbeginn } from "../../einstellungen/grenzen";
 import { nacheinander } from "../../teams/reihe";
+import { pruefeAntwortVonPai } from "./assistent";
 import {
   ENTWURF_GRENZEN,
   type EntwurfBot,
@@ -33,8 +35,11 @@ import { mitAbweichungen } from "./vorschau";
 /** Format, in dem Entwürfe geschrieben werden; es steht in jeder Zeile der Tabelle. */
 export const ENTWURF_FORMAT_FASSUNG = 2;
 
-/** Herkunft dieser Fassung: Vorlagen aus dem Image. Dateien und Assistent kommen später. */
+/** Herkunft eines Entwurfs aus einer Vorlage des Images. */
 const HERKUNFT = "vorlage" as const;
+
+/** Herkunft eines Entwurfs, den Pai geschrieben hat (Tor-Fassung 5). */
+const HERKUNFT_PAI = "pai" as const;
 
 function entwurfsId(params: Readonly<Record<string, string>>): EntwurfId {
   const id = params.id;
@@ -56,7 +61,14 @@ async function modellListe(db: Database): Promise<ModellEintrag[]> {
 export interface EntwurfAnsicht {
   id: EntwurfId;
   status: repo.entwuerfe.Entwurf["status"];
-  /** Vorlagen-Kennung mit Fassung, z. B. `content-team@3f0a1b2c4d5e`. */
+  /** Woher der Entwurf kommt: eine Vorlage, eine Datei oder Pai. */
+  herkunft: repo.entwuerfe.Entwurf["origin"];
+  /**
+   * Der Entwurf stammt aus einer Unterhaltung mit fremden Inhalten. Die Vorschau sagt es; am
+   * Anlegen ändert es nichts – das tut immer nur der Besitzer per Klick.
+   */
+  fremdeInhalte: boolean;
+  /** Vorlagen-Kennung mit Fassung, z. B. `content-team@3f0a1b2c4d5e`, oder `pai:<Nachricht>`. */
   quelle: string;
   titel: string;
   inhalt: TeamEntwurf;
@@ -143,6 +155,8 @@ async function zuAnsicht(
   return {
     id: entwurf.id,
     status: entwurf.status,
+    herkunft: entwurf.origin,
+    fremdeInhalte: entwurf.fremdeInhalte,
     quelle: entwurf.source,
     titel: entwurf.title,
     inhalt: ordneModelleZu(gespeichert.inhalt, modelle).entwurf,
@@ -213,6 +227,36 @@ export const teamEntwurfLesen: RoutenAktion<"teamEntwurfLesen"> = async (k) => {
 };
 
 /**
+ * Die Fakten, mit denen das Tor über `team.entwurf_erstellen` entscheidet – gleich, ob der Entwurf
+ * aus einer Vorlage oder von Pai kommt. Alle kommen aus der Datenbank, keiner aus der Anfrage.
+ */
+async function erstellenFakten(
+  db: Database,
+  herkunft: typeof HERKUNFT | typeof HERKUNFT_PAI,
+  jetzt: Date,
+) {
+  const einstellungen = await repo.settings.get(db);
+  return {
+    herkunft,
+    offeneEntwuerfe: await repo.entwuerfe.zaehleOffen(db),
+    maxOffeneEntwuerfe: LIMITS.teamDraftsOpen,
+    entwuerfeHeute: await repo.entwuerfe.zaehleSeit(
+      db,
+      tagesbeginn(jetzt, einstellungen?.timezone ?? "UTC"),
+    ),
+    maxEntwuerfeProTag: LIMITS.teamDraftsPerDay,
+    // Fehlt die Einstellungs-Zeile, gilt der Not-Aus als an: Ein fehlender Zustand darf beim
+    // Ausschalter nie „frei“ heißen. Das Tor lehnt dann über G-05 ab.
+    killSwitch: einstellungen?.killSwitch ?? true,
+  };
+}
+
+/** Wann ein neuer Entwurf verfällt. */
+function verfallAb(jetzt: Date): Date {
+  return new Date(jetzt.getTime() + LIMITS.teamDraftValidDays * 24 * 60 * 60 * 1000);
+}
+
+/**
  * `POST /api/team-entwuerfe`: erstellt einen Entwurf aus einer Vorlage des Images. Die Grenzen
  * „höchstens N offen“ und „N je Tag“ zieht das Tor aus den Fakten `offeneEntwuerfe` und
  * `entwuerfeHeute`; der Not-Aus sperrt über `killSwitch`.
@@ -221,25 +265,12 @@ export const teamEntwurfErstellen: RoutenAktion<"teamEntwurfErstellen"> = async 
   const modelle = await modellListe(k.db);
   const vorlage = await ladeVorlage(k.eingabe.template, { modelle });
   if (vorlage === undefined) throw new PaiBotError("nicht_gefunden");
-  const einstellungen = await repo.settings.get(k.db);
   const jetzt = new Date();
   const entwurfId = newId("entwurf");
   const ergebnis = await k.tor(
     k.nachweis,
     { type: "team.entwurf_erstellen", target: { entwurfId } },
-    {
-      herkunft: HERKUNFT,
-      offeneEntwuerfe: await repo.entwuerfe.zaehleOffen(k.db),
-      maxOffeneEntwuerfe: LIMITS.teamDraftsOpen,
-      entwuerfeHeute: await repo.entwuerfe.zaehleSeit(
-        k.db,
-        tagesbeginn(jetzt, einstellungen?.timezone ?? "UTC"),
-      ),
-      maxEntwuerfeProTag: LIMITS.teamDraftsPerDay,
-      // Fehlt die Einstellungs-Zeile, gilt der Not-Aus als an: Ein fehlender Zustand darf beim
-      // Ausschalter nie „frei“ heißen. Das Tor lehnt dann über G-05 ab.
-      killSwitch: einstellungen?.killSwitch ?? true,
-    },
+    await erstellenFakten(k.db, HERKUNFT, jetzt),
     async () => {
       const entwurf = await repo.entwuerfe.create(k.db, {
         id: entwurfId,
@@ -249,7 +280,79 @@ export const teamEntwurfErstellen: RoutenAktion<"teamEntwurfErstellen"> = async 
         content: vorlage.entwurf,
         digest: vorlage.abdruck,
         formatVersion: ENTWURF_FORMAT_FASSUNG,
-        validUntil: new Date(jetzt.getTime() + LIMITS.teamDraftValidDays * 24 * 60 * 60 * 1000),
+        validUntil: verfallAb(jetzt),
+      });
+      return { value: entwurf, result: { status: "ok" } };
+    },
+  );
+  return {
+    daten: { entwurf: await zuAnsicht(k.db, ergebnis.value, modelle) },
+    status: 201,
+  };
+};
+
+/**
+ * `POST /api/team-entwuerfe/aus-pai`: liest eine fertige Antwort von Pai aus einer Unterhaltung der
+ * Art `entwurf` und macht daraus einen Entwurf.
+ *
+ * Aus der Anfrage kommt **nur** die Kennung der Nachricht. Den Text holt der Server aus der
+ * Datenbank: Sonst stünde im Entwurf, was der Browser geschickt hat, während der Beleg das Modell
+ * nennt. Geprüft wird mit derselben Prüfung wie eine Vorlage, nur mit `quelle: "assistent"` – damit
+ * ist die Zusammenarbeit in einem Entwurf von Pai immer `aus` (`assistent.ts`, `format.ts`).
+ *
+ * Angelegt wird hier nichts: Diese Route schreibt eine Zeile in `team_entwuerfe`, nicht mehr. Team
+ * und Bots entstehen allein über `teamEntwurfAnlegen`, und das ruft nur der Besitzer per Klick.
+ *
+ * Liest Pai keinen lesbaren Entwurf, kommt `eingabe_ungueltig` mit dem Satz „Pai hat keinen
+ * lesbaren Entwurf geliefert.“; die Seite bietet dann „Nochmal“ und „Leer von Hand“ an.
+ */
+export const teamEntwurfAusPai: RoutenAktion<"teamEntwurfAusPai"> = async (k) => {
+  const nachricht = await repo.messages.get(k.db, k.eingabe.messageId);
+  if (nachricht === undefined) throw new PaiBotError("nicht_gefunden");
+  const unterhaltung = await repo.conversations.get(k.db, nachricht.conversationId);
+  // Nur eine fertige Antwort eines Bots aus einer Unterhaltung der Art `entwurf`. Jede andere
+  // Nachricht gilt als nicht gefunden: Aus einem Direkt-Chat oder einem Faden entsteht kein
+  // Entwurf, und ein abgebrochener oder noch streamender Text ist keine Antwort.
+  if (
+    unterhaltung === undefined ||
+    unterhaltung.kind !== "entwurf" ||
+    nachricht.role !== "assistant" ||
+    nachricht.status !== "complete"
+  ) {
+    throw new PaiBotError("nicht_gefunden");
+  }
+  const modelle = await modellListe(k.db);
+  const geprueft = await pruefeAntwortVonPai(nachricht.content, { modelle });
+  if (!geprueft.ok) {
+    throw new PaiBotError("eingabe_ungueltig", {
+      text: t("teams.entwurf.pai_unlesbar"),
+      ausweg: t("teams.entwurf.pai_unlesbar_ausweg"),
+      felder: geprueft.fehler.map((f) => ({
+        feld: f.pfad === "" ? "entwurf" : f.pfad,
+        code: "ungueltig" as const,
+      })),
+    });
+  }
+  const jetzt = new Date();
+  const entwurfId = newId("entwurf");
+  const ergebnis = await k.tor(
+    k.nachweis,
+    { type: "team.entwurf_erstellen", target: { entwurfId } },
+    await erstellenFakten(k.db, HERKUNFT_PAI, jetzt),
+    async () => {
+      const entwurf = await repo.entwuerfe.create(k.db, {
+        id: entwurfId,
+        origin: HERKUNFT_PAI,
+        // Woher der Text kommt, Zeichen für Zeichen nachvollziehbar: die Nachricht von Pai.
+        source: `pai:${nachricht.id}`,
+        title: geprueft.entwurf.titel,
+        content: geprueft.entwurf,
+        digest: geprueft.abdruck,
+        formatVersion: ENTWURF_FORMAT_FASSUNG,
+        // Hat die Antwort fremde Inhalte gesehen, trägt der Entwurf das Kennzeichen weiter. Die
+        // Vorschau sagt es; am Anlegen ändert es nichts – das tut immer nur der Besitzer.
+        ...(nachricht.untrusted === true ? { fremdeInhalte: true } : {}),
+        validUntil: verfallAb(jetzt),
       });
       return { value: entwurf, result: { status: "ok" } };
     },

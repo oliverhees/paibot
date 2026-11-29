@@ -13,6 +13,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   buildSystemPrompt,
+  ENTWURFS_ANWEISUNG,
   formatPromptDate,
   SATZ_DOKU,
   SATZ_OHNE_WERKZEUGE,
@@ -139,5 +140,63 @@ describe("Anweisung abhängig von den Werkzeugen des Laufs", () => {
       "eingebaut/doku.nachschlagen",
     ]);
     expect(prompt.startsWith("Du bist {{werkzeuge}}, ein")).toBe(true);
+  });
+});
+
+describe("Entwurfs-Anweisung", () => {
+  const bot = { name: "Pai", instructions: "Antworte kurz." };
+
+  it("steht in einer Unterhaltung der Art `entwurf` vor der Anweisung der Person", () => {
+    const prompt = buildSystemPrompt(bot, settings, NOW, [], "entwurf");
+    const anweisung = prompt.indexOf(ENTWURFS_ANWEISUNG);
+    const person = prompt.indexOf("Anweisung der Person für dich:");
+    expect(anweisung).toBeGreaterThan(0);
+    expect(person).toBeGreaterThan(anweisung);
+    expect(prompt.endsWith("\n\nAnweisung der Person für dich:\nAntworte kurz.")).toBe(true);
+  });
+
+  it("steht auch ohne Anweisung der Person da", () => {
+    const prompt = buildSystemPrompt(
+      { name: "Pai", instructions: "" },
+      settings,
+      NOW,
+      [],
+      "entwurf",
+    );
+    expect(prompt).toContain(ENTWURFS_ANWEISUNG);
+    expect(prompt).not.toContain("Anweisung der Person für dich:");
+  });
+
+  it("jede andere Art lässt die Vorlage Zeichen für Zeichen unberührt", () => {
+    const ohneArt = buildSystemPrompt(bot, settings, NOW);
+    for (const art of ["direkt", "faden"] as const) {
+      expect(buildSystemPrompt(bot, settings, NOW, [], art)).toBe(ohneArt);
+    }
+    expect(ohneArt).not.toContain(ENTWURFS_ANWEISUNG);
+  });
+
+  it("verlangt genau ein JSON-Objekt im Format des Entwurfs, ohne Zäune und ohne Text", () => {
+    expect(ENTWURFS_ANWEISUNG).toContain("genau einem JSON-Objekt");
+    expect(ENTWURFS_ANWEISUNG).toContain("pb-teamentwurf/v2");
+    expect(ENTWURFS_ANWEISUNG).toContain("Kein Text, keine Erklärung, keine Code-Zäune.");
+  });
+
+  it("sagt, dass die Zusammenarbeit `aus` ist und dass nichts angelegt wird", () => {
+    expect(ENTWURFS_ANWEISUNG).toContain(
+      '"zusammenarbeit" ist in einem Entwurf von dir immer "aus"',
+    );
+    expect(ENTWURFS_ANWEISUNG).toContain("Du legst nichts an");
+  });
+
+  it("der Satz zum Doku-Werkzeug wirkt auch in einem Entwurf", () => {
+    const nachher = buildSystemPrompt(
+      bot,
+      settings,
+      NOW,
+      ["eingebaut/doku.nachschlagen"],
+      "entwurf",
+    );
+    expect(nachher).toContain(SATZ_DOKU);
+    expect(nachher).not.toContain(SATZ_OHNE_WERKZEUGE);
   });
 });

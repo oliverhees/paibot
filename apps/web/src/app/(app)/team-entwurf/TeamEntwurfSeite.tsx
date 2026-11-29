@@ -1,7 +1,7 @@
 /**
- * PaiBot – „Team aus Vorlage“ in der App: Vorlage öffnen, Vorschau lesen und ändern, mit einem
- * Klick anlegen, als Ganzes zurücknehmen. Jede Änderung geht über die Routen des Tors und bekommt
- * dort einen Beleg; die Seite selbst schreibt nichts.
+ * PaiBot – „Team aus Vorlage“ in der App: Vorlage öffnen oder Pai entwerfen lassen, Vorschau lesen
+ * und ändern, mit einem Klick anlegen, als Ganzes zurücknehmen. Jede Änderung geht über die Routen
+ * des Tors und bekommt dort einen Beleg; die Seite selbst schreibt nichts, und Pai legt nie an.
  *
  * @author    Oliver Hees
  * @link      https://paibot.de
@@ -12,11 +12,24 @@
 
 "use client";
 
+import type { ConversationEvent } from "@paibot/shared/ereignisse";
+import type { ConversationId, MessageId } from "@paibot/shared/ids";
+import { LIMITS } from "@paibot/shared/konstanten";
 import { t } from "@paibot/shared/texte";
-import { Button, type EntwurfAuswahlBot, EntwurfVorschau, ScrollBereich } from "@paibot/ui";
+import {
+  Button,
+  type EntwurfAuswahlBot,
+  EntwurfVorschau,
+  ScrollBereich,
+  TextField,
+} from "@paibot/ui";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { apiFetch } from "../../../lib/api/client";
+import { CHAT_PFADE } from "../../../lib/chat/pfade";
+import { TEAMS_ADRESSE } from "../../../lib/navigation";
+import { useConversationEvents } from "../../../lib/sse/use-conversation-events";
 import type { EntwurfSeiteDaten, EntwurfSeiteEintrag } from "../../../lib/team/entwurf/seite";
 import {
   abweichungenAus,
@@ -31,6 +44,25 @@ function fehlerText(fehler: { text: string; ausweg?: string }): string {
   return fehler.ausweg ? `${fehler.text} ${fehler.ausweg}` : fehler.text;
 }
 
+/**
+ * Pai hat nichts Lesbares geliefert: Der Satz sagt es, „Nochmal“ fragt erneut, und „Leer von Hand“
+ * führt zu den Teams, wo ein leeres Team von Hand entsteht. Angelegt wurde nichts – darum steht
+ * hier keine Warnung, sondern der Weg weiter.
+ */
+export function PaiFehler(p: { text: string; laeuft: boolean; nochmal: () => void }) {
+  return (
+    <div className={styles.fehler} role="alert" data-baustein="mit-pai-fehler">
+      <p>{p.text}</p>
+      <Button art="primaer" laedt={p.laeuft} onClick={p.nochmal}>
+        {t("teams.entwurf.nochmal")}
+      </Button>{" "}
+      <Link className={styles.link} href={TEAMS_ADRESSE}>
+        {t("teams.entwurf.leer_von_hand")}
+      </Link>
+    </div>
+  );
+}
+
 export function TeamEntwurfSeite({ daten }: { daten: EntwurfSeiteDaten }) {
   const router = useRouter();
   const [sendet, setSendet] = useState(false);
@@ -41,6 +73,83 @@ export function TeamEntwurfSeite({ daten }: { daten: EntwurfSeiteDaten }) {
   // öffnen“ zeigt stattdessen die Vorlagen: Ein verworfener Entwurf lässt sich nicht aufwecken, ein
   // neuer entsteht aus derselben Vorlage.
   const letzter = entwurfDerSeite(daten.entwuerfe, uebersprungen);
+  // „Mit Pai entwerfen“: der Satz der Person, die laufende Entwurfs-Unterhaltung und ihr Fehler.
+  const [wunsch, setWunsch] = useState("");
+  const [paiLaeuft, setPaiLaeuft] = useState(false);
+  const [paiFehler, setPaiFehler] = useState<string | undefined>();
+  const [paiUnterhaltung, setPaiUnterhaltung] = useState<ConversationId | undefined>();
+
+  /**
+   * Aus der fertigen Antwort einen Entwurf machen. Mit geht **nur** die Kennung der Nachricht: Den
+   * Text liest der Server selbst aus der Datenbank, damit im Entwurf steht, was das Modell
+   * geschrieben hat, und nicht, was der Browser schickt. Angelegt wird dabei nichts.
+   */
+  async function ausAntwort(messageId: MessageId) {
+    const antwort = await apiFetch<unknown>("POST", TEAM_PFADE.teamEntwurfAusPai(), { messageId });
+    setPaiLaeuft(false);
+    setPaiUnterhaltung(undefined);
+    if (!antwort.ok) {
+      setPaiFehler(fehlerText(antwort.fehler));
+      return;
+    }
+    setWunsch("");
+    router.refresh();
+  }
+
+  // Der Strom der Entwurfs-Unterhaltung. Er beginnt bei Nummer 0, darum ist die Antwort auch dann
+  // dabei, wenn Pai schneller fertig ist als die Verbindung steht.
+  useConversationEvents(paiUnterhaltung, {
+    aktiv: paiUnterhaltung !== undefined,
+    onEvent: (ereignis: ConversationEvent) => {
+      if (ereignis.type === "message.completed") {
+        void ausAntwort(ereignis.data.messageId);
+        return;
+      }
+      // Ein Lauf, der nicht zu einer Antwort kommt: Der Satz des Servers steht dabei.
+      if (
+        ereignis.type === "run.failed" ||
+        ereignis.type === "run.cancelled" ||
+        ereignis.type === "run.denied"
+      ) {
+        setPaiLaeuft(false);
+        setPaiUnterhaltung(undefined);
+        setPaiFehler(ereignis.data.text);
+      }
+    },
+  });
+
+  /**
+   * „Entwurf von Pai holen“: eine Unterhaltung der Art `entwurf` mit Pai anlegen und den Satz der
+   * Person hineinschicken. Beides über die bestehenden Routen, also mit Beleg. Danach wartet die
+   * Seite auf `message.completed`.
+   */
+  async function mitPaiEntwerfen() {
+    const text = wunsch.trim();
+    if (paiLaeuft || text === "" || daten.paiBotId === undefined) return;
+    setPaiLaeuft(true);
+    setPaiFehler(undefined);
+    const neu = await apiFetch<{ id: ConversationId }>("POST", CHAT_PFADE.unterhaltungen(), {
+      botId: daten.paiBotId,
+      kind: "entwurf",
+      title: t("teams.entwurf.mit_pai"),
+    });
+    if (!neu.ok) {
+      setPaiLaeuft(false);
+      setPaiFehler(fehlerText(neu.fehler));
+      return;
+    }
+    // Erst hören, dann schicken: Sonst könnte die Antwort vor der Verbindung fertig sein.
+    setPaiUnterhaltung(neu.daten.id);
+    const gesendet = await apiFetch<unknown>("POST", CHAT_PFADE.nachrichten(neu.daten.id), {
+      text,
+      schleuse: "off",
+    });
+    if (!gesendet.ok) {
+      setPaiLaeuft(false);
+      setPaiUnterhaltung(undefined);
+      setPaiFehler(fehlerText(gesendet.fehler));
+    }
+  }
 
   async function rufe(methode: "POST" | "DELETE", pfad: string, koerper?: unknown) {
     if (sendet) return;
@@ -124,10 +233,45 @@ export function TeamEntwurfSeite({ daten }: { daten: EntwurfSeiteDaten }) {
               </ul>
             )}
           </section>
-        ) : (
+        ) : null}
+        {letzter === undefined && daten.paiBotId !== undefined ? (
+          <section aria-labelledby="mit-pai" data-baustein="mit-pai">
+            <h2 id="mit-pai" className={styles.abschnitt}>
+              {t("teams.entwurf.mit_pai")}
+            </h2>
+            <p className={styles.leise}>{t("teams.entwurf.mit_pai_hinweis")}</p>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void mitPaiEntwerfen();
+              }}
+            >
+              <TextField
+                label={t("teams.entwurf.mit_pai_feld")}
+                value={wunsch}
+                maxLength={LIMITS.messageChars}
+                disabled={paiLaeuft}
+                onChange={(e) => setWunsch(e.target.value)}
+              />
+              <Button type="submit" art="primaer" laedt={paiLaeuft} disabled={wunsch.trim() === ""}>
+                {paiLaeuft ? t("teams.entwurf.mit_pai_laeuft") : t("teams.entwurf.mit_pai_knopf")}
+              </Button>
+            </form>
+            {paiFehler !== undefined && (
+              <PaiFehler
+                text={paiFehler}
+                laeuft={paiLaeuft}
+                nochmal={() => void mitPaiEntwerfen()}
+              />
+            )}
+          </section>
+        ) : null}
+        {letzter !== undefined && (
           <EntwurfVorschau
             vorlage={letzter.vorlage}
             status={letzter.stand}
+            herkunft={letzter.herkunft}
+            fremdeInhalte={letzter.fremdeInhalte}
             notAus={daten.notAus}
             sendet={sendet}
             {...(fehler === undefined ? {} : { fehler })}

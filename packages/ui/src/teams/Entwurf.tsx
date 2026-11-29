@@ -29,10 +29,20 @@ export interface EntwurfAuswahlBot {
   anweisung: string;
 }
 
+/** Woher der Entwurf kommt. `pai` steht für einen Entwurf, den Pai geschrieben hat. */
+export type EntwurfHerkunft = "vorlage" | "datei" | "pai";
+
 export interface EntwurfVorschauProps {
   vorlage: Vorlage;
   status: EntwurfStatus;
   notAus: boolean;
+  /** Woher der Entwurf kommt; ohne Angabe eine Vorlage. */
+  herkunft?: EntwurfHerkunft;
+  /**
+   * In der Unterhaltung, aus der der Entwurf kommt, waren fremde Inhalte im Spiel. Die Vorschau
+   * sagt es; am Anlegen ändert es nichts – das tut immer nur der Besitzer per Klick.
+   */
+  fremdeInhalte?: boolean;
   /**
    * Die gewählten Bots mit ihrem Wortlaut, in der Reihenfolge der Vorlage; das Team gehört immer
    * dazu. Abgewählte Bots fehlen in der Liste.
@@ -87,6 +97,7 @@ export function EntwurfVorschau(p: EntwurfVorschauProps) {
   const zeigeAbnahme =
     v.team.abnahme === "ich" ? t("teams.entwurf.abnahme_ich") : t("teams.entwurf.abnahme_leitung");
   const gesperrt = p.notAus || p.sendet === true;
+  const vonPai = p.herkunft === "pai";
 
   return (
     <article
@@ -94,10 +105,23 @@ export function EntwurfVorschau(p: EntwurfVorschauProps) {
       aria-label={t("teams.entwurf.region", { name: v.team.name })}
       data-baustein="entwurf"
       data-status={p.status}
+      data-herkunft={p.herkunft ?? "vorlage"}
     >
       <header>
         <h1 className={styles.titel}>{t("teams.entwurf.titel", { name: v.team.name })}</h1>
-        <p className={styles.leise}>{t("teams.entwurf.kopf")}</p>
+        <p className={styles.leise}>
+          {vonPai ? t("teams.entwurf.kopf_pai") : t("teams.entwurf.kopf")}
+        </p>
+        {p.fremdeInhalte === true && (
+          <p
+            className={styles.hinweis}
+            data-art="warn"
+            role="status"
+            data-baustein="entwurf-fremde-inhalte"
+          >
+            {t("teams.entwurf.fremde_inhalte")}
+          </p>
+        )}
         <p className={styles.leitungZeile}>
           <b>{t("teams.entwurf.leitung", { name: leitung })}</b>
         </p>
@@ -146,7 +170,7 @@ export function EntwurfVorschau(p: EntwurfVorschauProps) {
                     <span className={styles.leitungMarke}>{t("teams.bot.leitung")}</span>
                   )}
                   <span className={`${styles.marke} ${styles.leiseMarke}`}>
-                    {t("teams.entwurf.aus_vorlage")}
+                    {vonPai ? t("teams.entwurf.von_pai") : t("teams.entwurf.aus_vorlage")}
                   </span>
                   <small>{b.aufgabe}</small>
                 </span>

@@ -39,6 +39,7 @@ import {
   teamCreateInput,
   teamDraftApplyInput,
   teamDraftCreateInput,
+  teamDraftFromPaiInput,
   teamPatchInput,
 } from "@paibot/shared/eingaben";
 import type { z } from "zod";
@@ -498,6 +499,21 @@ export const API_ROUTEN = {
     veraendernd: true,
     aktion: "team.entwurf_erstellen",
     eingabe: teamDraftCreateInput,
+  },
+  /**
+   * Erstellt einen Team-Entwurf aus einer fertigen Antwort von Pai (Unterhaltung der Art
+   * `entwurf`). Der Körper trägt nur die Kennung der Nachricht; den Text holt der Server aus der
+   * Datenbank. Dieselbe Aktion und damit dieselben Grenzen wie aus einer Vorlage, nur mit der
+   * Herkunft `pai`. Angelegt wird dabei nichts – das tut allein `teamEntwurfAnlegen`.
+   */
+  teamEntwurfAusPai: {
+    methode: "POST",
+    pfad: "/api/team-entwuerfe/aus-pai",
+    zugang: "besitzer",
+    antwort: "json",
+    veraendernd: true,
+    aktion: "team.entwurf_erstellen",
+    eingabe: teamDraftFromPaiInput,
   },
   /** Ein Team-Entwurf mit seinem geprüften Inhalt; liest nur (der Verfall wirkt dabei mit). */
   teamEntwurfLesen: {

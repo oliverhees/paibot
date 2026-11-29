@@ -14,6 +14,7 @@ export { beispielDaten, SZENEN as TEAMS_SZENEN, VORLAGE_TEAM_ID } from "./beispi
 export {
   ENTWURF_VERFALL_TAGE,
   type EntwurfAuswahlBot,
+  type EntwurfHerkunft,
   type EntwurfStatus,
   EntwurfVorschau,
   type EntwurfVorschauProps,

@@ -39,7 +39,7 @@ import {
   type RunId,
 } from "@paibot/shared/ids";
 import type { Motor } from "@paibot/shared/motor";
-import type { Region } from "@paibot/shared/objekte";
+import type { ConversationKind, Region } from "@paibot/shared/objekte";
 import { readStand } from "@paibot/shared/stand";
 import type { RunDeps, RunTuning } from "../run/vertrag";
 
@@ -91,8 +91,11 @@ export interface RunSetup<W extends ChainWriter = ChainWriter> {
   providerId: ProviderId;
   modelId: ModelId;
   conversationId: ConversationId;
-  /** Eine weitere Unterhaltung mit dem Bot. */
-  newConversation(): Promise<ConversationId>;
+  /**
+   * Eine weitere Unterhaltung mit dem Bot. `art` ist die Art der Unterhaltung; ohne Angabe ein
+   * Direkt-Chat. In einem `entwurf` entwirft der Bot ein Team (feste Entwurfs-Anweisung im Lauf).
+   */
+  newConversation(art?: Exclude<ConversationKind, "faden">): Promise<ConversationId>;
   /**
    * Wie die Web-App beim Senden: in einer Transaktion Nachricht der Person, Lauf `queued`,
    * Ereignisse `message.created` und `run.queued`.
@@ -198,8 +201,14 @@ export async function setupRun<W extends ChainWriter>(
     avatarShape: "blatt",
     color: "limette",
   });
-  const newConversation = async () =>
-    (await repo.conversations.create(db, { botId: bot.id, title: "Beispiel" })).id;
+  const newConversation = async (art?: Exclude<ConversationKind, "faden">) =>
+    (
+      await repo.conversations.create(db, {
+        botId: bot.id,
+        title: "Beispiel",
+        ...(art === undefined ? {} : { kind: art }),
+      })
+    ).id;
   const conversationId = await newConversation();
 
   const deps: RunDeps = {
