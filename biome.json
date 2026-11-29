@@ -1209,10 +1209,11 @@
                   {
                     "group": [
                       "@paibot/agents/*",
+                      "!@paibot/agents/raum",
                       "@paibot/fake-provider/*",
                       "@paibot/test-mcp-server/*"
                     ],
-                    "message": "Die Web-App darf dieses Paket nicht importieren (Abhängigkeits-Regeln in biome.json)."
+                    "message": "Die Web-App darf dieses Paket nicht importieren (Abhängigkeits-Regeln in biome.json). Ausnahme: @paibot/agents/raum – die Raum-Regeln eines Teams sind reine Funktionen über @paibot/shared (wer antwortet, wie ein Verlauf aussieht, was gezählt wird), ohne Motor, ohne Datenbank. Die Route braucht sie, weil sie entscheidet, wer antwortet, bevor das Tor entscheidet; ein zweiter Satz derselben Regeln in apps/web würde unweigerlich abweichen."
                   }
                 ]
               }

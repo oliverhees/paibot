@@ -19,6 +19,7 @@ import {
   conversationCreateInput,
   conversationRenameInput,
   conversationSearchQuery,
+  fadenCreateInput,
   killSwitchInput,
   loginInput,
   managementKeyInput,
@@ -321,6 +322,18 @@ export const API_ROUTEN = {
     veraendernd: true,
     aktion: "lauf.abbrechen",
   },
+  /**
+   * Stoppt einen Faden: Der ganze Auftragsbaum endet, der Staffelstab liegt wieder bei dir. Andere
+   * Fäden berührt das nicht – dafür gibt es den Not-Aus.
+   */
+  fadenStoppen: {
+    methode: "POST",
+    pfad: "/api/unterhaltungen/:id/stoppen",
+    zugang: "besitzer",
+    antwort: "json",
+    veraendernd: true,
+    aktion: "auftrag.abbrechen",
+  },
 
   bot: {
     methode: "GET",
@@ -425,6 +438,19 @@ export const API_ROUTEN = {
     veraendernd: true,
     aktion: "team.aendern",
     eingabe: teamPatchInput,
+  },
+  /**
+   * Legt einen Faden in einem Team an: eine Unterhaltung mit Ziel und den Punkten „fertig, wenn“.
+   * Die Abnahme-Art kommt aus dem Team, nicht aus dem Browser.
+   */
+  fadenAnlegen: {
+    methode: "POST",
+    pfad: "/api/teams/:id/faeden",
+    zugang: "besitzer",
+    antwort: "json",
+    veraendernd: true,
+    aktion: "faden.anlegen",
+    eingabe: fadenCreateInput,
   },
   /** Löscht ein Team; seine Bots bleiben und stehen danach ohne Team da. */
   teamLoeschen: {

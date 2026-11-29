@@ -115,16 +115,23 @@ export async function create(db: Database, input: RunCreate): Promise<Run> {
  * Legt einen Lauf an und setzt seinen Auftrag in **derselben** Transaktion auf `arbeitet`. Beides
  * gehört zusammen: Der Fakt `botHatAuftrag` (R-016) gilt nur für einen laufenden Auftrag – gäbe es
  * den Lauf schon, während der Auftrag noch `gefragt` ist, dürfte sein eigener Lauf nicht antworten.
- * Steht der Auftrag nicht mehr auf `gefragt` (abgebrochen, schon gestartet), scheitert die
- * Transaktion und es entsteht auch kein Lauf.
+ * Steht der Auftrag nicht in `von` (abgebrochen, schon gestartet), scheitert die Transaktion und
+ * es entsteht auch kein Lauf.
+ *
+ * `von` ist `gefragt`, wenn der Auftrag neu ist. Beantwortest du eine Frage, wartet sein Auftrag
+ * schon auf dich: dann `wartet_auf_dich` – derselbe Auftrag arbeitet weiter, es entsteht kein
+ * zweiter, den der Baum als Übergabe zählen müsste.
  */
 export async function createFuerAuftrag(
   db: Database,
-  input: RunCreate & { auftrag: NonNullable<RunCreate["auftrag"]> },
+  input: RunCreate & {
+    auftrag: NonNullable<RunCreate["auftrag"]>;
+    von?: "gefragt" | "wartet_auf_dich";
+  },
 ): Promise<Run> {
   return withTransaction(db, async (tx) => {
     const lauf = await create(tx, input);
-    await statusSetzen(tx, input.auftrag.id, { von: "gefragt", nach: "arbeitet" });
+    await statusSetzen(tx, input.auftrag.id, { von: input.von ?? "gefragt", nach: "arbeitet" });
     return lauf;
   });
 }

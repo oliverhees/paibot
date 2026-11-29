@@ -26,8 +26,6 @@ import {
   vorabDose,
 } from "../zugang/testing";
 import {
-  FADEN_OHNE_LAUF_AUSWEG,
-  FADEN_OHNE_LAUF_TEXT,
   laufAbbrechen,
   nachrichtenLesen,
   nachrichtSenden,
@@ -346,9 +344,12 @@ describe("Nachricht senden", () => {
     expect(e.einreihen.jobs).toEqual([]);
   });
 
-  // Gegenprobe: `keinLaufImFaden` aus `nachrichtSenden` entfernen → 404 statt des festen Hinweises, und
-  // ohne die Prüfung in `nachrichtSenden` (Bot fehlt) bliebe es bei `nicht_gefunden` (rot).
-  it("Faden: fester Hinweis, keine Nachricht, kein Lauf, keine Änderung", async () => {
+  // Eine Unterhaltung der Art `faden` ohne Kopf in `faeden` gibt es für den Faden-Weg nicht: Ziel,
+  // Punkte und Team stehen im Kopf, ohne ihn weiß niemand, wer antworten soll. Die Route meldet
+  // das dem Tor als `conversationExists = false`; das Tor lehnt ab, und es entsteht ein Beleg.
+  // Gegenprobe: `conversationExists: lage.vorhanden` in `faden/senden.ts` durch `true` ersetzen →
+  // der Weg läuft weiter und scheitert erst in der Datenbank (rot).
+  it("Faden ohne Kopf: nicht_gefunden vom Tor, keine Nachricht, kein Lauf", async () => {
     const e = await eingerichtet();
     const team = newId("team");
     const faden = newId("conversation");
@@ -357,16 +358,15 @@ describe("Nachricht senden", () => {
       .insert(conversations)
       .values({ id: faden, kind: "faden", teamId: team, title: "Ein Faden" });
     const r = await senden(e, faden);
-    expect(r.status).toBe(403);
-    expect(r.body.fehler).toMatchObject({
-      code: "abgelehnt",
-      text: FADEN_OHNE_LAUF_TEXT,
-      ausweg: FADEN_OHNE_LAUF_AUSWEG,
-    });
+    expect(r.status).toBe(404);
+    expect(r.body.fehler?.code).toBe("nicht_gefunden");
     expect(await repo.messages.listForConversation(e.u.db, faden as never)).toEqual([]);
     expect(await repo.runs.getActive(e.u.db, faden as never)).toBeUndefined();
     expect(e.einreihen.jobs).toEqual([]);
-    expect(await belegTypen(e.u, 1)).not.toContain("decision:nachricht.senden");
+    expect(await belegTypen(e.u, 2)).toEqual([
+      "decision:nachricht.senden",
+      "result:nachricht.senden",
+    ]);
   });
 
   // Gegenprobe: `botPaused: bot?.paused ?? true` durch `false` ersetzen → die Nachricht geht durch,

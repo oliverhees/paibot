@@ -38,6 +38,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@paibot/agents':
+        specifier: workspace:*
+        version: link:../../packages/agents
       '@paibot/crypto':
         specifier: workspace:*
         version: link:../../packages/crypto

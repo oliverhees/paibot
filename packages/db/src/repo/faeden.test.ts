@@ -120,10 +120,11 @@ describe("faeden", () => {
       goal: "Eine Seite entwerfen.",
       acceptance: "leitung",
       origin: "besitzer",
-      stand: "laufend",
+      // Ein frischer Faden wartet auf dich; der Stab liegt bei dir, nicht bei einem Bot.
+      stand: "wartet_auf_dich",
+      stabBei: "besitzer",
       belastet: false,
     });
-    expect(kopf.stabBei).toBeNull();
     expect(await punkte(db, kopf.conversationId)).toEqual(["Eine Seite", "Ein Bild"]);
     expect(await get(db, kopf.conversationId)).toMatchObject({
       fertigWenn: ["Eine Seite", "Ein Bild"],
