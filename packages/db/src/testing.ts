@@ -89,6 +89,22 @@ export async function createTestDb(): Promise<TestDb> {
   return { db: drizzle(client, { schema }), client };
 }
 
+/** Das Migrations-Journal des Pakets (`drizzle/meta/_journal.json`). */
+function migrationsJournal(): { entries: { tag: string }[] } {
+  return JSON.parse(
+    readFileSync(path.join(MIGRATIONS_FOLDER, "meta", "_journal.json"), "utf8"),
+  ) as { entries: { tag: string }[] };
+}
+
+/**
+ * Anzahl der Migrationen des Pakets, aus dem Journal gelesen. Als erwarteter Stand in Tests, damit
+ * eine neue Migration keine Zahl im Test nachzieht (`drizzle.__drizzle_migrations` nach dem
+ * vollständigen Aufstieg).
+ */
+export function migrationsAnzahl(): number {
+  return migrationsJournal().entries.length;
+}
+
 /**
  * Kopie des Migrations-Ordners mit nur den ersten `count` Migrationen (in einem neuen Ordner unter
  * dem Temp-Ordner), z. B. um eine Datenbank auf einem älteren Stand anzulegen.
@@ -96,9 +112,7 @@ export async function createTestDb(): Promise<TestDb> {
 export function migrationsUpTo(count: number): string {
   const folder = mkdtempSync(path.join(tmpdir(), "paibot-migration-"));
   mkdirSync(path.join(folder, "meta"));
-  const journal = JSON.parse(
-    readFileSync(path.join(MIGRATIONS_FOLDER, "meta", "_journal.json"), "utf8"),
-  ) as { entries: { tag: string }[] };
+  const journal = migrationsJournal();
   journal.entries = journal.entries.slice(0, count);
   for (const entry of journal.entries) {
     cpSync(path.join(MIGRATIONS_FOLDER, `${entry.tag}.sql`), path.join(folder, `${entry.tag}.sql`));
