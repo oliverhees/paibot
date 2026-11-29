@@ -10,10 +10,10 @@
  * @since     2026-11-29
  */
 
-import { type Auftrag, repo } from "@paibot/db";
+import { type Auftrag, type AuftragId, repo } from "@paibot/db";
 import { botActor } from "@paibot/shared/aktionen";
 import { PaiBotError } from "@paibot/shared/fehler";
-import { type AuftragId, type ConversationId, isId, newId } from "@paibot/shared/ids";
+import { type ConversationId, isId, newId } from "@paibot/shared/ids";
 import { LIMITS } from "@paibot/shared/konstanten";
 import { zettelAbdruck, zettelBereinigen } from "@paibot/shared/zettel";
 import type { RoutenAktion } from "../api/route";

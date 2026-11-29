@@ -25,6 +25,7 @@ import {
   ChatEingabe,
   Dialog,
   EmptyState,
+  ErkannteZeilen,
   FestHinweis,
   Icon,
   Markdown,
@@ -114,7 +115,9 @@ import type {
   ModellInfo,
   ModellWahl,
   UnterhaltungInfo,
+  ZeileAnzeige,
 } from "../../../lib/chat/typen";
+import { erkannteZeile } from "../../../lib/faden/zeilen-anzeige";
 import { regelImSatz } from "../../../lib/modelle/ansicht";
 import { antwortHerkunft } from "../../../lib/modelle/herkunft";
 import { ausweichKurz, euMarke, euSatz, kennzeichnungKurz } from "../../../lib/modelle/vorgabe";
@@ -146,6 +149,14 @@ const BLOCK_TEXTE = {
 const ANKLEBEN_PX = 96;
 /** Wartezeit, bevor angekündigte Belege vollständig geholt werden (sie kommen oft paarweise). */
 const BELEGE_WARTEN_MS = 300;
+/** So lange muss der Strom eines Fadens ruhig sein, bevor die erkannten Zeilen neu gelesen werden. */
+const ZEILEN_WARTEN_MS = 800;
+/** Feste Hinweise unter einer erkannten Zeile ohne Ergebnis des Tors. */
+const ZEILEN_TEXTE = {
+  naechsteStufe: t("faden.zeile.naechste_stufe"),
+  ohneZiel: t("faden.zeile.ohne_ziel"),
+  offen: t("faden.zeile.tor_offen"),
+} as const;
 /** So oft wird das Lesen der Werkzeug-Aufrufe nach einem Fehlschlag neu versucht. */
 const NACHFRAGE_VERSUCHE = 3;
 /** Abstand vor dem ersten neuen Versuch; er verdoppelt sich je Versuch. */
@@ -218,6 +229,8 @@ export function ChatSeite({
   const [ansicht, setAnsicht] = useState(() =>
     verlauf ? ansichtAus(verlauf, kontext) : leereAnsicht(),
   );
+  // Erkannte Zeilen unter den Antworten eines Fadens (nur Fäden eines Teams tragen welche).
+  const [zeilen, setZeilen] = useState<Record<string, ZeileAnzeige[]>>(verlauf?.zeilen ?? {});
   // Der Kopf zeigt die Kennzeichnung nur, solange kein Lauf mit „Regel unbekannt“ endete.
   const kopfModell = useMemo(
     () => kopfModellVon(bereitschaft.modell, ansicht.eintraege),
@@ -310,6 +323,23 @@ export function ChatSeite({
       clearTimeout(zeitgeber);
     };
   }, [id, offeneBelege, loescht]);
+
+  // Im Faden entscheidet das Tor über die erkannten Zeilen erst nach dem Ende einer Antwort: Wenn
+  // der Strom eine Weile ruhig ist, werden die Zeilen samt Belegen neu gelesen.
+  const istFaden = unterhaltung !== undefined && unterhaltung.botId === undefined;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: jede neue Nummer im Strom startet die Wartezeit neu
+  useEffect(() => {
+    if (id === undefined || !istFaden || loescht) return;
+    let aktiv = true;
+    const zeitgeber = setTimeout(async () => {
+      const r = await apiFetch<ChatVerlauf>("GET", CHAT_PFADE.nachrichten(id));
+      if (aktiv && r.ok) setZeilen(r.daten.zeilen ?? {});
+    }, ZEILEN_WARTEN_MS);
+    return () => {
+      aktiv = false;
+      clearTimeout(zeitgeber);
+    };
+  }, [id, istFaden, ansicht.letzteSeq, loescht]);
 
   // Werkzeug-Aufrufe der Läufe holen (Fundstellen, Frage, Belege) und feste Antworten erkennen:
   // jeden offenen Lauf einzeln, einmal je Änderung am Zustand. Scheitert das Lesen, wird begrenzt
@@ -934,6 +964,11 @@ export function ChatSeite({
               </Link>
             )}
             {n.herkunft === "fest" && <FestHinweis />}
+            {zeilen[n.id] !== undefined && (
+              <ErkannteZeilen
+                zeilen={(zeilen[n.id] ?? []).map((z) => erkannteZeile(z, zeitzone, ZEILEN_TEXTE))}
+              />
+            )}
             {antwortZeile(n)}
             {fassungsZeile(n)}
           </>

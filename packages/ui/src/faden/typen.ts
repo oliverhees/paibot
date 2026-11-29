@@ -193,9 +193,12 @@ export interface ErkannteZeile {
   art: ZeilenArt;
   /** An wen (Name, bereinigt angezeigt). */
   an?: string;
-  ergebnis: "erlaubt" | "abgelehnt";
+  /** `offen`: kein Ergebnis des Tors (noch nicht entschieden oder ohne Tor, dann mit `hinweis`). */
+  ergebnis: "erlaubt" | "abgelehnt" | "offen";
   /** Grund-Wort bei Ablehnung („Weg nicht erlaubt“). */
   grund?: string;
+  /** Fester Hinweis statt eines Ergebnisses („kommt mit der nächsten Stufe“). */
+  hinweis?: string;
   zettel?: ZettelDaten;
   /** Reiner Text des Zettels, wenn kein vollständiger Zettel vorliegt. */
   zettelText?: string;

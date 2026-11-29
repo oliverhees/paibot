@@ -16,13 +16,7 @@ import { type AuftragId, type Database, type GespeicherterWunsch, repo } from "@
 import { type Gate, isGateDenied } from "@paibot/gate";
 import { type ActionRequest, botActor } from "@paibot/shared/aktionen";
 import { PaiBotError } from "@paibot/shared/fehler";
-import {
-  type ActionId,
-  abgeleiteteId,
-  type BotId,
-  type ConversationId,
-  type RunId,
-} from "@paibot/shared/ids";
+import type { BotId, ConversationId, RunId } from "@paibot/shared/ids";
 import { LIMITS } from "@paibot/shared/konstanten";
 import { meldungPasstZurRolle } from "@paibot/shared/tor-fassung-5";
 import { zettelAbdruck, zettelBereinigen } from "@paibot/shared/zettel";
@@ -35,6 +29,8 @@ import {
   zaehleAuftraegeJeMitglied,
   zaehleBitten,
   zaehleBreite,
+  zeileInDieserStufe,
+  zeilenAktionId,
 } from "../raum";
 import { type FadenLage, ladeFadenLage } from "./lage";
 
@@ -421,25 +417,6 @@ interface ZeilenAusgang {
   readonly ergebnis?: FadenWeiterErgebnis;
 }
 
-/**
- * Wie eine gespeicherte Zeile in dieser Stufe wirkt. Bitte eines Mitglieds auf erlaubtem Weg und
- * `Frage an dich:` kommen mit der nächsten Stufe: Sie gehen nicht durchs Tor, legen keinen Auftrag
- * an und gelten als „keine Zeile“ (die Anzeige sagt das mit einem festen Hinweis). Eine Zeile
- * `@Team …:` im Faden hat kein Ziel (nur Pai erreicht Teams, und nur aus seinem Chat); ohne Ziel
- * gibt es keinen Auftrag, also auch nichts zu entscheiden.
- */
-export function zeileInDieserStufe(
-  wunsch: GespeicherterWunsch,
-): "melden" | "uebergeben" | "spaeter" | "ohne_ziel" {
-  if (wunsch.art === "fertig") return "melden";
-  if (wunsch.art === "frage") return "spaeter";
-  if (wunsch.art === "bitte" && wunsch.weg?.inTabelle === true) return "spaeter";
-  if (wunsch.weg === null || wunsch.ziel === null || wunsch.weg.zielRolle === "team_fremd") {
-    return "ohne_ziel";
-  }
-  return "uebergeben";
-}
-
 async function zeileEntscheiden(
   deps: FadenWeiterDeps,
   lage: FadenLage,
@@ -453,18 +430,6 @@ async function zeileEntscheiden(
     default:
       return { zeile: "keine" };
   }
-}
-
-/**
- * Kennung der Entscheidung zu einer Zeile. Sie ist **abgeleitet**, nicht gewürfelt: aus der
- * Nachricht, in der die Zeile steht, und ihrer Zeilennummer. Beides ist nach dem Abschluss
- * unveränderlich (Trigger `messages_unveraenderlich`). Läuft `fadenWeiter` nach einem Absturz noch
- * einmal über dieselbe Antwort, trägt die Aktion dieselbe Kennung und läuft in die eindeutigen
- * Indizes (`belege_aktion_einmal`, `auftraege_einmal_je_entscheidung`) – es entsteht nie eine
- * zweite. Die Anzeige findet über dieselbe Ableitung den Beleg zu jeder Zeile.
- */
-export function zeilenAktionId(antwortId: string, zeile: number): Promise<ActionId> {
-  return abgeleiteteId("action", antwortId, String(zeile));
 }
 
 /** Ausgang einer Entscheidung, ob frisch getroffen oder aus dem Beleg eines früheren Gangs. */

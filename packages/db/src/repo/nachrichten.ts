@@ -24,7 +24,7 @@ import {
   type RunId,
   type ServedBy,
 } from "@paibot/shared";
-import { and, asc, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Database } from "../client";
 import {
@@ -145,6 +145,22 @@ export async function insert(db: Database, input: MessageCreate): Promise<Messag
 export async function get(db: Database, id: MessageId): Promise<Message | undefined> {
   const [row] = await db.select().from(messages).where(eq(messages.id, id));
   return row === undefined ? undefined : toMessage(row);
+}
+
+/**
+ * Die erkannten Zeilen aller Antworten einer Unterhaltung, älteste zuerst; nur Antworten, an denen
+ * beim Abschluss Zeilen gespeichert wurden. Für die Anzeige unter jeder Antwort.
+ */
+export async function zeilenDerUnterhaltung(
+  db: Database,
+  conversationId: ConversationId,
+): Promise<{ id: MessageId; botId: BotId | null; zeilen: GespeicherteZeilen }[]> {
+  const rows = await db
+    .select({ id: messages.id, botId: messages.botId, zeilen: messages.zeilen })
+    .from(messages)
+    .where(and(eq(messages.conversationId, conversationId), isNotNull(messages.zeilen)))
+    .orderBy(asc(messages.createdAt), asc(messages.id));
+  return rows.flatMap((r) => (r.zeilen === null ? [] : [{ ...r, zeilen: r.zeilen }]));
 }
 
 /**

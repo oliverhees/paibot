@@ -15,6 +15,7 @@ import type { ConversationEvent } from "@paibot/shared/ereignisse";
 import type { BotId, ConversationId, MessageId, ModelId, RunId } from "@paibot/shared/ids";
 import type { Conversation, Provider, Settings } from "@paibot/shared/objekte";
 import { t } from "@paibot/shared/texte";
+import { ladeZeilen } from "../faden/zeilen";
 import { anbieterHerkunft, type UnterAnbieterListe } from "../modelle/herkunft";
 import { type RegelVorgabe, vorgabeAus } from "../modelle/vorgabe";
 import type {
@@ -179,6 +180,7 @@ export async function ladeVerlauf(
       if (info) modelle[modelId] = info;
     }
     const werkzeuge = mitSchritten ? await ladeWerkzeuge(tx, nachrichten) : [];
+    const zeilen = unterhaltung.botId === undefined ? await ladeZeilen(tx, id, belegKurz) : {};
     return {
       unterhaltung: unterhaltungInfo(unterhaltung, settings),
       nachrichten,
@@ -189,6 +191,7 @@ export async function ladeVerlauf(
       belege,
       modelle,
       ...(werkzeuge.length === 0 ? {} : { werkzeuge }),
+      ...(Object.keys(zeilen).length === 0 ? {} : { zeilen }),
     };
   }, LESESTAND);
 }

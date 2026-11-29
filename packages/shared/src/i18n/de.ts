@@ -2412,6 +2412,10 @@ export const de = {
   "faden.zeile.erlaubt": "vom Tor erlaubt",
   "faden.zeile.abgelehnt": "vom Tor abgelehnt: {grund}",
   "faden.zeile.abgelehnt_ohne": "vom Tor abgelehnt",
+  "faden.zeile.naechste_stufe":
+    "Bitten und Fragen an dich kommen mit der nächsten Stufe, nichts übergeben",
+  "faden.zeile.ohne_ziel": "kein Mitglied dieses Namens, nichts übergeben",
+  "faden.zeile.tor_offen": "das Tor entscheidet gleich",
   "faden.zeile.zettel_zeigen": "Zettel zeigen",
   "faden.zeile.zettel_verbergen": "Zettel verbergen",
   "faden.zeile.mehrere": "{anzahl} Zeilen erkannt",

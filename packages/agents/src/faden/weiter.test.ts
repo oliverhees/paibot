@@ -20,6 +20,7 @@ import type { ActionRequest } from "@paibot/shared/aktionen";
 import type { ConversationId, RunId } from "@paibot/shared/ids";
 import type { MotorEvent } from "@paibot/shared/motor";
 import { describe, expect, it } from "vitest";
+import { zeilenAktionId } from "../raum";
 import { executeRun } from "../run/ausfuehren";
 import {
   type BesitzerEntscheidung,
@@ -28,7 +29,7 @@ import {
 } from "../testing/faden-umgebung";
 import { createFakeMotor, type FakeMotor, type FakeMotorScript } from "../testing/fake-motor";
 import { type RunSetup, setupRun } from "../testing/lauf-umgebung";
-import { type FadenWeiterErgebnis, fadenWeiter, zeilenAktionId } from "./weiter";
+import { type FadenWeiterErgebnis, fadenWeiter } from "./weiter";
 
 const PROVIDER_KEY = `sk-test-${"w".repeat(24)}`;
 const never = () => new AbortController().signal;
