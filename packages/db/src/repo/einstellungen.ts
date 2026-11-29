@@ -77,6 +77,8 @@ export interface AuftragsEinstellungen {
   erwaehnungenJeNachricht: number;
   /** Stand der Not-Aus-Epoche; steigt nur beim Einschalten des Not-Aus. */
   notausEpoche: number;
+  /** Einstellung „Pai darf Teams Aufträge geben“ (Fakt `stabschefErlaubt`). */
+  stabschefErlaubt: boolean;
 }
 
 export async function auftragsEinstellungen(
@@ -95,6 +97,7 @@ export async function auftragsEinstellungen(
       zuschlaegeJeBaum: settings.zuschlaegeJeBaum,
       erwaehnungenJeNachricht: settings.erwaehnungenJeNachricht,
       notausEpoche: settings.notausEpoche,
+      stabschefErlaubt: settings.stabschefErlaubt,
     })
     .from(settings)
     .where(eq(settings.id, ZEILE));

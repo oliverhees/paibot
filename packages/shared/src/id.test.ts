@@ -9,7 +9,17 @@
  */
 
 import { describe, expect, it, vi } from "vitest";
-import { ID_KINDS, ID_LENGTH, ID_PATTERN, ID_PREFIX, idSchema, isId, newId, parseId } from "./id";
+import {
+  abgeleiteteId,
+  ID_KINDS,
+  ID_LENGTH,
+  ID_PATTERN,
+  ID_PREFIX,
+  idSchema,
+  isId,
+  newId,
+  parseId,
+} from "./id";
 
 const EXAMPLE = "unt_06f8k2m9qz3w7x1c4b5n8p0r2t";
 const ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz";
@@ -111,5 +121,32 @@ describe("Prüfen von IDs", () => {
     expect(ID_PATTERN.source).toBe(
       "^(unt|nac|lau|bot|anb|mod|bes|blg|akt|sch|ins|reg|ger|app|wzg|tea|ent|auf)_[0-7][0-9a-hjkmnp-tv-z]{25}$",
     );
+  });
+});
+
+describe("abgeleitete IDs", () => {
+  it("sind gültige IDs ihrer Art und hängen nur von den Teilen ab", async () => {
+    for (const kind of ID_KINDS) {
+      const id = await abgeleiteteId(kind, "nac_06f8k2m9qz3w7x1c4b5n8p0r2t", "7");
+      expect(isId(kind, id)).toBe(true);
+      expect(id).toHaveLength(ID_LENGTH);
+      expect(id).toBe(await abgeleiteteId(kind, "nac_06f8k2m9qz3w7x1c4b5n8p0r2t", "7"));
+    }
+  });
+
+  it("unterscheiden sich, sobald ein Teil, die Grenze zwischen Teilen oder die Art sich ändert", async () => {
+    const a = await abgeleiteteId("action", "nac_06f8k2m9qz3w7x1c4b5n8p0r2t", "7");
+    expect(await abgeleiteteId("action", "nac_06f8k2m9qz3w7x1c4b5n8p0r2t", "8")).not.toBe(a);
+    expect(await abgeleiteteId("receipt", "nac_06f8k2m9qz3w7x1c4b5n8p0r2t", "7")).not.toBe(a);
+    // Die Teile werden getrennt gehasht: "ab" + "c" ist nicht "a" + "bc".
+    expect(await abgeleiteteId("action", "ab", "c")).not.toBe(
+      await abgeleiteteId("action", "a", "bc"),
+    );
+  });
+
+  it("nutzen die 128 Bit der Summe: tausend Nachbarn ergeben tausend verschiedene IDs", async () => {
+    const ids = new Set<string>();
+    for (let i = 0; i < 1_000; i++) ids.add(await abgeleiteteId("action", "nac_x", String(i)));
+    expect(ids.size).toBe(1_000);
   });
 });

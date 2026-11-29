@@ -138,6 +138,30 @@ export async function get(db: Database, id: AuftragId): Promise<Auftrag | undefi
 }
 
 /**
+ * Der Auftrag zu einer Entscheidung, Art und Empfänger – genau der Schlüssel des eindeutigen Index
+ * `auftraege_einmal_je_entscheidung`. Damit lässt sich vor einer Entscheidung nachsehen, ob sie
+ * schon gefallen ist: Läuft dieselbe Arbeit nach einem Absturz ein zweites Mal, steht der Auftrag
+ * schon und es wird nicht erneut entschieden. Die Eindeutigkeit selbst setzt der Index durch, nicht
+ * dieser Blick.
+ */
+export async function zuEntscheidung(
+  db: Database,
+  input: { actionId: ActionId; art: AuftragArt; botId: BotId },
+): Promise<Auftrag | undefined> {
+  const [row] = await db
+    .select()
+    .from(auftraege)
+    .where(
+      and(
+        eq(auftraege.actionId, input.actionId),
+        eq(auftraege.art, input.art),
+        eq(auftraege.botId, input.botId),
+      ),
+    );
+  return row;
+}
+
+/**
  * Die zuletzt angelegte Wurzel eines Fadens, deren Baum noch offen ist (die Wurzel selbst hat
  * einen offenen Stand). `undefined`, wenn der Faden gerade keinen laufenden Baum hat.
  */

@@ -12,6 +12,7 @@
 import path from "node:path";
 import {
   type executeRun as executeRunFn,
+  type fadenWeiter as fadenWeiterFn,
   type failStaleRuns as failStaleRunsFn,
   RUN_TUNING,
   type RunDeps,
@@ -23,7 +24,7 @@ import {
   ROLE_ISSUE_TEXT,
   type RoleCheck,
 } from "@paibot/db/migrate";
-import { type Queue, RUN_QUEUE } from "@paibot/jobs";
+import { type Queue, RUN_QUEUE, textSqlExecutor } from "@paibot/jobs";
 import { type Heartbeat, startHeartbeat } from "./herzschlag";
 import { createRunHandler } from "./lauf";
 import { consoleLog, describeError, secretsOf, type WorkerLog } from "./protokoll";
@@ -119,6 +120,8 @@ export interface WorkerDeps {
   /** Warteschlange der Worker-Rolle (nur arbeiten, nichts einrichten). */
   createQueue(url: string): Queue;
   executeRun: typeof executeRunFn;
+  /** Gibt den Staffelstab im Faden weiter, nachdem ein Lauf geschlossen ist. */
+  fadenWeiter: typeof fadenWeiterFn;
   failStaleRuns: typeof failStaleRunsFn;
   buildRunDeps(db: Database, env: Env): RunDepsSource;
   /** Prüft die Datenschleuse und meldet ihren Zustand in die Datenbank (für die Web-App). */
@@ -358,10 +361,21 @@ export async function runWorker(
       secrets,
     );
 
+    const laufendeWarteschlange = queue;
     const runs = createRunHandler({
       db: database.db,
       executeRun: deps.executeRun,
       prepareRunDeps: () => runDeps.prepare(),
+      fadenWeiter: deps.fadenWeiter,
+      // Der Folge-Lauf im Faden wird in derselben Transaktion eingereiht, in der er entsteht:
+      // Gibt es ihn, steht er auch in der Warteschlange; scheitert die Transaktion, keines von beidem.
+      einreihen: {
+        lauf: async (job, tx) => {
+          await laufendeWarteschlange.enqueueRun(job, {
+            executor: textSqlExecutor((text) => tx.execute(text)),
+          });
+        },
+      },
       log,
       secrets,
     });

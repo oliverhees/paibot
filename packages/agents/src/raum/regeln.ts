@@ -161,6 +161,13 @@ export interface StabBeendet {
   readonly zeile: StabZeile;
 }
 
+/**
+ * Wer einen Faden abnimmt, bevor er als fertig gilt. Als Name, damit Aufrufer außerhalb von
+ * `raum/` die Werte nicht abschreiben müssen – den Wert der Person nennt dort die Lint-Regel
+ * `akteur-kein-besitzer-text` sonst zu Recht einen Akteur-Text.
+ */
+export type AbnahmeArt = "leitung" | "besitzer" | "ohne";
+
 export interface StabStand {
   readonly notAus: boolean;
   /** Die Wurzel des Baums ist abgebrochen (z. B. weil die Person übernommen hat). */
@@ -173,7 +180,7 @@ export interface StabStand {
   /** Bots des Teams, wie sie jetzt sind (zum Zeitpunkt des Starts, nicht der Nachricht). */
   readonly mitglieder: readonly RaumBot[];
   /** Abnahme-Art des Fadens; `ohne`: die Leitung endet den Faden ohne Abnahme. Standard `leitung`. */
-  readonly abnahme?: "leitung" | "besitzer" | "ohne";
+  readonly abnahme?: AbnahmeArt;
 }
 
 /**

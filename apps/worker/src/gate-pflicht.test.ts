@@ -182,17 +182,31 @@ type BotAktion = {
 /**
  * Jede Aktion eines Bots aus dem Vertrag: `lauf` = jeder Auftrag geht hier durch das Tor;
  * `werkzeug` = ohne angebotene Werkzeuge führt ein Werkzeug-Wunsch nichts aus, er wird belegt
- * abgelehnt (geprüft unten); `ohne_weg` = der Worker hat für die Aktion noch keinen Weg, kein
- * Quelltext von Worker und Lauf nennt sie (geprüft unten). Übergaben und Meldungen (ab Fassung 5)
- * kommen mit den Aufträgen.
+ * abgelehnt (geprüft unten); `faden` = der Weg liegt allein im Faden und läuft **nach** dem Lauf,
+ * kein Quelltext des Laufs selbst nennt sie (geprüft unten); `ohne_weg` = der Worker hat für die
+ * Aktion noch keinen Weg, gar kein Quelltext von Worker und Lauf nennt sie (geprüft unten).
  */
-const BOT_AKTIONEN: Record<BotAktion, "lauf" | "werkzeug" | "ohne_weg"> = {
+const BOT_AKTIONEN: Record<BotAktion, "lauf" | "werkzeug" | "faden" | "ohne_weg"> = {
   "modell.anfragen": "lauf",
   "werkzeug.aufrufen": "werkzeug",
   "werkzeug.ausfuehren": "werkzeug",
-  "auftrag.uebergeben": "ohne_weg",
+  "auftrag.uebergeben": "faden",
   "auftrag.melden": "ohne_weg",
 };
+
+/** Alle Quelldateien von Worker und Bot-Paket (ohne Tests), als Paare aus Pfad und Text. */
+function quelldateien(): { pfad: string; text: string }[] {
+  const wurzeln = [
+    fileURLToPath(new URL(".", import.meta.url)),
+    fileURLToPath(new URL("../../../packages/agents/src", import.meta.url)),
+  ];
+  return wurzeln.flatMap((wurzel) =>
+    readdirSync(wurzel, { recursive: true, encoding: "utf8" })
+      .filter((d) => d.endsWith(".ts") && !d.endsWith(".test.ts"))
+      .map((d) => path.join(wurzel, d))
+      .map((pfad) => ({ pfad, text: readFileSync(pfad, "utf8") })),
+  );
+}
 
 describe("Tor-Pflicht im Worker", () => {
   it("jede Aktion eines Bots aus dem Vertrag ist hier eingeordnet", () => {
@@ -205,19 +219,33 @@ describe("Tor-Pflicht im Worker", () => {
     const ohneWeg = Object.entries(BOT_AKTIONEN)
       .filter(([, art]) => art === "ohne_weg")
       .map(([typ]) => typ);
-    const wurzeln = [
-      fileURLToPath(new URL(".", import.meta.url)),
-      fileURLToPath(new URL("../../../packages/agents/src", import.meta.url)),
-    ];
-    const dateien = wurzeln.flatMap((wurzel) =>
-      readdirSync(wurzel, { recursive: true, encoding: "utf8" })
-        .filter((d) => d.endsWith(".ts") && !d.endsWith(".test.ts"))
-        .map((d) => path.join(wurzel, d)),
-    );
+    const dateien = quelldateien();
     expect(dateien.length).toBeGreaterThan(10);
-    for (const datei of dateien) {
-      const text = readFileSync(datei, "utf8");
-      for (const typ of ohneWeg) expect(text.includes(`"${typ}"`), `${datei}: ${typ}`).toBe(false);
+    for (const { pfad, text } of dateien) {
+      for (const typ of ohneWeg) expect(text.includes(`"${typ}"`), `${pfad}: ${typ}`).toBe(false);
+    }
+  });
+
+  // Gegenprobe: `"auftrag.uebergeben"` in `run/schleife.ts` nennen → rot (der Lauf selbst darf
+  // nicht übergeben: Solange er offen ist, lehnt das Tor mit `lauf_aktiv` ab). Zweite Gegenprobe:
+  // in `faden/weiter.ts` den Aufruf `gate.run(` entfernen → rot.
+  it("eine Aktion des Fadens steht nur im Faden, und dort geht sie durchs Tor", () => {
+    const imFaden = Object.entries(BOT_AKTIONEN)
+      .filter(([, art]) => art === "faden")
+      .map(([typ]) => typ);
+    expect(imFaden.length).toBeGreaterThan(0);
+    // `src/testing/` baut Lagen für Tests nach und läuft nie im Betrieb; hier zählt der Weg, den
+    // der Worker wirklich geht.
+    const dateien = quelldateien().filter(
+      ({ pfad }) => !pfad.includes(`${path.sep}testing${path.sep}`),
+    );
+    for (const typ of imFaden) {
+      const nennen = dateien.filter(({ text }) => text.includes(`"${typ}"`));
+      expect(nennen.map(({ pfad }) => path.basename(pfad))).not.toEqual([]);
+      for (const { pfad, text } of nennen) {
+        expect(pfad.includes(`${path.sep}faden${path.sep}`), `${pfad}: ${typ}`).toBe(true);
+        expect(text.includes("gate.run("), `${pfad}: ${typ} ohne Tor`).toBe(true);
+      }
     }
   });
 

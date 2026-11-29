@@ -227,6 +227,10 @@ const ERWARTET = [
   "apps/web/src/lib/chat/suche.ts",
   // alle Antworten des Bots zählen für den Verbrauch
   "apps/web/src/lib/einstellungen/grenzen.ts",
+  // Faden: deine Nachricht beginnt eine neue Wurzel, außer sie beantwortet eine offene Frage
+  "apps/web/src/lib/faden/senden.ts",
+  // Faden: die End-Antwort des beendeten Laufs, aus der die feste Zeile gelesen wird
+  "packages/agents/src/faden/lage.ts",
   // Lauf-Steuerung: Verlauf ans Modell, Aufräumen, Schreiben von Antworten
   "packages/agents/src/run/aufraeumen.ts",
   "packages/agents/src/run/kontext.ts",
@@ -235,7 +239,8 @@ const ERWARTET = [
   "packages/agents/src/run/strom.ts",
   // zählt nur, ob es überhaupt eine Nachricht an einen neuen Bot gibt („Rückgängig“ als Ganzes)
   "packages/db/src/repo/entwuerfe.ts",
-  // Zugriffsfunktionen
+  // Zugriffsfunktionen; `auftraege.ts` summiert die Token aller Läufe eines Auftragsbaums
+  "packages/db/src/repo/auftraege.ts",
   "packages/db/src/repo/nachrichten.ts",
   "packages/db/src/repo/suche.ts",
 ] as const;

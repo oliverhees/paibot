@@ -226,6 +226,29 @@ export async function listRaum(
 }
 
 /**
+ * Die End-Antwort eines Laufs: die jüngste Nachricht des Bots zu diesem Lauf ohne Zwischenschritt
+ * (`step`). Aus ihr liest `fadenWeiter` die festen Zeilen der Antwort. `undefined`, wenn der Lauf
+ * keine Antwort hinterlassen hat (abgebrochen vor dem ersten Zeichen, abgelehnt, gescheitert).
+ */
+export async function antwortZuLauf(
+  db: Database,
+  runId: RunId,
+): Promise<{ id: MessageId; content: string; status: string; untrusted: boolean } | undefined> {
+  const [row] = await db
+    .select({
+      id: messages.id,
+      content: messages.content,
+      status: messages.status,
+      untrusted: messages.untrusted,
+    })
+    .from(messages)
+    .where(and(eq(messages.runId, runId), eq(messages.role, "assistant"), isNull(messages.step)))
+    .orderBy(desc(messages.createdAt), desc(messages.id))
+    .limit(1);
+  return row;
+}
+
+/**
  * Die jüngste offene Frage eines Bots in diesem Faden: eine Antwort unter einem Auftrag, der auf
  * dich wartet, auf die noch keine Nachricht der Person Bezug nimmt. `undefined`, wenn keine
  * Frage offen ist.
@@ -243,6 +266,9 @@ export async function offeneFrage(
       and(
         eq(antwort.conversationId, conversationId),
         eq(antwort.role, "assistant"),
+        // Nur End-Antworten: Ein Zwischentext hat keinen Abschluss, auf den du antworten könntest,
+        // und verdeckte sonst die wirkliche Frage.
+        isNull(antwort.step),
         eq(auftraege.status, "wartet_auf_dich"),
         sql`not exists (select 1 from ${messages} m where m.frage_bezug = ${antwort.id})`,
       ),
