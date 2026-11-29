@@ -20,10 +20,13 @@ import styles from "./chat.module.css";
 
 export function AbnahmeLeiste({
   zustand,
+  belegePfad,
   onAbnehmen,
   onZurueckgeben,
 }: {
   zustand: AbnahmeLeisteZustand;
+  /** Verweis auf die Belege dieses Auftragsbaums; fehlt, solange es keine Wurzel gibt. */
+  belegePfad?: string;
   onAbnehmen: () => Promise<void>;
   onZurueckgeben: (grund: string) => Promise<boolean>;
 }) {
@@ -36,7 +39,15 @@ export function AbnahmeLeiste({
       aria-label={t("faden.abnahme.region")}
       data-baustein="abnahme-leiste"
     >
-      <p className={styles.abnahmeText}>{zustand.text}</p>
+      <p className={styles.abnahmeText}>
+        {zustand.text}
+        {belegePfad !== undefined && (
+          <>
+            {" "}
+            <a href={belegePfad}>{t("faden.abnahme.belege")}</a>
+          </>
+        )}
+      </p>
       {grundOffen ? (
         <form
           className={styles.abnahmeGrund}

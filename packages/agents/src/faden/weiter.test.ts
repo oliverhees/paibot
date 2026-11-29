@@ -501,6 +501,53 @@ describe("fadenWeiter: Rückgabe und Abnahme durch die Leitung", () => {
   });
 });
 
+describe("Belege je Auftrag und Wurzel", () => {
+  // Gegenprobe: in `repo.belege.listPage` die Bedingung für `wurzelId` weglassen → rot, die Liste
+  // enthielte auch Belege außerhalb des Baums (Nachrichten, Läufe).
+  it("der Filter je Wurzel zeigt die Entscheidungen des ganzen Baums, der je Auftrag nur seine", async () => {
+    const env = await setup(
+      abwechselnd((runde) =>
+        runde === 0
+          ? "@Ideen: Sammle Ideen zu Wiesen."
+          : runde === 1
+            ? "Zurück an @Ideen: Bitte kürzer."
+            : "Fertig: Die Ideen stehen.",
+      ),
+    );
+    const { faden } = env;
+    const { auftrag, runId } = await faden.frage();
+    if (runId === undefined) throw new Error("kein Lauf");
+    await laufUndWeiter(env, runId);
+    await env.arbeite();
+
+    const imBaum = new Set((await baum(env.db, auftrag.rootId)).map((a) => a.id as string));
+    const zielVon = (b: { body: unknown }) =>
+      (b.body as { action?: { target?: { auftragId?: string } } }).action?.target?.auftragId;
+
+    const alle = (await repo.belege.listPage(env.db, { limit: 200 })).items;
+    const jeWurzel = (await repo.belege.listPage(env.db, { wurzelId: auftrag.rootId, limit: 200 }))
+      .items;
+    expect(jeWurzel.length).toBeGreaterThan(0);
+    expect(jeWurzel.length).toBeLessThan(alle.length);
+    for (const b of jeWurzel) expect(imBaum.has(zielVon(b) ?? "")).toBe(true);
+    // Auch Entscheidungen unter Unter-Aufträgen (die Rückgabe der Leitung im Rückkehr-Auftrag).
+    expect(jeWurzel.some((b) => zielVon(b) !== auftrag.rootId)).toBe(true);
+    expect(jeWurzel.map((b) => b.body.type === "decision" && b.body.action.type)).toContain(
+      "auftrag.melden",
+    );
+
+    const jeAuftrag = (
+      await repo.belege.listPage(env.db, { auftragId: auftrag.rootId, limit: 200 })
+    ).items;
+    expect(jeAuftrag.length).toBeGreaterThan(0);
+    for (const b of jeAuftrag) expect(zielVon(b)).toBe(auftrag.rootId);
+    expect(jeAuftrag.length).toBeLessThan(jeWurzel.length);
+
+    const fremd = await repo.belege.listPage(env.db, { wurzelId: "auf_fremd0000000000000000" });
+    expect(fremd.items).toEqual([]);
+  });
+});
+
 describe("fadenWeiter: jede erkannte Zeile hat genau eine Entscheidung mit Beleg", () => {
   it("die Übergabe trägt eine Entscheidung zur Kennung aus Antwort und Zeile", async () => {
     const env = await setup(sagt("Ich lasse sammeln.", "@Ideen: Sammle Ideen zu Wiesen."));

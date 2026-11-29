@@ -40,6 +40,8 @@ export default async function BelegeSeite({
       limit: SEITE,
       ...(filter.aktion === undefined ? {} : { action: filter.aktion }),
       ...(filter.unterhaltung === undefined ? {} : { conversationId: filter.unterhaltung }),
+      ...(filter.auftrag === undefined ? {} : { auftragId: filter.auftrag }),
+      ...(filter.wurzel === undefined ? {} : { wurzelId: filter.wurzel }),
     }),
     repo.settings.get(db),
     repo.bots.list(db),

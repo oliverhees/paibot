@@ -1135,6 +1135,9 @@ export const de = {
   "belege.filter.aktion.alle": "Jede Aktion",
   "belege.filter.unterhaltung": "Unterhaltung",
   "belege.filter.unterhaltung.alle": "Jede Unterhaltung",
+  "belege.filter.auftrag": "Nur dieser Auftrag ×",
+  "belege.filter.wurzel": "Nur dieser Auftragsbaum ×",
+  "belege.filter.baum.aufheben": "Filter nach Auftrag aufheben",
   "belege.schluessel.titel": "Schlüssel dieser Installation",
   "belege.schluessel.text":
     "PaiBot signiert jeden Beleg mit diesem Schlüssel. Den privaten Teil kennt nur dein Server; hier steht der öffentliche Teil, mit dem sich die Signaturen prüfen lassen.",
@@ -2416,6 +2419,7 @@ export const de = {
   "faden.abnahme.ergebnis_wartet": "Das Ergebnis wartet auf dich",
   "faden.abnahme.fertig": "Fertig. Du kannst das Ergebnis noch zurückgeben.",
   "faden.abnahme.abnehmen": "Abnehmen",
+  "faden.abnahme.belege": "Belege dieses Auftrags",
   "faden.abnahme.zurueckgeben": "Zurückgeben",
   "faden.abnahme.grund": "Was fehlt noch?",
   "faden.abnahme.senden": "Mit diesem Grund zurückgeben",

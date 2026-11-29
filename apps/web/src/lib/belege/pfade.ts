@@ -48,9 +48,16 @@ function mitAbfrage(pfad: string, abfrage: Record<string, string | number | unde
   return `${pfad}?${new URLSearchParams(teile.map(([k, v]) => [k, String(v)])).toString()}`;
 }
 
-/** `/api/belege?action=…&conversationId=…&before=…&limit=…` */
+/** `/api/belege?action=…&conversationId=…&auftragId=…&wurzelId=…&before=…&limit=…` */
 export function belegeListePfad(
-  abfrage: { action?: string; conversationId?: string; before?: number; limit?: number } = {},
+  abfrage: {
+    action?: string;
+    conversationId?: string;
+    auftragId?: string;
+    wurzelId?: string;
+    before?: number;
+    limit?: number;
+  } = {},
 ): string {
   return mitAbfrage(BELEG_PFADE.belege, abfrage);
 }
@@ -69,10 +76,17 @@ export function kettePfad(abfrage: { ab?: number; anzahl?: number; pruefung?: "s
   return mitAbfrage(BELEG_PFADE.belegeKette, abfrage);
 }
 
-/** Filter der Seite „Belege“ in der Adresse: `/belege?aktion=…&unterhaltung=…`. */
-export function belegeSeitenPfad(filter: { aktion?: string; unterhaltung?: string }): string {
+/** Filter der Seite „Belege“ in der Adresse: `/belege?aktion=…&unterhaltung=…&auftrag=…&wurzel=…`. */
+export function belegeSeitenPfad(filter: {
+  aktion?: string;
+  unterhaltung?: string;
+  auftrag?: string;
+  wurzel?: string;
+}): string {
   return mitAbfrage("/belege", {
     ...(filter.aktion ? { aktion: filter.aktion } : {}),
     ...(filter.unterhaltung ? { unterhaltung: filter.unterhaltung } : {}),
+    ...(filter.auftrag ? { auftrag: filter.auftrag } : {}),
+    ...(filter.wurzel ? { wurzel: filter.wurzel } : {}),
   });
 }

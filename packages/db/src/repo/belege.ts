@@ -9,14 +9,18 @@
  */
 
 import type { ActionId, ActionType, ConversationId, ReceiptEntry, ReceiptId } from "@paibot/shared";
-import { and, asc, desc, eq, gte, lt } from "drizzle-orm";
+import { and, asc, desc, eq, gte, lt, sql } from "drizzle-orm";
 import type { Database } from "../client";
-import { belege } from "../schema";
+import { auftraege, belege } from "../schema";
 import { toReceiptEntry } from "./abbildung";
 
 export interface ReceiptPageQuery {
   action?: ActionType;
   conversationId?: ConversationId;
+  /** Nur Belege, deren Aktion diesen Auftrag zum Ziel hat (`target.auftragId`). */
+  auftragId?: string;
+  /** Nur Belege, deren Aktion einen Auftrag aus dem Baum dieser Wurzel zum Ziel hat. */
+  wurzelId?: string;
   /** Nur Belege mit kleinerer Nummer (zum Blättern nach hinten). */
   before?: number;
   limit?: number;
@@ -29,7 +33,13 @@ export interface ReceiptPage {
   nextBefore?: number;
 }
 
-/** Liste mit Blättern: neueste zuerst, optional nach Aktion und Unterhaltung gefiltert. */
+/** Kennung des Auftrags im Ziel der beurkundeten Aktion. */
+const zielAuftrag = sql<string>`${belege.body} -> 'action' -> 'target' ->> 'auftragId'`;
+
+/**
+ * Liste mit Blättern: neueste zuerst, optional nach Aktion, Unterhaltung, Auftrag oder Wurzel
+ * gefiltert.
+ */
 export async function listPage(db: Database, query: ReceiptPageQuery = {}): Promise<ReceiptPage> {
   const limit = query.limit ?? 50;
   const bedingungen = [
@@ -37,6 +47,12 @@ export async function listPage(db: Database, query: ReceiptPageQuery = {}): Prom
     ...(query.conversationId === undefined
       ? []
       : [eq(belege.conversationId, query.conversationId)]),
+    ...(query.auftragId === undefined ? [] : [sql`${zielAuftrag} = ${query.auftragId}`]),
+    ...(query.wurzelId === undefined
+      ? []
+      : [
+          sql`${zielAuftrag} in (select ${auftraege.id} from ${auftraege} where ${auftraege.rootId} = ${query.wurzelId})`,
+        ]),
     ...(query.before === undefined ? [] : [lt(belege.seq, query.before)]),
   ];
   const rows = await db

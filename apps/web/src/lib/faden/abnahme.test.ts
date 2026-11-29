@@ -12,6 +12,9 @@
 import { repo } from "@paibot/db";
 import type { RunId } from "@paibot/shared/ids";
 import { describe, expect, it } from "vitest";
+import { belegeListePfad } from "../belege/pfade";
+import { belegRouten } from "../belege/testing";
+import { anfrage } from "../zugang/testing";
 import { GRUND_ABGENOMMEN } from "./abnahme";
 import { daten, type Welt, welt } from "./testing";
 
@@ -129,5 +132,30 @@ describe("Zurückgeben", () => {
     await wartetAufAbnahme(w);
     const r = await w.zurueckgeben("   ");
     expect(r.status).toBe(400);
+  });
+});
+
+describe("Belege dieses Auftrags", () => {
+  // Gegenprobe: in `kopf.ts` `wurzelId` weglassen → rot, die Leiste der Abnahme hätte keinen Verweis.
+  it("der Kopf nennt die Wurzel; die Liste je Wurzel enthält das Abnehmen, aber keine Nachricht", async () => {
+    const w = await welt();
+    const wurzel = await wartetAufAbnahme(w);
+    expect((await w.abnehmen()).status).toBe(200);
+    const kopf = await w.kopf();
+    expect((kopf.body.daten as { faden: { wurzelId?: string } }).faden.wurzelId).toBe(wurzel.id);
+
+    const r = await anfrage(
+      w.u,
+      belegRouten(w.u).belege,
+      "GET",
+      belegeListePfad({ wurzelId: wurzel.id, limit: 200 }),
+      { dose: w.dose },
+    );
+    expect(r.status).toBe(200);
+    const typen = (r.body.daten as { items: { body: { action?: { type?: string } } }[] }).items.map(
+      (b) => b.body.action?.type,
+    );
+    expect(typen).toContain("auftrag.abnehmen");
+    expect(typen).not.toContain("nachricht.senden");
   });
 });

@@ -58,6 +58,8 @@ export interface FadenKopfZustand {
   unterbrochen: boolean;
   /** Fester Text dazu; fehlt, solange nichts hängt. */
   hinweis?: string;
+  /** Kennung der letzten Wurzel (Filter der Belege je Auftragsbaum); fehlt ohne Auftrag. */
+  wurzelId?: string;
 }
 
 function fadenId(params: Readonly<Record<string, string>>): ConversationId {
@@ -94,7 +96,10 @@ export const fadenKopf: RoutenAktion<"fadenKopf"> = async (k) => {
   const id = fadenId(k.params);
   const faden = await repo.faeden.get(k.db, id);
   if (faden === undefined) throw new PaiBotError("nicht_gefunden");
-  const unterbrochen = await istUnterbrochen(k.db, id, k.dienste.uhr.now());
+  const [unterbrochen, wurzel] = await Promise.all([
+    istUnterbrochen(k.db, id, k.dienste.uhr.now()),
+    repo.auftraege.letzteWurzel(k.db, id),
+  ]);
   const kopf: FadenKopfZustand = {
     id: faden.conversationId,
     ziel: faden.goal,
@@ -105,6 +110,7 @@ export const fadenKopf: RoutenAktion<"fadenKopf"> = async (k) => {
     belastet: faden.belastet,
     unterbrochen,
     ...(unterbrochen ? { hinweis: UNTERBROCHEN_TEXT } : {}),
+    ...(wurzel === undefined ? {} : { wurzelId: wurzel.id }),
   };
   return { daten: { faden: kopf } };
 };

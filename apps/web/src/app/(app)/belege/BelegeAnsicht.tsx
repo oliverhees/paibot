@@ -134,11 +134,13 @@ export function BelegeAnsicht(props: BelegeAnsichtProps) {
       (statusFilter === "alle" || (statusFilter === "geprueft") === z.stand.geprueft),
   );
 
-  /** Abfrage der Liste zum Filter (Aktion und Unterhaltung filtert der Server). */
+  /** Abfrage der Liste zum Filter (Aktion, Unterhaltung, Auftrag und Wurzel filtert der Server). */
   function listePfad(f: BelegFilter, before?: number): string {
     return belegeListePfad({
       ...(f.aktion === undefined ? {} : { action: f.aktion }),
       ...(f.unterhaltung === undefined ? {} : { conversationId: f.unterhaltung }),
+      ...(f.auftrag === undefined ? {} : { auftragId: f.auftrag }),
+      ...(f.wurzel === undefined ? {} : { wurzelId: f.wurzel }),
       ...(before === undefined ? {} : { before }),
       limit: props.seiteGroesse,
     });
@@ -196,7 +198,14 @@ export function BelegeAnsicht(props: BelegeAnsichtProps) {
   function filterZuruecksetzen() {
     setVon("alle");
     setStatusFilter("alle");
-    if (filter.aktion !== undefined || filter.unterhaltung !== undefined) void filterSetzen({});
+    if (
+      filter.aktion !== undefined ||
+      filter.unterhaltung !== undefined ||
+      filter.auftrag !== undefined ||
+      filter.wurzel !== undefined
+    ) {
+      void filterSetzen({});
+    }
   }
 
   async function kettePruefen(anker?: ChainAnchor) {
@@ -418,6 +427,22 @@ export function BelegeAnsicht(props: BelegeAnsichtProps) {
                   <option value="geprueft">{t("belege.filter.status.geprueft")}</option>
                   <option value="offen">{t("belege.filter.status.offen")}</option>
                 </select>
+                {(filter.auftrag !== undefined || filter.wurzel !== undefined) && (
+                  <button
+                    type="button"
+                    className={styles.auswahl}
+                    aria-pressed
+                    title={t("belege.filter.baum.aufheben")}
+                    onClick={() => {
+                      const { auftrag: _a, wurzel: _w, ...rest } = filter;
+                      void filterSetzen(rest);
+                    }}
+                  >
+                    {filter.wurzel !== undefined
+                      ? t("belege.filter.wurzel")
+                      : t("belege.filter.auftrag")}
+                  </button>
+                )}
               </div>
 
               {sichtbar.length === 0 ? (

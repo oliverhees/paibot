@@ -134,6 +134,17 @@ describe("Filter in der Adresse", () => {
     expect(filterAusAdresse({ unterhaltung: newId("run") })).toEqual({});
   });
 
+  // Gegenprobe: in `filterAusAdresse` das Lesen von `wurzel` weglassen → rot.
+  it("übernimmt Auftrag und Wurzel nur als gültige Kennung eines Auftrags", () => {
+    const auftrag = newId("auftrag");
+    const wurzel = newId("auftrag");
+    expect(filterAusAdresse({ auftrag, wurzel })).toEqual({ auftrag, wurzel });
+    expect(filterAusAdresse({ auftrag: newId("run"), wurzel: "kaputt" })).toEqual({});
+    expect(belegeSeitenPfad({ wurzel: "auf_1" })).toBe("/belege?wurzel=auf_1");
+    expect(receiptListQuery.safeParse({ wurzelId: wurzel, auftragId: auftrag }).success).toBe(true);
+    expect(receiptListQuery.safeParse({ wurzelId: newId("conversation") }).success).toBe(false);
+  });
+
   it("Adresse der Seite zum Filter", () => {
     expect(belegeSeitenPfad({})).toBe("/belege");
     expect(belegeSeitenPfad({ aktion: "zugang.anmelden" })).toBe("/belege?aktion=zugang.anmelden");

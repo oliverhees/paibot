@@ -57,6 +57,7 @@ import {
 } from "react";
 import { apiDatei, apiFetch } from "../../../lib/api/client";
 import { dateiSichern } from "../../../lib/belege/datei";
+import { belegeSeitenPfad } from "../../../lib/belege/pfade";
 import {
   type AnsichtEintrag,
   type AnsichtLaufEnde,
@@ -235,6 +236,8 @@ export function ChatSeite({
   const [zeilen, setZeilen] = useState<Record<string, ZeileAnzeige[]>>(verlauf?.zeilen ?? {});
   // Stand des Fadens für die Leiste der Abnahme (nur im Faden eines Teams).
   const [fadenStand, setFadenStand] = useState<FadenStandWert | undefined>();
+  // Letzte Wurzel des Fadens: Verweis auf die Belege dieses Auftragsbaums.
+  const [wurzelId, setWurzelId] = useState<string | undefined>();
   // Der Kopf zeigt die Kennzeichnung nur, solange kein Lauf mit „Regel unbekannt“ endete.
   const kopfModell = useMemo(
     () => kopfModellVon(bereitschaft.modell, ansicht.eintraege),
@@ -338,8 +341,14 @@ export function ChatSeite({
     const zeitgeber = setTimeout(async () => {
       const r = await apiFetch<ChatVerlauf>("GET", CHAT_PFADE.nachrichten(id));
       if (aktiv && r.ok) setZeilen(r.daten.zeilen ?? {});
-      const k = await apiFetch<{ faden: { stand: FadenStandWert } }>("GET", CHAT_PFADE.faden(id));
-      if (aktiv && k.ok) setFadenStand(k.daten.faden.stand);
+      const k = await apiFetch<{ faden: { stand: FadenStandWert; wurzelId?: string } }>(
+        "GET",
+        CHAT_PFADE.faden(id),
+      );
+      if (aktiv && k.ok) {
+        setFadenStand(k.daten.faden.stand);
+        setWurzelId(k.daten.faden.wurzelId);
+      }
     }, ZEILEN_WARTEN_MS);
     return () => {
       aktiv = false;
@@ -1417,6 +1426,9 @@ export function ChatSeite({
         {abnahmeZustand && lauf === undefined && (
           <AbnahmeLeiste
             zustand={abnahmeZustand}
+            {...(wurzelId === undefined
+              ? {}
+              : { belegePfad: belegeSeitenPfad({ wurzel: wurzelId }) })}
             onAbnehmen={abnehmen}
             onZurueckgeben={zurueckgeben}
           />

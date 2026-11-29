@@ -48,6 +48,8 @@ export async function belegeSeite(db: Database, query: ReceiptListQuery): Promis
     ...(query.before === undefined ? {} : { before: query.before }),
     ...(query.action === undefined ? {} : { action: query.action }),
     ...(query.conversationId === undefined ? {} : { conversationId: query.conversationId }),
+    ...(query.auftragId === undefined ? {} : { auftragId: query.auftragId }),
+    ...(query.wurzelId === undefined ? {} : { wurzelId: query.wurzelId }),
   });
 }
 
