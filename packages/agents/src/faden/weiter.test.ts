@@ -69,7 +69,10 @@ interface Umgebung extends RunSetup {
   arbeite(grenze?: number): Promise<void>;
 }
 
-async function setup(script: FakeMotorScript): Promise<Umgebung> {
+async function setup(
+  script: FakeMotorScript,
+  optionen: { mitglieder?: readonly string[] } = {},
+): Promise<Umgebung> {
   const { db } = await createTestDb();
   const motor = createFakeMotor(script);
   const env = await setupRun(db, RECEIPT_TOOLS, {
@@ -81,6 +84,7 @@ async function setup(script: FakeMotorScript): Promise<Umgebung> {
     gate: env.gate,
     besitzer: besitzerWeg(env.gate),
     modelId: env.modelId,
+    ...(optionen.mitglieder === undefined ? {} : { mitglieder: optionen.mitglieder }),
   });
   const warteschlange: RunId[] = [];
   const offen: RunId[] = [];
@@ -445,6 +449,59 @@ describe("fadenWeiter: Rückgabe und Abnahme durch die Leitung", () => {
       stand: "fertig",
       stabBei: "besitzer",
     });
+    expect((await env.verify()).ok).toBe(true);
+  });
+
+  it("Video-Faden: Redaktion → Ideen → Entwurf → Lektorat, je zurück, eine Rückgabe, Fertig", async () => {
+    const reihe = [
+      "@Ideen: Sammle fünf Blickwinkel. Fertig, wenn: fünf Stichpunkte",
+      "Fünf Blickwinkel: Wetter, Tiere, Heu, Blumen, Menschen.",
+      "@Entwurf: Schreib das Skript aus den Blickwinkeln.",
+      "Skript: Eine Wiese im Mai, drei Minuten lang.",
+      "@Lektorat: Prüfe das Skript.",
+      "Zu lang für ein Kurzvideo.",
+      "Zurück an @Entwurf: Kürze auf eine Minute.",
+      "Skript: Eine Wiese im Mai, eine Minute lang.",
+      "Fertig: Das Skript steht.",
+    ];
+    const env = await setup((_input, turn) => sagt(reihe[turn] ?? "Danke."), {
+      mitglieder: ["Ideen", "Entwurf", "Lektorat"],
+    });
+    const { faden } = env;
+    const [ideen, entwurf, lektorat] = faden.mitglieder;
+    const { auftrag, runId } = await faden.frage();
+    if (runId === undefined) throw new Error("kein Lauf");
+    await laufUndWeiter(env, runId);
+    await env.arbeite(20);
+
+    const auftraege = await baum(env.db, auftrag.rootId);
+    expect(auftraege.map((a) => `${a.art}:${a.status}`)).toEqual([
+      "wurzel:fertig",
+      "uebergabe:fertig",
+      "rueckkehr:fertig",
+      "uebergabe:fertig",
+      "rueckkehr:fertig",
+      "uebergabe:fertig",
+      "rueckkehr:fertig",
+      "rueckgabe:fertig",
+      "rueckkehr:fertig",
+    ]);
+    expect(
+      auftraege.filter((a) => a.art !== "rueckkehr" && a.art !== "wurzel").map((a) => a.botId),
+    ).toEqual([ideen, entwurf, lektorat, entwurf]);
+    expect(auftraege.find((a) => a.art === "rueckgabe")?.zettel).toBe("Kürze auf eine Minute.");
+    expect(await kopf(env.db, faden.conversationId)).toEqual({
+      stand: "fertig",
+      stabBei: "besitzer",
+    });
+    // Vier Übergaben (eine davon Rückgabe) und eine Meldung, jede erlaubt und mit Beleg.
+    const uebergaben = await entscheidungen(env.db, "auftrag.uebergeben");
+    expect(uebergaben).toHaveLength(4);
+    const meldungen = await entscheidungen(env.db, "auftrag.melden");
+    expect(meldungen).toHaveLength(1);
+    for (const b of [...uebergaben, ...meldungen]) {
+      expect(b.body.type === "decision" && b.body.decision.outcome).toBe("allow");
+    }
     expect((await env.verify()).ok).toBe(true);
   });
 

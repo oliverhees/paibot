@@ -113,3 +113,30 @@ export function messeAuftragsGrenzen(
     zeit: messe(fakten.alterSekunden, grenzen.maxMinuten * 60, false, (w, g) => w >= g),
   };
 }
+
+/** Ein Knoten des Auftragsbaums, so weit ihn die Tiefe braucht. */
+export interface BaumKnoten {
+  readonly id: string;
+  readonly parentAuftragId: string | null;
+  readonly art: string;
+}
+
+/**
+ * Tiefe eines Auftrags im Baum (Wurzel = 0) für G-09. Eine Rückkehr ist keine neue Ebene: Mit ihr
+ * arbeitet der Geber auf seiner eigenen Ebene weiter. Ohne diese Regel wüchse der Baum mit jeder
+ * Runde der Leitung um eine Ebene, und schon die dritte Übergabe stieße an die Tiefe – obwohl
+ * Leitung und Mitglieder einen Stern bilden (Mitglied = eine Ebene unter der Leitung, Zulieferer
+ * zwei). Bricht bei fehlender oder kreisförmiger Kette nach so vielen Schritten ab, wie der Baum
+ * Knoten hat.
+ */
+export function tiefeImBaum(baum: readonly BaumKnoten[], id: string): number {
+  const nach = new Map(baum.map((a) => [a.id, a]));
+  let tiefe = 0;
+  let aktuell = nach.get(id);
+  for (let schritt = 0; aktuell !== undefined && schritt <= baum.length; schritt += 1) {
+    if (aktuell.parentAuftragId === null) break;
+    if (aktuell.art !== "rueckkehr") tiefe += 1;
+    aktuell = nach.get(aktuell.parentAuftragId);
+  }
+  return tiefe;
+}

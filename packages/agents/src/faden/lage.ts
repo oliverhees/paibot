@@ -12,7 +12,6 @@
 
 import {
   type Auftrag,
-  type AuftragId,
   type Database,
   type GespeicherteZeilen,
   repo,
@@ -20,7 +19,13 @@ import {
 } from "@paibot/db";
 import type { RunTrigger } from "@paibot/shared/aktionen";
 import type { BotId, ConversationId, MessageId, RunId, TeamId } from "@paibot/shared/ids";
-import type { AbnahmeArt, AuftragsEintrag, GeberRolle, RaumBot } from "../raum";
+import {
+  type AbnahmeArt,
+  type AuftragsEintrag,
+  type GeberRolle,
+  type RaumBot,
+  tiefeImBaum,
+} from "../raum";
 import { laufAusloeser } from "../run/nahtstellen";
 
 /** Grenzen des Baums und der Zusammenarbeit, wie die Einstellungen sie setzen. */
@@ -117,18 +122,6 @@ export function zuEintrag(a: Auftrag): AuftragsEintrag {
   };
 }
 
-/** Tiefe eines Auftrags im Baum (Wurzel = 0); bricht bei einer fehlenden Kette ab. */
-function tiefeVon(baum: readonly Auftrag[], id: AuftragId): number {
-  const nach = new Map(baum.map((a) => [a.id, a]));
-  let tiefe = 0;
-  let aktuell = nach.get(id);
-  while (aktuell?.parentAuftragId != null && tiefe <= baum.length) {
-    aktuell = nach.get(aktuell.parentAuftragId);
-    tiefe += 1;
-  }
-  return tiefe;
-}
-
 /**
  * Lädt die Lage eines beendeten Laufs. `undefined` heißt: Dieser Lauf geht niemanden etwas an –
  * er stand unter keinem Auftrag (Direkt-Chat), seine Unterhaltung ist kein Faden, oder ein Teil
@@ -182,7 +175,7 @@ export async function ladeFadenLage(db: Database, runId: RunId): Promise<FadenLa
     laeuft: aktiv !== undefined && aktiv.id !== runId,
     baumTokens: await repo.auftraege.baumTokens(db, stand.auftragRootId),
     zuschlagTokens: zuschlag.tokens,
-    tiefe: tiefeVon(baumAuftraege, auftrag.id),
+    tiefe: tiefeImBaum(baumAuftraege, auftrag.id),
     grenzen: {
       maxTiefe: einstellungen.maxTiefe,
       maxAnzahl: einstellungen.maxAnzahl,

@@ -37,9 +37,11 @@ import type {
 import {
   AUTOR_BOT,
   AUTOR_PERSON,
+  type BaumKnoten,
   baueRaumVerlauf,
   type RaumBot,
   type RaumNachricht,
+  tiefeImBaum,
   type VerlaufsBot,
   verlaufEnthaeltFremdenText,
 } from "../raum";
@@ -275,18 +277,13 @@ async function ladeFadenKontext(
  * `< maxAnzahl` (G-10). Nur für den Rahmen-Text: Entschieden wird die Übergabe allein vom Tor.
  */
 function baumFrei(
-  baum: readonly { id: AuftragId; parentAuftragId: AuftragId | null }[],
+  baum: readonly BaumKnoten[],
   auftragId: AuftragId,
   grenzen: { maxTiefe: number; maxAnzahl: number },
 ): boolean {
-  const nach = new Map(baum.map((a) => [a.id, a]));
-  let tiefe = 0;
-  let aktuell = nach.get(auftragId);
-  while (aktuell?.parentAuftragId != null && tiefe <= baum.length) {
-    aktuell = nach.get(aktuell.parentAuftragId);
-    tiefe += 1;
-  }
-  return tiefe + 1 <= grenzen.maxTiefe && baum.length + 1 < grenzen.maxAnzahl;
+  return (
+    tiefeImBaum(baum, auftragId) + 1 <= grenzen.maxTiefe && baum.length + 1 < grenzen.maxAnzahl
+  );
 }
 
 /**
