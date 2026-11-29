@@ -221,11 +221,11 @@ services:
   # pnpm schleuse:config --env-datei deploy/.env und neu starten (docs/funktion-datenschleuse.md).
   datenschleuse:
     profiles: [schleuse]
-    image: paibot-datenschleuse:e98a5f7
+    image: paibot-datenschleuse:7dd4a6e
     build:
-      context: https://github.com/oliverhees/datenschleuse.git#e98a5f7b225ef0984600fda104ddb062b1c22c8d
+      context: https://github.com/oliverhees/datenschleuse.git#7dd4a6ed32c101a12cef02ff097ad8da0e398c3a
       dockerfile_inline: |
-        FROM ghcr.io/berriai/litellm:v1.97.0@sha256:468c25f35f3e5ec4e414974f00deab93337b1b4d9953cabcfd3722e59415f834
+        FROM ghcr.io/berriai/litellm:v1.111.0@sha256:ce00096d012719d58c52cecfa373f7c6256dd1b0ff08f6fa607e10e9628f1f46
         WORKDIR /app
         COPY litellm/requirements-guardrail.txt /app/requirements-guardrail.txt
         RUN python -m ensurepip --upgrade \
@@ -270,6 +270,10 @@ services:
       DATENSCHLEUSE_STATE_DB: /app/state/qi_state.db
       DATENSCHLEUSE_STATE_TTL_SECONDS: "86400"
       DATENSCHLEUSE_IMAGE_POLICY: block
+      # Ab LiteLLM 1.111.0 fängt init_guardrails_v2 eine fehlgeschlagene Start-Prüfung
+      # (z. B. Master-Key) selbst ab und startet sonst OHNE Guardrail weiter; das offizielle
+      # Datenschleuse-Image setzt den Schalter per ENV, dieser eigene Bau muss ihn nachziehen.
+      DATENSCHLEUSE_FAIL_CLOSED_HARD_EXIT: "true"
       SENSITIVITY_KEYWORDS_PATH: /app/config/sensitivity-keywords.yml
       DATENSCHLEUSE_STOPWORDS_PATH: /app/config/de-stopwords.yml
       DATENSCHLEUSE_RECOGNIZERS_PATH: /app/config/recognizers-config.yml
@@ -313,9 +317,9 @@ services:
 
   schleuse-analyzer:
     profiles: [schleuse]
-    image: paibot-schleuse-analyzer:e98a5f7-${SCHLEUSE_SPRACHMODELL:-de_core_news_md}
+    image: paibot-schleuse-analyzer:7dd4a6e-${SCHLEUSE_SPRACHMODELL:-de_core_news_md}
     build:
-      context: https://github.com/oliverhees/datenschleuse.git#e98a5f7b225ef0984600fda104ddb062b1c22c8d
+      context: https://github.com/oliverhees/datenschleuse.git#7dd4a6ed32c101a12cef02ff097ad8da0e398c3a
       args:
         SPRACHMODELL: ${SCHLEUSE_SPRACHMODELL:-de_core_news_md}
       dockerfile_inline: |
