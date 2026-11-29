@@ -95,7 +95,7 @@ Sind die Einstellungen deiner Installation noch nicht angelegt oder nicht lesbar
 ## Grenzen
 
 - Mitgeliefert ist **eine** Vorlage. Eigene Vorlagen in die Installation zu legen ist nicht vorgesehen.
-- Pai entwirft aus **einem** Satz. Nachfragen oder einen Entwurf im Gespräch weiterdrehen geht nicht: Du holst einen neuen Entwurf oder änderst den Wortlaut in der Vorschau.
+- Die Seite bietet **einen** Satz und **eine** Antwort: ein Feld, ein Knopf, dann die Vorschau. Nachfragen gibt es dort nicht – du holst einen neuen Entwurf oder änderst den Wortlaut in der Vorschau.
 - Ein Entwurf von Pai bringt nie „Zusammenarbeit: Leitung führt“ mit, auch wenn du danach fragst. Diesen Wert setzt du nachher auf der Seite des Teams.
 - „Zusammenarbeit: Leitung führt“ und die Abnahme werden gespeichert und angezeigt; **ausgeführt werden sie noch nicht** (geplant, siehe [Bots und Teams](funktion-bots-und-teams.md)). In einem Team antwortet heute jeder Bot für sich.
 - Der Name des Teams und die Namen der Bots lassen sich in der Vorschau nicht ändern; Häkchen und Anweisung schon. Umbenennen geht nachher auf der Seite des Teams.
