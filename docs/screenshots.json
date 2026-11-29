@@ -4562,6 +4562,43 @@
       "thema": "hell"
     },
     {
+      "name": "faden-zeilen-abnahme",
+      "pfad": "/_komponenten/abnahme?szene=wartet_auf_abnahme",
+      "modus": "entwicklung",
+      "breite": 1280,
+      "hoehe": 800,
+      "warteAuf": "[data-baustein=\"abnahme-leiste\"]",
+      "beschreibung": "Vorschau mit Beispiel-Daten: erkannte Zeilen unter Antworten der Leitung und Leiste der Abnahme, Abnahme wartet auf dich, dunkel"
+    },
+    {
+      "name": "faden-zeilen-abnahme-hell",
+      "pfad": "/_komponenten/abnahme?szene=wartet_auf_abnahme&thema=hell",
+      "modus": "entwicklung",
+      "breite": 1280,
+      "hoehe": 800,
+      "warteAuf": "[data-baustein=\"abnahme-leiste\"]",
+      "beschreibung": "Vorschau mit Beispiel-Daten: erkannte Zeilen unter Antworten der Leitung und Leiste der Abnahme, Abnahme wartet auf dich, hell",
+      "thema": "hell"
+    },
+    {
+      "name": "faden-zeilen-abnahme-handy",
+      "pfad": "/_komponenten/abnahme?szene=wartet_auf_abnahme",
+      "modus": "entwicklung",
+      "breite": 390,
+      "hoehe": 844,
+      "warteAuf": "[data-baustein=\"abnahme-leiste\"]",
+      "beschreibung": "Vorschau mit Beispiel-Daten: erkannte Zeilen unter Antworten der Leitung und Leiste der Abnahme, Abnahme wartet auf dich, Handy"
+    },
+    {
+      "name": "faden-zeilen-fertig",
+      "pfad": "/_komponenten/abnahme?szene=fertig",
+      "modus": "entwicklung",
+      "breite": 1280,
+      "hoehe": 800,
+      "warteAuf": "[data-baustein=\"abnahme-leiste\"]",
+      "beschreibung": "Vorschau mit Beispiel-Daten: erkannte Zeilen unter Antworten der Leitung und Leiste der Abnahme, nach „Fertig“ nur noch Zurückgeben, dunkel"
+    },
+    {
       "name": "teams-seitenleiste",
       "pfad": "/_komponenten/teams?szene=seitenleiste",
       "modus": "entwicklung",

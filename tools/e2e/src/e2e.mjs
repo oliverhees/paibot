@@ -2030,6 +2030,276 @@ async function main() {
     if ((await stack.offeneLaeufe()) !== 0) throw new Error("Im Faden läuft noch ein Lauf.");
   });
 
+  // ---- Übergaben und Abnahme: feste Zeilen der Leitung, Tor je Zeile, Abnahme durch dich -------
+  // Das Drehbuch des Test-Anbieters legt jede Antwort fest; die Zeilen erkennt der Server aus dem
+  // gespeicherten End-Text, und jede erkannte Zeile geht genau einmal durchs Tor.
+  const fadenBots = { Lotte: fadenLeitungId, Ideen: fadenMitgliedId };
+
+  /** Legt einen Faden an, setzt das Drehbuch, schickt die Frage und wartet, bis der Stab ruht. */
+  async function fadenMitDrehbuch(schritte, ende = ["wartet_auf_dich", "wartet_auf_abnahme"]) {
+    await stack.anbieter.verhalten({
+      chunkChars: 200,
+      chunkDelayMs: 0,
+      holdAfterChunks: 0,
+      script: { steps: schritte, after: "normal" },
+    });
+    const angelegt = await rufOk(
+      seite,
+      "POST",
+      `/api/teams/${fadenTeamId}/faeden`,
+      { title: "Video", ziel: "Ein Video über Wiesen.", fertigWenn: ["Das Skript steht."] },
+      201,
+    );
+    const fadenId = angelegt.faden.id;
+    await rufOk(
+      seite,
+      "POST",
+      `/api/unterhaltungen/${fadenId}/nachrichten`,
+      { text: "Bitte plant das Video.", schleuse: "off" },
+      202,
+    );
+    const kopf = await fadenWarten(fadenId, [...ende, "fertig"]);
+    const verlauf = await rufOk(seite, "GET", `/api/unterhaltungen/${fadenId}/nachrichten`);
+    return { fadenId, kopf, verlauf };
+  }
+
+  /** Wartet, bis der Faden in einem der Stände steht und kein Lauf mehr offen ist. */
+  async function fadenWarten(fadenId, staende) {
+    let kopf;
+    for (let i = 0; i < 240; i += 1) {
+      if (i > 0) await seite.waitForTimeout(500);
+      kopf = (await rufOk(seite, "GET", `/api/unterhaltungen/${fadenId}/faden`)).faden;
+      if (staende.includes(kopf.stand) && (await stack.offeneLaeufe()) === 0) return kopf;
+    }
+    throw new Error(`Faden steht auf ${JSON.stringify(kopf)}, erwartet ${staende.join("/")}.`);
+  }
+
+  /** Die Bots der Läufe in zeitlicher Reihenfolge, als Namen. */
+  function laufReihe(verlauf) {
+    const namen = Object.fromEntries(Object.entries(fadenBots).map(([n, id]) => [id, n]));
+    return [...verlauf.laeufe].reverse().map((l) => namen[l.botId] ?? l.botId);
+  }
+
+  /** Alle erkannten Zeilen des Verlaufs, in der Reihenfolge der Antworten. */
+  function alleZeilen(verlauf) {
+    return verlauf.nachrichten
+      .filter((m) => m.role === "assistant" && m.step === undefined)
+      .flatMap((m) => verlauf.zeilen?.[m.id] ?? []);
+  }
+
+  await schritt("Übergaben: Team um Entwurf und Lektorat erweitern", seite, async () => {
+    for (const [name, rolle] of [
+      ["Entwurf", "Schreibt das Skript."],
+      ["Lektorat", "Prüft das Skript."],
+    ]) {
+      await seite.goto(`${app}/teams`);
+      await seite.getByLabel("Name des Bots").fill(name);
+      await seite.getByLabel("Aufgabe in einem Satz").fill(rolle);
+      await seite.getByRole("button", { name: "Bot anlegen", exact: true }).click();
+      await seite.getByRole("link", { name: `Bot ${name} öffnen` }).click();
+      await seite.waitForURL(/\/bot\/bot_/u);
+      fadenBots[name] = seite.url().split("/").at(-1);
+      await seite.getByRole("combobox", { name: `Team von ${name} wählen` }).selectOption({
+        label: "Wiese",
+      });
+      await seite.getByText("Wiese").first().waitFor();
+    }
+  });
+
+  await schritt(
+    "Übergaben: Lotte → Ideen → Entwurf → Lektorat, je zurück, eine Rückgabe, Fertig",
+    seite,
+    async () => {
+      const uebergabenVorher = await belegeZaehlen(seite, app, "auftrag.uebergeben");
+      const meldungenVorher = await belegeZaehlen(seite, app, "auftrag.melden");
+      const { fadenId, kopf, verlauf } = await fadenMitDrehbuch([
+        { text: "Ich verteile.\n@Ideen: Sammle fünf Blickwinkel. Fertig, wenn: fünf Stichpunkte" },
+        { text: "Wetter, Tiere, Heu, Blumen, Menschen." },
+        { text: "@Entwurf: Schreib das Skript aus den Blickwinkeln." },
+        { text: "Skript: Eine Wiese im Mai, drei Minuten lang." },
+        { text: "@Lektorat: Prüfe das Skript." },
+        { text: "Zu lang für ein Kurzvideo." },
+        { text: "Zurück an @Entwurf: Kürze auf eine Minute." },
+        { text: "Skript: Eine Wiese im Mai, eine Minute lang." },
+        { text: "Fertig: Das Skript steht, eine Minute lang." },
+      ]);
+      if (kopf.stand !== "fertig" || kopf.stabBei !== "besitzer") {
+        throw new Error(`Kopf des Fadens: ${JSON.stringify(kopf)}`);
+      }
+      const reihe = laufReihe(verlauf);
+      const soll = ["Lotte", "Ideen", "Lotte", "Entwurf", "Lotte", "Lektorat", "Lotte"];
+      soll.push("Entwurf", "Lotte");
+      if (JSON.stringify(reihe) !== JSON.stringify(soll)) {
+        throw new Error(`Läufe: ${JSON.stringify(reihe)}`);
+      }
+
+      // Jede erkannte Zeile hat genau eine Entscheidung des Tors, erlaubt, mit Beleg.
+      const zeilen = alleZeilen(verlauf);
+      const arten = zeilen.map((z) => `${z.art}:${z.an ?? ""}`);
+      const sollArten = ["uebergabe:Ideen", "uebergabe:Entwurf", "uebergabe:Lektorat"];
+      sollArten.push("zurueck:Entwurf", "fertig:");
+      if (JSON.stringify(arten) !== JSON.stringify(sollArten)) {
+        throw new Error(`Erkannte Zeilen: ${JSON.stringify(arten)}`);
+      }
+      if (zeilen.some((z) => z.stand !== "erlaubt" || z.beleg === undefined)) {
+        throw new Error(`Zeilen ohne erlaubte Entscheidung: ${JSON.stringify(zeilen)}`);
+      }
+      if ((await belegeZaehlen(seite, app, "auftrag.uebergeben")) < uebergabenVorher + 4) {
+        throw new Error("Die vier Übergaben haben keine Belege.");
+      }
+      if ((await belegeZaehlen(seite, app, "auftrag.melden")) < meldungenVorher + 1) {
+        throw new Error("„Fertig:“ hat keinen Beleg.");
+      }
+
+      // Unter der Antwort steht die erkannte Zeile mit dem Ergebnis des Tors; der Zettel klappt als
+      // reiner Text auf. Die Chat-Ansicht zeigt im Faden nur die letzte Antwort (die eigene
+      // Faden-Ansicht kommt später), hier also die Meldung „Fertig“.
+      await seite.goto(`${app}/chat/${fadenId}`);
+      const fertig = seite
+        .getByRole("group", { name: "Vom Server erkannte Zeile" })
+        .filter({ hasText: "Meldung „Fertig“ erkannt" });
+      await fertig.getByText("vom Tor erlaubt").waitFor();
+      await fertig.getByRole("button", { name: "Zettel zeigen" }).click();
+      await fertig.getByRole("button", { name: "Zettel verbergen" }).waitFor();
+
+      // Die Belege lassen sich auf diesen Auftragsbaum filtern.
+      const leiste = seite.getByRole("region", { name: "Abnahme" });
+      await leiste.getByText("Fertig. Du kannst das Ergebnis noch zurückgeben.").waitFor();
+      if ((await leiste.getByRole("button", { name: "Abnehmen" }).count()) !== 0) {
+        throw new Error("Eine fertige Wurzel bietet noch „Abnehmen“ an.");
+      }
+      ergebnis.uebergaben = { fadenId, reihe, zeilen: arten };
+
+      // Du gibst die fertige Wurzel mit Grund zurück: Die Leitung arbeitet weiter, mit Beleg.
+      await stack.anbieter.verhalten({
+        chunkChars: 200,
+        chunkDelayMs: 0,
+        holdAfterChunks: 0,
+        script: { steps: [{ text: "Fertig: Das Skript hat jetzt einen Titel." }], after: "normal" },
+      });
+      const zurueckVorher = await belegeZaehlen(seite, app, "auftrag.zurueckgeben");
+      await leiste.getByRole("button", { name: "Zurückgeben" }).click();
+      await leiste.getByLabel("Was fehlt noch?").fill("Es fehlt ein Titel.");
+      await leiste.getByRole("button", { name: "Mit diesem Grund zurückgeben" }).click();
+      await seite.getByText("Es fehlt ein Titel.").first().waitFor();
+      const nachher = await fadenWarten(fadenId, ["fertig"]);
+      if (nachher.stabBei !== "besitzer") throw new Error(`Kopf: ${JSON.stringify(nachher)}`);
+      if ((await belegeZaehlen(seite, app, "auftrag.zurueckgeben")) <= zurueckVorher) {
+        throw new Error("Zurückgeben hat keinen Beleg.");
+      }
+      const zweiter = await rufOk(seite, "GET", `/api/unterhaltungen/${fadenId}/nachrichten`);
+      if (laufReihe(zweiter).length !== soll.length + 1 || laufReihe(zweiter).at(-1) !== "Lotte") {
+        throw new Error(`Läufe nach dem Zurückgeben: ${JSON.stringify(laufReihe(zweiter))}`);
+      }
+      await neuestenBelegPruefen(seite, app, "auftrag.zurueckgeben");
+    },
+  );
+
+  await schritt(
+    "Abnahme: Rückgabe zweimal, dann wartet die Abnahme auf dich; Abnehmen",
+    seite,
+    async () => {
+      const { fadenId, kopf, verlauf } = await fadenMitDrehbuch([
+        { text: "@Ideen: Sammle Ideen zu Wiesen." },
+        { text: "Heu." },
+        { text: "Zurück an @Ideen: Noch nicht gut." },
+        { text: "Heu und Bienen." },
+        { text: "Zurück an @Ideen: Noch nicht gut." },
+        { text: "Heu, Bienen, Mohn." },
+        { text: "Zurück an @Ideen: Noch einmal." },
+      ]);
+      if (kopf.stand !== "wartet_auf_abnahme" || kopf.stabBei !== "besitzer") {
+        throw new Error(`Kopf des Fadens: ${JSON.stringify(kopf)}`);
+      }
+      const zeilen = alleZeilen(verlauf);
+      const staende = zeilen.map((z) => z.stand);
+      if (
+        JSON.stringify(staende) !== JSON.stringify(["erlaubt", "erlaubt", "erlaubt", "abgelehnt"])
+      ) {
+        throw new Error(`Entscheidungen: ${JSON.stringify(zeilen)}`);
+      }
+      if (zeilen.some((z) => z.beleg === undefined)) throw new Error("Zeile ohne Beleg.");
+
+      const abnehmenVorher = await belegeZaehlen(seite, app, "auftrag.abnehmen");
+      await seite.goto(`${app}/chat/${fadenId}`);
+      const leiste = seite.getByRole("region", { name: "Abnahme" });
+      await leiste.getByText("Abnahme wartet auf dich").waitFor();
+      // Die abgelehnte dritte Rückgabe steht unter der letzten Antwort, mit Zettel und Beleg.
+      // Der aufgeklappte Zettel steht neben der benannten Gruppe, im Baustein der Zeile.
+      const rueckgabe = seite
+        .locator("[data-baustein='erkannte-zeile']")
+        .filter({ hasText: "Rückgabe an Ideen erkannt" });
+      await rueckgabe.getByText(/vom Tor abgelehnt/u).waitFor();
+      await rueckgabe.getByRole("button", { name: "Zettel zeigen" }).click();
+      await rueckgabe.getByText("Noch einmal.").first().waitFor();
+      await leiste.getByRole("button", { name: "Abnehmen" }).click();
+      await fadenWarten(fadenId, ["fertig"]);
+      if ((await belegeZaehlen(seite, app, "auftrag.abnehmen")) <= abnehmenVorher) {
+        throw new Error("Abnehmen hat keinen Beleg.");
+      }
+      await neuestenBelegPruefen(seite, app, "auftrag.abnehmen");
+    },
+  );
+
+  await schritt(
+    "Abnahme: `@Ideen:` statt `Zurück an` – nach dem dritten Auftrag bist du dran",
+    seite,
+    async () => {
+      const { kopf, verlauf } = await fadenMitDrehbuch([
+        { text: "@Ideen: Sammle Ideen." },
+        { text: "Heu." },
+        { text: "@Ideen: Noch mehr Ideen." },
+        { text: "Heu und Bienen." },
+        { text: "@Ideen: Noch einmal." },
+        { text: "Heu, Bienen, Mohn." },
+        { text: "@Ideen: Und noch einmal." },
+      ]);
+      if (kopf.stand !== "wartet_auf_abnahme") {
+        throw new Error(`Kopf des Fadens: ${JSON.stringify(kopf)}`);
+      }
+      const staende = alleZeilen(verlauf).map((z) => z.stand);
+      if (
+        JSON.stringify(staende) !== JSON.stringify(["erlaubt", "erlaubt", "erlaubt", "abgelehnt"])
+      ) {
+        throw new Error(`Entscheidungen: ${JSON.stringify(staende)}`);
+      }
+    },
+  );
+
+  await schritt(
+    "Übergaben: abgeschnittene Antwort, HTML, Bidi und \\r\\n übergeben nichts",
+    seite,
+    async () => {
+      const faelle = [
+        ["zu lang", { text: "Ich verteile.\n@Ideen: Sammle Ideen.", finish: "length" }],
+        ["HTML", { text: "<b>Wichtig</b>\n@Ideen: Sammle Ideen." }],
+        ["Bidi", { text: "Ich verteile ‮jetzt.\n@Ideen: Sammle Ideen." }],
+        ["\\r\\n", { text: "Ich verteile.\r\n@Ideen: Sammle Ideen." }],
+      ];
+      const uebergabenVorher = await belegeZaehlen(seite, app, "auftrag.uebergeben");
+      let letzterFaden;
+      for (const [name, antwort] of faelle) {
+        const { fadenId, kopf, verlauf } = await fadenMitDrehbuch([antwort]);
+        if (kopf.stand !== "wartet_auf_dich" || laufReihe(verlauf).length !== 1) {
+          throw new Error(`${name}: ${JSON.stringify(kopf)}, Läufe ${laufReihe(verlauf)}`);
+        }
+        const zeilen = alleZeilen(verlauf);
+        if (zeilen.length !== 1 || zeilen[0].stand !== "unklar") {
+          throw new Error(`${name}: erkannte Zeilen ${JSON.stringify(zeilen)}`);
+        }
+        letzterFaden = fadenId;
+      }
+      if ((await belegeZaehlen(seite, app, "auftrag.uebergeben")) !== uebergabenVorher) {
+        throw new Error("Eine unklare Antwort ging durchs Tor.");
+      }
+      await seite.goto(`${app}/chat/${letzterFaden}`);
+      await seite
+        .getByRole("group", { name: "Vom Server erkannte Zeile" })
+        .getByText("Unklare Anweisung, nichts übergeben")
+        .waitFor();
+    },
+  );
+
   // Kurz warten, damit späte Anfragen (z. B. Ereignis-Strom) noch gezählt werden.
   await seite.waitForTimeout(1500);
 }

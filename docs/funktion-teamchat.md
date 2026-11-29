@@ -10,7 +10,7 @@ Seit:      2026-11-29
 
 # Teamchat: der Faden
 
-**Ergebnis:** Ein Team arbeitet eine Aufgabe in einem Faden ab: Du schreibst, die Leitung antwortet, gibt Arbeit an ein Mitglied weiter, und am Ende liegt der Staffelstab wieder bei dir.
+**Ergebnis:** Ein Team arbeitet eine Aufgabe in einem Faden ab: Du schreibst, die Leitung antwortet, gibt Arbeit an ein Mitglied weiter, prüft das Ergebnis, gibt es bei Bedarf zurück, meldet „Fertig“, und am Ende nimmst du ab.
 
 **Stand:** Diese Seite beschreibt, was im Faden geschieht. Eine eigene Seite dafür gibt es noch nicht (siehe „So sieht es aus“ und „Grenzen“); das Team selbst richtest du auf der Seite [Bots und Teams](funktion-bots-und-teams.md) ein.
 
@@ -38,9 +38,67 @@ Beispiel (Faden mit Ziel und zwei Punkten „fertig, wenn“):
 }
 ```
 
+## Übergaben
+
+Bots geben sich Arbeit mit festen Zeilen. Nur die **Leitung** kann das, nur wenn die Zusammenarbeit auf „Leitung führt“ steht, und jede Zeile steht allein, ganz links, außerhalb von Code, Zitaten und Listen:
+
+| Zeile                    | Wirkung                                                                                                      |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| `@Name: Auftrag`         | Übergabe: das Mitglied `Name` bekommt den Auftrag als Zettel, danach geht der Staffelstab zur Leitung zurück |
+| `Zurück an @Name: Grund` | Rückgabe: das Mitglied arbeitet mit dem Grund noch einmal am selben Ergebnis                                 |
+| `Fertig: Kurzfassung`    | Meldung: das Ziel ist erreicht, der Faden steht auf „fertig“, der Staffelstab liegt bei dir                  |
+
+Hinter dem Auftrag darf `Fertig, wenn: …` stehen; das kommt als eigener Punkt auf den Zettel. Beispiel einer Antwort der Leitung:
+
+```text
+Ich verteile die Arbeit.
+@Ideen: Sammle fünf Blickwinkel. Fertig, wenn: fünf Stichpunkte
+```
+
+Damit die Leitung diese Form kennt, bekommt sie in ihrer Anweisung einen festen Absatz dazu, samt den Namen der Mitglieder. Den Absatz bekommt sie nur, wenn eine Übergabe gerade überhaupt gehen kann: im Faden, als Leitung, mit „Leitung führt“ und solange die Runde ihre Grenzen für Tiefe und Anzahl nicht erreicht hat. Mitglieder und Bots im Einzel-Chat bekommen ihn nie.
+
+**Was PaiBot prüft:**
+
+- Gelesen wird nur die fertige, normal beendete Antwort. Bricht eine Antwort ab oder wird sie wegen ihrer Länge abgeschnitten, wird nichts übergeben.
+- Enthält die Antwort HTML, unsichtbare Steuerzeichen für die Schreibrichtung oder andere Zeilenenden als ein einfaches Zeilenende, wird nichts übergeben; unter der Antwort steht dann „Unklare Anweisung, nichts übergeben“. Ebenso, wenn zwei Zeilen einander widersprechen, etwa `@Name:` und `Fertig:` in einer Antwort.
+- Jede erkannte Zeile geht genau einmal durch das Tor und bekommt einen Beleg ([Das Tor und die Regeln](funktion-tor.md)). Das gilt auch für eine Zeile, die nicht erlaubt ist – etwa ein Mitglied, das `Zurück an` schreibt: Das Tor lehnt sie ab, und es geschieht nichts.
+- Nennt ein Zettel Grenzen („Grenzen: …“), steht das unter der Antwort nur als „Vorschlag des Bots“. Es hat keine Wirkung; die Grenzen einer Runde setzt allein PaiBot.
+- Schreibt ein Mitglied `@Kollege: …` oder ein Bot `Frage an dich: …`, wird das erkannt, aber in diesem Stand noch nicht ausgeführt; unter der Antwort steht ein fester Hinweis dazu.
+
+**Was du siehst:** Unter jeder Antwort im Faden steht je erkannter Zeile eine feste Zeile, zum Beispiel „Übergabe an Ideen erkannt · vom Tor erlaubt“. Mit „Zettel zeigen“ klappst du den erkannten Zettel als reinen Text auf; der Verweis daneben öffnet den Beleg der Entscheidung.
+
+## Abnahme
+
+Die Leitung prüft die Ergebnisse ihrer Mitglieder und gibt sie bei Bedarf zurück. Damit das nicht endlos hin und her geht, gibt die Leitung einem Mitglied in einer Runde höchstens **drei** Aufträge – Rückgaben und neue `@Name:`-Zeilen an dasselbe Mitglied zählen gleich. Will die Leitung einen vierten, lehnt das Tor ab, und über der Eingabe steht **„Abnahme wartet auf dich“**.
+
+Über der Eingabe des Fadens steht dann die Leiste der Abnahme:
+
+| Stand des Fadens                          | Was die Leiste zeigt                               | Knöpfe                    |
+| ----------------------------------------- | -------------------------------------------------- | ------------------------- |
+| Die Leitung kam an ihre Grenze            | „Abnahme wartet auf dich“                          | „Abnehmen“, „Zurückgeben“ |
+| Das Ergebnis liegt bei dir, ohne „Fertig“ | „Das Ergebnis wartet auf dich“                     | „Abnehmen“, „Zurückgeben“ |
+| Die Leitung hat „Fertig“ gemeldet         | „Fertig. Du kannst das Ergebnis noch zurückgeben.“ | „Zurückgeben“             |
+| Ein Bot arbeitet                          | nichts                                             | –                         |
+
+- **Abnehmen** schließt die Runde als fertig.
+- **Zurückgeben** fragt „Was fehlt noch?“. Dein Grund erscheint im Faden, und die Leitung arbeitet mit ihm in derselben Runde weiter – auch nachdem sie schon „Fertig“ gemeldet hat. Eine Rückgabe durch dich zählt nicht zu den drei Aufträgen.
+- Beides geht nur, solange kein Bot arbeitet, und beides entscheidet das Tor mit Beleg. „Belege dieses Auftrags“ in der Leiste zeigt nur die Belege dieser Runde.
+
 ## So sieht es aus
 
-Ohne Oberfläche. Für den Faden gibt es in diesem Stand keine Seite und keinen Knopf: Es entstehen die Regeln dahinter – wer antwortet, wer den Staffelstab bekommt, was ein Stopp bewirkt. Das Team mit Leitung und Zusammenarbeit richtest du mit Bildern auf der Seite [Bots und Teams](funktion-bots-und-teams.md) ein; „Alle Bots anhalten“ steht in der Seitenleiste ([Einstellungen und Info](funktion-einstellungen.md)).
+Eine eigene Seite für den Faden gibt es noch nicht. Einen Faden öffnest du unter der Adresse `/chat/<Faden>`; dort stehen unter der letzten Antwort die erkannten Zeilen und über der Eingabe die Leiste der Abnahme (siehe „Übergaben“ und „Abnahme“). Eine Liste der Fäden und einen Knopf zum Beginnen gibt es noch nicht.
+
+Die Bilder zeigen dieselben Bausteine mit Beispiel-Daten: eine erlaubte Übergabe mit aufgeklapptem Zettel (die Grenzen des Bots nur als Vorschlag), eine abgelehnte Rückgabe, eine unklare Antwort und darunter die Leiste „Abnahme wartet auf dich“:
+
+![Erkannte Zeilen unter drei Antworten der Leitung und die Leiste „Abnahme wartet auf dich“ mit „Abnehmen“ und „Zurückgeben“](assets/screenshots/faden-zeilen-abnahme.png)
+
+![Dieselbe Ansicht im hellen Design](assets/screenshots/faden-zeilen-abnahme-hell.png)
+
+![Dieselbe Ansicht auf dem Handy](assets/screenshots/faden-zeilen-abnahme-handy.png)
+
+Hat die Leitung „Fertig“ gemeldet, bietet die Leiste nur noch „Zurückgeben“ an:
+
+![Leiste nach „Fertig“: nur noch „Zurückgeben“](assets/screenshots/faden-zeilen-fertig.png) Das Team mit Leitung und Zusammenarbeit richtest du mit Bildern auf der Seite [Bots und Teams](funktion-bots-und-teams.md) ein; „Alle Bots anhalten“ steht in der Seitenleiste ([Einstellungen und Info](funktion-einstellungen.md)).
 
 ## Einstellungen
 
@@ -66,21 +124,27 @@ Ohne Oberfläche. Für den Faden gibt es in diesem Stand keine Seite und keinen 
 
 ## Grenzen
 
-- **Keine Oberfläche.** Einen Faden beginnen, lesen oder stoppen kannst du nur über die Schnittstelle der App. Die Seite dazu ist geplant.
+- **Kaum Oberfläche.** Einen Faden beginnen oder stoppen kannst du nur über die Schnittstelle der App; lesen, abnehmen und zurückgeben kannst du unter `/chat/<Faden>`. Die eigene Seite dazu ist geplant.
 - **Eingefügter Text gilt als deiner.** Was du in den Faden einfügst – etwa aus einer E-Mail oder einer Webseite –, liest ein Bot als deine Anweisung. Füge nichts ein, dessen Inhalt du nicht selbst verantworten willst. Steht einmal fremder Inhalt im Faden, bleibt er als „enthält fremden Text“ vermerkt; das nimmt PaiBot nie zurück.
 - **Eine Weitergabe je Antwort.** Ein Bot kann in einer Antwort genau eine Arbeit weitergeben. Mehrere Mitglieder gleichzeitig zu beauftragen, ist geplant, aber nicht gebaut.
-- **Noch sagt keine Anweisung den Bots, wie sie weitergeben.** Die feste Zeile, mit der die Leitung einem Mitglied etwas überträgt, wird gelesen und geprüft; dass ein Modell sie von selbst schreibt, kommt mit der Anleitung für Team-Bots (geplant).
+- **Nur die Leitung gibt weiter.** Bitten eines Mitglieds an einen Kollegen und Fragen eines Bots an dich werden erkannt, aber noch nicht ausgeführt (geplant).
+- **Ein Modell kann sich an die Form nicht halten.** Schreibt die Leitung die Zeile eingerückt, in einer Liste oder mit Formatierung, ist es keine Zeile, und der Staffelstab kommt zu dir zurück. Dann schreibst du im Faden weiter.
 - **„Neu erzeugen“ gibt es im Faden nicht.** Eine Antwort noch einmal erzeugen würde die Reihe der Bots ein zweites Mal anstoßen. Statt dessen schreibst du im Faden weiter – das nimmt den Stab.
-- **Der Faden endet nicht von selbst.** Abnahme und Rückmeldung („Fertig“) sind geplant; heute liegt der Stab am Ende wieder bei dir.
+- **„Die Leitung nimmt ab“ wirkt noch nicht anders als „Du nimmst ab“.** Meldet die Leitung „Fertig“, ist der Faden fertig; zurückgeben kannst du ihn trotzdem. Die eigene Abnahme-Stufe für „Du nimmst ab“ ist geplant.
+- **Im Chat siehst du nur die letzte Antwort eines Fadens** mit ihren erkannten Zeilen; die früheren Antworten liegen dahinter als „Fassung“. Eine eigene Ansicht für den Faden ist geplant.
+- **Belege je Runde** zeigen die Entscheidungen über Aufträge (Übergeben, Melden, Abnehmen, Zurückgeben), nicht die Belege der einzelnen Antworten.
 
 ## Fehlerbehebung
 
-| Beobachtung                                                         | Ursache                                                               | Was tun                                                                                                  |
-| ------------------------------------------------------------------- | --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| Niemand antwortet, es steht ein Hinweis da                          | Der Name trifft keinen Bot des Teams, oder das Team hat keine Leitung | Namen genau schreiben oder die Leitung am Team setzen ([Bots und Teams](funktion-bots-und-teams.md))     |
-| „Der angesprochene Bot ist angehalten – es antwortet niemand.“      | Der Bot ist pausiert                                                  | Den Bot fortsetzen oder einen anderen ansprechen                                                         |
-| Am Faden steht „Antwort unterbrochen, geht in einer Minute weiter.“ | Der Hintergrund-Dienst ist zwischen zwei Schritten gestorben          | Eine Minute warten; der Dienst setzt den Faden von selbst fort. Bleibt es stehen, läuft der Dienst nicht |
-| Nach dem Aufheben des Not-Aus passiert nichts                       | So ist es gewollt: Angehaltene Runden starten nie von selbst neu      | Im Faden schreiben – das beginnt eine neue Runde                                                         |
-| „Im Faden lässt sich eine Antwort nicht neu erzeugen.“              | „Neu erzeugen“ ist im Faden abgeschaltet                              | Im Faden weiterschreiben; damit übernimmst du                                                            |
+| Beobachtung                                                         | Ursache                                                                         | Was tun                                                                                                  |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Niemand antwortet, es steht ein Hinweis da                          | Der Name trifft keinen Bot des Teams, oder das Team hat keine Leitung           | Namen genau schreiben oder die Leitung am Team setzen ([Bots und Teams](funktion-bots-und-teams.md))     |
+| „Der angesprochene Bot ist angehalten – es antwortet niemand.“      | Der Bot ist pausiert                                                            | Den Bot fortsetzen oder einen anderen ansprechen                                                         |
+| Am Faden steht „Antwort unterbrochen, geht in einer Minute weiter.“ | Der Hintergrund-Dienst ist zwischen zwei Schritten gestorben                    | Eine Minute warten; der Dienst setzt den Faden von selbst fort. Bleibt es stehen, läuft der Dienst nicht |
+| Nach dem Aufheben des Not-Aus passiert nichts                       | So ist es gewollt: Angehaltene Runden starten nie von selbst neu                | Im Faden schreiben – das beginnt eine neue Runde                                                         |
+| „Im Faden lässt sich eine Antwort nicht neu erzeugen.“              | „Neu erzeugen“ ist im Faden abgeschaltet                                        | Im Faden weiterschreiben; damit übernimmst du                                                            |
+| Unter einer Antwort steht „Unklare Anweisung, nichts übergeben“     | Die Antwort enthielt HTML, Steuerzeichen, widersprüchliche Zeilen oder brach ab | Im Faden weiterschreiben; die Leitung versucht es neu                                                    |
+| „Abnahme wartet auf dich“                                           | Die Leitung hat einem Mitglied schon drei Aufträge in dieser Runde gegeben      | Ergebnis ansehen, dann „Abnehmen“ oder „Zurückgeben“ mit Grund                                           |
+| Unter einer Zeile steht „vom Tor abgelehnt“                         | Der Weg ist nicht erlaubt (etwa ein Mitglied schreibt `Zurück an`)              | Den Beleg öffnen; dort steht der Grund                                                                   |
 
 Technik: [Entwickler-Doku](entwickler/teamchat.md), [Datenbank für Aufträge](entwickler/auftraege.md).
