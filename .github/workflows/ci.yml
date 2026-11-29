@@ -683,8 +683,7 @@ jobs:
           $testcompose down -v
       # Schwachstellen: Trivy über alle im Stack gebauten Images (auch Datenschleuse, Profil schleuse).
       # CRITICAL oder HIGH mit verfügbarer Korrektur macht die Prüfung rot. Ohne Docker-Socket: jedes Image
-      # wird als Tar übergeben. Die Datenschleusen-Images bleiben bis zur separaten Behebung sichtbar, sind
-      # vorübergehend aber nur warnend. Image mit Digest gepinnt; Ausnahmen stehen begründet in .trivyignore.
+      # wird als Tar übergeben. Befristete Ausnahmen stehen je CVE begründet in der passenden Ignore-Datei.
       - name: Trivy über die gebauten Images (CRITICAL/HIGH mit Korrektur)
         run: |
           set -eu
@@ -704,6 +703,11 @@ jobs:
               for (const image of [...new Set(images)]) console.log(image);
             });
           ' > "$bilder"
+          [ -s "$bilder" ] || { echo "Trivy findet keine gebauten Images"; exit 1; }
+          grep -Fx "paibot:lokal" "$bilder" > /dev/null || {
+            echo "Trivy erwartet paibot:lokal in der Liste der gebauten Images"
+            exit 1
+          }
           while IFS= read -r bild; do
             [ -n "$bild" ] || continue
             if ! docker image inspect "$bild" > /dev/null 2>&1; then
@@ -711,22 +715,21 @@ jobs:
               continue
             fi
             archiv="$RUNNER_TEMP/$(echo "$bild" | tr '/:' '__').tar"
+            ignore="$RUNNER_TEMP/$(echo "$bild" | tr '/:' '__').ignore"
             echo "Trivy prüft $bild"
             docker save --output "$archiv" "$bild"
-            exit_code=1
+            cp .trivyignore "$ignore"
             case "$bild" in
               paibot-datenschleuse*|paibot-schleuse-analyzer*)
-                # Vorübergehend, bis die Schwachstellen der Datenschleuse in ihrer eigenen Aufgabe behoben sind.
-                # Der Scan läuft weiter und schreibt alle Funde ins Log; danach diese Ausnahme entfernen.
-                echo "Trivy warnt für $bild vorübergehend statt fehlzuschlagen"
-                exit_code=0
+                # Bekannte Kennungen sind einzeln mit Ablauf dokumentiert; neue Funde bleiben blockierend.
+                cat .trivyignore.datenschleuse >> "$ignore"
                 ;;
             esac
-            docker run --rm -v "$archiv:/image.tar:ro" -v "$PWD/.trivyignore:/.trivyignore:ro" \
+            docker run --rm -v "$archiv:/image.tar:ro" -v "$ignore:/.trivyignore:ro" \
               aquasec/trivy:0.70.0@sha256:be1190afcb28352bfddc4ddeb71470835d16462af68d310f9f4bca710961a41e \
               image --input /image.tar --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed \
-              --ignorefile /.trivyignore --exit-code "$exit_code" --skip-version-check
-            rm -f "$archiv"
+              --ignorefile /.trivyignore --exit-code 1 --skip-version-check
+            rm -f "$archiv" "$ignore"
           done < "$bilder"
       - name: Protokolle der Dienste im Fehlerfall
         if: failure()
