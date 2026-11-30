@@ -39,6 +39,26 @@ function signal(): { warten: Promise<void>; geben: () => void } {
   return { warten, geben };
 }
 
+/**
+ * Nimmt den Ausgang eines Aufrufs sofort entgegen und gibt die Ablehnung als Wert zurück
+ * (`undefined`, wenn der Aufruf durchkam).
+ *
+ * Nötig, weil die erwartete Ablehnung hier eintrifft, während der Test auf die *andere*
+ * Verbindung wartet. Hinge der Handler erst an der späteren Erwartung, läge dazwischen eine Runde
+ * der Ereignisschleife, in der die Ablehnung niemandem gehört: Node meldet sie dann als
+ * `unhandledRejection`, und Vitest macht daraus einen „Unhandled Error“, der den ganzen Lauf rot
+ * macht – auch wenn jeder einzelne Test grün ist. Ob das passiert, hängt an der Reihenfolge der
+ * Antworten beider Verbindungen, der Lauf ist also mal rot und mal grün.
+ */
+async function ablehnungVon(aufruf: Promise<unknown>): Promise<unknown> {
+  try {
+    await aufruf;
+    return undefined;
+  } catch (fehler) {
+    return fehler;
+  }
+}
+
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
 describe.skipIf(BASE_URL === undefined)(
@@ -119,16 +139,18 @@ describe.skipIf(BASE_URL === undefined)(
 
       await gelesen.warten;
       // Verbindung B: das Verwerfen liest `offen` (der neue Stand ist noch nicht abgeschlossen) und
-      // hängt dann mit seinem UPDATE am Riegel der Zeile.
-      const verwerfen = entwuerfe.verwerfen(dbB, entwurf.id);
+      // hängt dann mit seinem UPDATE am Riegel der Zeile. Der Ausgang wird sofort abgefangen: Die
+      // Ablehnung trifft ein, während der Test unten auf Verbindung A wartet.
+      const verwerfen = ablehnungVon(entwuerfe.verwerfen(dbB, entwurf.id));
       await warteAufRiegel(dbB);
       freigabe.geben();
       await anlegen;
 
       // Nach der Freigabe prüft Postgres die Bedingung des UPDATE an der neuen Fassung der Zeile:
       // Der gelesene Stand `offen` steht dort nicht mehr, also trifft es keine Zeile.
-      await expect(verwerfen).rejects.toBeInstanceOf(PaiBotError);
-      await expect(verwerfen).rejects.toMatchObject({ code: "abgelehnt" });
+      const abgelehnt = await verwerfen;
+      expect(abgelehnt).toBeInstanceOf(PaiBotError);
+      expect(abgelehnt).toMatchObject({ code: "abgelehnt" });
 
       const danach = await entwuerfe.get(dbA, entwurf.id);
       expect(danach?.status).toBe("angelegt");
