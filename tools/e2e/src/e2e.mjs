@@ -63,8 +63,8 @@ if (playwright === undefined && process.env.PAIBOT_E2E_PFLICHT === "1") {
 }
 if (playwright === undefined) {
   log(
-    "ÜBERSPRUNGEN: Playwright fehlt (nicht im Projekt enthalten). Einmalig außerhalb des Projekts: " +
-      "npm install -g playwright && npx playwright install chromium",
+    "ÜBERSPRUNGEN: Playwright fehlt (nicht im Projekt enthalten). Einmalig einrichten: " +
+      "pnpm doku:browser --einrichten",
   );
   process.exit(UEBERSPRUNGEN);
 }

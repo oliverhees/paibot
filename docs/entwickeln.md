@@ -251,7 +251,7 @@ Was passiert:
 
 Gegenproben: `--gegenprobe server` lädt in die Web-App zusätzlich einen absichtlichen Aufruf nach außen, `--gegenprobe browser` ruft im Browser eine fremde Adresse auf. Beide Male muss die Prüfung rot werden. Viele Schritte haben ihre Gegenprobe eingebaut, zum Beispiel: Bei „Schlüssel passt nicht“ darf beim Anbieter nichts ankommen, bei der Sperre darf auch das richtige Passwort nicht durchkommen, ein abgelehnter Schlüssel und ein leerer Bot-Name dürfen keinen Beleg erzeugen. Belege werden dabei über `/api/belege` gezählt; wer die Seite „Modell und Anbieter“ öffnet, gleicht die Modell-Liste ab und erzeugt selbst einen Beleg „Anbieter gespeichert“, deshalb zählt die Prüfung nur zwischen zwei Handgriffen auf derselben Seite.
 
-Ohne Playwright meldet das Skript „ÜBERSPRUNGEN“ und endet mit Exit 0, mit `PAIBOT_E2E_PFLICHT=1` (so in der CI) dagegen mit Exit 1. Playwright ist nicht im Projekt enthalten (einmalig außerhalb: `npm install -g playwright && npx playwright install chromium`).
+Ohne Playwright meldet das Skript „ÜBERSPRUNGEN“ und endet mit Exit 0, mit `PAIBOT_E2E_PFLICHT=1` (so in der CI) dagegen mit Exit 1. Playwright ist nicht im Projekt enthalten (einmalig einrichten: `pnpm doku:browser --einrichten`, siehe unten).
 
 Was die Netz-Sperre nicht sieht: Verbindungen aus nativen Erweiterungen oder über interne Bindungen von Node am Modul `net` vorbei, Kind-Prozesse, die `NODE_OPTIONS` nicht erben, Programme außerhalb von Node (Postgres selbst, der Browser), lokale Unix-Sockets (zugelassen) und alles vor dem Laden der Sperre. Die Dienstnamen aus Docker Compose (`postgres`, `datenschleuse`, `web`, `worker`), die die Anbieter-Schicht zur Sicherheit auflöst, beantwortet die Sperre selbst mit „unbekannt“; sie stehen als `name-lokal` im Log und zählen nicht als Verstoß.
 
@@ -265,13 +265,66 @@ pnpm --filter @paibot/ui test:browser
 
 Das braucht:
 
-- Playwright **1.63.0** mit dem passenden Chromium (Fassung 153, Revision 1243). Playwright gehört nicht zu den Abhängigkeiten des Projekts: Installiere es außerhalb (`npm install -g playwright && npx playwright install chromium`), ein globales Playwright wird über `NODE_PATH` gefunden.
+- Playwright **1.63.0** mit dem passenden Chromium (Fassung 153, Revision 1243). Playwright gehört nicht zu den Abhängigkeiten des Projekts, die Fassung ist aber festgelegt (siehe „Der Browser ist festgelegt“ unten): `pnpm doku:browser --einrichten` holt genau diese Fassung, `pnpm doku:browser` prüft sie. Ein Playwright aus `NODE_PATH` oder einer globalen Installation wird weiterhin gefunden.
 - Keinen gebauten Stand und keine laufende App: Jede Testdatei startet selbst einen Vite-Server auf einem freien Port und liefert ihre Prüfseite aus.
 - Keinen Zugang nach außen: Chromium löst nur `127.0.0.1` auf, ein Aufruf nach draußen scheitert sofort (`packages/ui/browser/hilfen.mjs`).
 
 Der Aufruf setzt `PAIBOT_BROWSER_TESTS=1`: Fehlt Playwright oder Chromium, schlägt der Lauf fehl. Unter `pnpm test` werden diese Tests ohne die Variable übersprungen.
 
 Für neue Browser-Tests gilt: Jeder Vite-Server bekommt mit `neuerCacheOrdner()` einen eigenen Zwischenspeicher (Option `cacheDir`) und räumt ihn mit `loescheCacheOrdner()` auf, und `chromium.launch(CHROMIUM_OPTIONEN)` startet den Browser. Teilen sich die Server den Standard-Ordner `node_modules/.vite`, bündeln sie beim ersten Lauf gleichzeitig dieselben Abhängigkeiten, und die Prüfseite bleibt leer.
+
+### Der Browser ist festgelegt
+
+Doku-Bilder und Browser-Läufe nehmen **nicht** irgendeinen Browser, sondern den im Repo
+festgelegten. Grund: `pnpm doku:screenshots` erklärt eine Aufnahme für ungültig, sobald die Konsole
+irgendeine Meldung `error` oder `warning` bringt (`scripts/doku/konsole.mjs`). Welche Meldungen
+kommen, entscheidet der Browser. Am 30.11.2026 hat das eine Maschine blockiert: Chromium
+159.0.8154.6 kennt den Eintrag `browsing-topics` der `Permissions-Policy` nicht mehr und warnt auf
+jeder Seite der App über den unbekannten Eintrag, womit jede Aufnahme fiel. Das gepinnte Chromium
+153.0.8010.12 warnt nicht. Die Kopfzeile selbst bleibt, wie sie ist – sie gehört zu den
+Sicherheits-Kopfzeilen (`apps/web/src/lib/kopfzeilen.ts`), und das Prüfnetz bleibt scharf.
+
+| Was        | Wert                                                                                                              |
+| ---------- | ----------------------------------------------------------------------------------------------------------------- |
+| Playwright | aus `tools/e2e/playwright-ci/package.json` – dieselbe Liste mit Prüfsummen, aus der die CI installiert            |
+| Chromium   | Hauptfassung 153 (voll 153.0.8010.12, Revision 1243), Konstante `CHROMIUM_ERWARTET` in `scripts/doku/browser.mjs` |
+| Einrichten | `pnpm doku:browser --einrichten`                                                                                  |
+| Prüfen     | `pnpm doku:browser`                                                                                               |
+
+```bash
+pnpm doku:browser --einrichten   # genau die festgelegte Fassung samt Chromium holen
+pnpm doku:browser                # Prüfschritt: Pin, gefundene Fassung, Herkunft, Chromium
+```
+
+`--einrichten` geht nach dem Rezept der CI: die gesperrte Liste in einen Ordner außerhalb des
+Projekts kopieren, `npm ci --ignore-scripts` (jedes Paket gegen seine Prüfsumme), dann Chromium über
+die Playwright-Befehlszeile. Der Ordner ist `~/.cache/paibot/playwright-<fassung>` (bzw. unter
+`XDG_CACHE_HOME`) und steht fest, damit die Skripte ihn ohne `NODE_PATH` finden.
+
+Gesucht wird in dieser Reihenfolge (`scripts/doku/browser.mjs`, Funktion `ladePlaywright`):
+
+1. `PAIBOT_PLAYWRIGHT` – ein Ordner `node_modules`, in dem Playwright liegt (bewusst gesetzt)
+2. der Ordner aus `--einrichten`
+3. die normale Auflösung von Node, also auch `NODE_PATH` – so macht es die CI
+
+Der eingerichtete Ordner gewinnt damit gegen eine fremde Fassung im Pfad oder in `NODE_PATH`.
+Passt die gefundene Playwright-Fassung nicht zum Pin oder die Chromium-Hauptfassung nicht zur
+Erwartung, bricht der Lauf ab und nennt beide Fassungen, die Herkunft und den Einrichtungs-Befehl.
+
+**Wenn du die Fassung erhöhst**, sind es drei Stellen: die Liste in `tools/e2e/playwright-ci/`,
+`PLAYWRIGHT_VERSION` in der CI und `CHROMIUM_ERWARTET` in `scripts/doku/browser.mjs`. Die dritte
+vergisst man leicht – darum hält `pruefeErwartung` die Konstante bei jedem Lauf gegen das, was die
+gefundene Fassung selbst angibt (`playwright-core/browsers.json`). Stimmen sie nicht, sagt die
+Meldung genau das:
+
+```
+Die Erwartung im Repo ist veraltet: Playwright 1.64.0 bringt Chromium 156.… (Revision 1250) mit,
+CHROMIUM_ERWARTET nennt aber 153.0.8010.12 (Revision 1243).
+```
+
+Das ist bewusst **nicht** die Meldung „Falscher Browser“: Der Browser ist ja der festgelegte, nur
+die Angabe im Repo ist alt. Danach gilt: Doku-Bilder neu aufnehmen und dabei nachsehen, ob das
+neue Chromium über die Kopfzeilen der App warnt – sonst fällt jede Aufnahme.
 
 ### In der CI
 
@@ -364,16 +417,18 @@ Fehler legst du mit `failNext` bzw. `…/fehler` fest:
 
 ## Fehlerbehebung
 
-| Beobachtung                               | Ursache                                                      | Was tun                                                  |
-| ----------------------------------------- | ------------------------------------------------------------ | -------------------------------------------------------- |
-| Fehler 401 vom Test-Anbieter              | Schlüssel gesetzt, aber ein anderer gesendet                 | gleichen Schlüssel verwenden oder `apiKey` leeren        |
-| Aus dem Container nicht erreichbar        | bindet standardmäßig nur an `127.0.0.1`                      | `FAKE_PROVIDER_HOST=0.0.0.0` setzen (im Image schon so)  |
-| Port belegt                               | fester Port wird schon genutzt                               | `FAKE_PROVIDER_PORT=0` oder anderen Port nehmen          |
-| Test hängt                                | `haengen` war geplant und niemand bricht ab                  | im Test abbrechen, `reset()` oder `stop()` beendet es    |
-| Werkzeug-Aufruf kommt immer wieder        | `toolCall` bleibt gesetzt, bis er entfernt wird              | nach dem Aufruf `configure({ toolCall: undefined })`     |
-| E2E: „Kein Postgres gefunden“             | `initdb` fehlt im System                                     | Postgres installieren oder `PAIBOT_DOKU_PG_BIN` setzen   |
-| E2E: „Nicht gebaut“                       | `pnpm build` fehlt                                           | `pnpm build`, dann erneut                                |
-| E2E: Verstoß in `netz.jsonl`              | ein Prozess wollte nach außen                                | `rolle`, `ziel` und `stapel` im Eintrag zeigen, wer      |
-| Tests gegen Postgres übersprungen         | `PAIBOT_TEST_DATABASE_URL` ist nicht gesetzt                 | Variable auf einen Wegwerf-Server setzen (siehe oben)    |
-| Browser-Tests: `#wurzel > *` nie sichtbar | Server teilen sich den Zwischenspeicher `node_modules/.vite` | je Server `cacheDir` mit `neuerCacheOrdner()` setzen     |
-| Browser-Tests: Chromium nicht gefunden    | Playwright oder Chromium fehlt                               | Playwright 1.63.0 und Chromium installieren (siehe oben) |
+| Beobachtung                                                                                                                | Ursache                                                      | Was tun                                                                          |
+| -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| Fehler 401 vom Test-Anbieter                                                                                               | Schlüssel gesetzt, aber ein anderer gesendet                 | gleichen Schlüssel verwenden oder `apiKey` leeren                                |
+| Aus dem Container nicht erreichbar                                                                                         | bindet standardmäßig nur an `127.0.0.1`                      | `FAKE_PROVIDER_HOST=0.0.0.0` setzen (im Image schon so)                          |
+| Port belegt                                                                                                                | fester Port wird schon genutzt                               | `FAKE_PROVIDER_PORT=0` oder anderen Port nehmen                                  |
+| Test hängt                                                                                                                 | `haengen` war geplant und niemand bricht ab                  | im Test abbrechen, `reset()` oder `stop()` beendet es                            |
+| Werkzeug-Aufruf kommt immer wieder                                                                                         | `toolCall` bleibt gesetzt, bis er entfernt wird              | nach dem Aufruf `configure({ toolCall: undefined })`                             |
+| E2E: „Kein Postgres gefunden“                                                                                              | `initdb` fehlt im System                                     | Postgres installieren oder `PAIBOT_DOKU_PG_BIN` setzen                           |
+| E2E: „Nicht gebaut“                                                                                                        | `pnpm build` fehlt                                           | `pnpm build`, dann erneut                                                        |
+| E2E: Verstoß in `netz.jsonl`                                                                                               | ein Prozess wollte nach außen                                | `rolle`, `ziel` und `stapel` im Eintrag zeigen, wer                              |
+| Tests gegen Postgres übersprungen                                                                                          | `PAIBOT_TEST_DATABASE_URL` ist nicht gesetzt                 | Variable auf einen Wegwerf-Server setzen (siehe oben)                            |
+| Browser-Tests: `#wurzel > *` nie sichtbar                                                                                  | Server teilen sich den Zwischenspeicher `node_modules/.vite` | je Server `cacheDir` mit `neuerCacheOrdner()` setzen                             |
+| Browser-Tests: Chromium nicht gefunden                                                                                     | Playwright oder Chromium fehlt                               | `pnpm doku:browser --einrichten` (siehe oben)                                    |
+| Jede Aufnahme fällt mit „Konsole (warning): Error with Permissions-Policy header: Unrecognized feature: 'browsing-topics'“ | ein zu neues Chromium; die Funktion kennt es nicht mehr      | `pnpm doku:browser` zeigt es, `pnpm doku:browser --einrichten` stellt es richtig |
+| `Falscher Browser: Playwright … statt der festgelegten Fassung …`                                                          | eine andere Fassung im Pfad oder in `NODE_PATH`              | `pnpm doku:browser --einrichten`; der eingerichtete Ordner gewinnt danach        |

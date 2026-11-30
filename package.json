@@ -22,6 +22,7 @@
     "doku:app": "node scripts/doku/app.mjs",
     "doku:beispieldaten": "node scripts/doku-beispieldaten.mjs",
     "doku:screenshots": "node scripts/doku-screenshots.mjs",
+    "doku:browser": "node scripts/doku-browser.mjs",
     "doku:check": "node scripts/doku-check.mjs",
     "doku:index": "node scripts/doku-index.mjs",
     "compose:vergleich": "node scripts/compose-vergleich.mjs",
