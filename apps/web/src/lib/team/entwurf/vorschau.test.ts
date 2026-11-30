@@ -16,6 +16,7 @@ import {
   entwurfDerSeite,
   geprueftMitAbdruck,
   inhaltMitAuswahl,
+  leererNameFehler,
   mitAbweichungen,
 } from "./vorschau";
 
@@ -162,7 +163,7 @@ describe("geprueftMitAbdruck", () => {
     expect(vorher.ok && nachher.ok && vorher.abdruck === nachher.abdruck).toBe(false);
   });
 
-  it("ein leerer Wortlaut wird abgelehnt und die Stelle genannt", async () => {
+  it("ein leerer Wortlaut wird abgelehnt und die Stelle genannt, mit dem Grund „leer“", async () => {
     const e = await beispiel();
     const ergebnis = await geprueftMitAbdruck(
       inhaltMitAuswahl(
@@ -173,6 +174,44 @@ describe("geprueftMitAbdruck", () => {
     expect(ergebnis.ok).toBe(false);
     if (ergebnis.ok) return;
     expect(ergebnis.stelle).toBe("bots[1].anweisung");
+    expect(ergebnis.code).toBe("leer");
+  });
+
+  it("ein leerer Team-Name wird mit der Stelle „team.name“ und dem Grund „leer“ abgelehnt", async () => {
+    const e = await beispiel();
+    const ergebnis = await geprueftMitAbdruck(inhaltMitAuswahl(e, alle(e), "   "));
+    expect(ergebnis.ok).toBe(false);
+    if (ergebnis.ok) return;
+    expect(ergebnis.stelle).toBe("team.name");
+    expect(ergebnis.code).toBe("leer");
+  });
+
+  it("ein auf leer umbenannter Bot wird mit seiner Stelle und dem Grund „leer“ abgelehnt", async () => {
+    const e = await beispiel();
+    const ergebnis = await geprueftMitAbdruck(
+      inhaltMitAuswahl(
+        e,
+        alle(e).map((b) => (b.name === "Zwei" ? { ...b, neuerName: "  " } : b)),
+      ),
+    );
+    expect(ergebnis.ok).toBe(false);
+    if (ergebnis.ok) return;
+    expect(ergebnis.stelle).toBe("bots[1].name");
+    expect(ergebnis.code).toBe("leer");
+  });
+
+  it("die auf leer umbenannte Leitung wird unter „team.leitung.name“ abgelehnt", async () => {
+    const e = await beispiel();
+    const ergebnis = await geprueftMitAbdruck(
+      inhaltMitAuswahl(
+        e,
+        alle(e).map((b) => (b.name === "Eins" ? { ...b, neuerName: "  " } : b)),
+      ),
+    );
+    expect(ergebnis.ok).toBe(false);
+    if (ergebnis.ok) return;
+    expect(ergebnis.stelle).toBe("team.leitung.name");
+    expect(ergebnis.code).toBe("leer");
   });
 
   it("wird die Leitung abgewählt, lehnt schon die Vorschau ab", async () => {
@@ -193,6 +232,37 @@ describe("geprueftMitAbdruck", () => {
       bots: e.bots.map((b) => (b.name === "Zwei" ? { ...b, name: "Team Zwei" } : b)),
     });
     expect(ergebnis.ok).toBe(false);
+  });
+});
+
+describe("leererNameFehler", () => {
+  it("nennt „team“ bei einem leeren Team-Namen", () => {
+    expect(leererNameFehler({ ok: false, stelle: "team.name", code: "leer" })).toBe("team");
+  });
+
+  it("nennt „bot“ bei einer leeren Leitung oder einem leeren Bot-Namen", () => {
+    expect(leererNameFehler({ ok: false, stelle: "team.leitung.name", code: "leer" })).toBe("bot");
+    expect(leererNameFehler({ ok: false, stelle: "bots[0].name", code: "leer" })).toBe("bot");
+    expect(leererNameFehler({ ok: false, stelle: "bots[12].name", code: "leer" })).toBe("bot");
+  });
+
+  it("bleibt `undefined`, wenn der Grund nicht „leer“ ist – auch an einer Namens-Stelle", () => {
+    expect(leererNameFehler({ ok: false, stelle: "team.name", code: "zu_lang" })).toBeUndefined();
+    expect(
+      leererNameFehler({ ok: false, stelle: "bots[0].name", code: "unzulaessiges_zeichen" }),
+    ).toBeUndefined();
+  });
+
+  it("bleibt `undefined` an einer anderen Stelle als Team- oder Bot-Name", () => {
+    expect(
+      leererNameFehler({ ok: false, stelle: "bots[0].anweisung", code: "leer" }),
+    ).toBeUndefined();
+    expect(leererNameFehler({ ok: false, stelle: "titel", code: "leer" })).toBeUndefined();
+  });
+
+  it("bleibt `undefined` bei einem geprüften Entwurf", async () => {
+    const e = await beispiel();
+    expect(leererNameFehler({ ok: true, inhalt: e, abdruck: "sha256:x" })).toBeUndefined();
   });
 });
 

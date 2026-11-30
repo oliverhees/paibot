@@ -222,6 +222,18 @@ describe("Teams-Bausteine: Team-Entwurf", () => {
     expect(frei).not.toContain('data-baustein="entwurf-gesperrt"');
   });
 
+  it("ein leerer Team- oder Bot-Name sperrt „Team anlegen“ (Gegenprobe: die Vorlage selbst ist frei)", () => {
+    const gesperrtKnopf = /<button[^>]*disabled=""[^>]*>(<svg.*?<\/svg>)?Team anlegen/;
+    const leererTeamName: Vorlage = { ...vorlage, team: { ...vorlage.team, name: "  " } };
+    expect(entwurf(false, "offen", { vorlage: leererTeamName })).toMatch(gesperrtKnopf);
+    const leererBotName: Vorlage = {
+      ...vorlage,
+      bots: vorlage.bots.map((b) => (b.name === "Ideen" ? { ...b, name: "" } : b)),
+    };
+    expect(entwurf(false, "offen", { vorlage: leererBotName })).toMatch(gesperrtKnopf);
+    expect(entwurf(false)).not.toMatch(gesperrtKnopf);
+  });
+
   it("nicht Mögliches steht grau, nicht wählbar, mit „kommt mit …“", () => {
     const html = entwurf(false);
     const spaeter = html.split('data-baustein="entwurf-spaeter"').slice(1);

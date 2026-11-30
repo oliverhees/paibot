@@ -4872,7 +4872,7 @@
       "zustand": "mit-beispieldaten",
       "anmeldung": true,
       "breite": 1440,
-      "hoehe": 900,
+      "hoehe": 1500,
       "warteAuf": "[data-baustein='vorlagen']",
       "vorher": [
         {
@@ -4883,15 +4883,10 @@
         },
         {
           "warteAuf": "[data-baustein='entwurf']"
-        },
-        {
-          "zeige": {
-            "rolle": "button",
-            "name": "Team anlegen"
-          }
         }
       ],
-      "beschreibung": "Die Vorschau, bis ans Ende gescrollt: jeder Bot mit „aus Vorlage“ und Häkchen, darunter Kosten-Hinweis und „Team anlegen“. Legt den Entwurf an, auf dem die nächsten Aufnahmen stehen."
+      "ausschnitt": "[data-baustein='entwurf']",
+      "beschreibung": "Die ganze Vorschau, vom Kopf „Entwurf: Team Content“ mit Leitung Redaktion über die vier Bots mit Häkchen bis zum Kosten-Hinweis und den Knöpfen „Team anlegen“/„Verwerfen“. Legt den Entwurf an, auf dem die nächsten Aufnahmen stehen."
     },
     {
       "name": "team-vorlage-wortlaut",

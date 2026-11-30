@@ -20,7 +20,7 @@ import { LIMITS } from "@paibot/shared/konstanten";
 import { t } from "@paibot/shared/texte";
 import {
   Button,
-  type EntwurfAuswahlBot,
+  type EntwurfAnlegenAuswahl,
   EntwurfVorschau,
   ScrollBereich,
   TextField,
@@ -38,6 +38,7 @@ import {
   entwurfDerSeite,
   geprueftMitAbdruck,
   inhaltMitAuswahl,
+  leererNameFehler,
 } from "../../../lib/team/entwurf/vorschau";
 import { TEAM_PFADE } from "../../../lib/teams/pfade";
 import styles from "./entwurf.module.css";
@@ -243,17 +244,28 @@ export function TeamEntwurfSeite({ daten }: { daten: EntwurfSeiteDaten }) {
    * er legt nichts an. So bindet die Bestätigung genau das, was auf dem Schirm stand, ohne dass der
    * Browser Inhalt liefert.
    */
-  async function anlegen(eintrag: EntwurfSeiteEintrag, bots: readonly EntwurfAuswahlBot[]) {
-    const ergebnis = await geprueftMitAbdruck(inhaltMitAuswahl(eintrag.inhalt, bots));
+  async function anlegen(eintrag: EntwurfSeiteEintrag, auswahl: EntwurfAnlegenAuswahl) {
+    const ergebnis = await geprueftMitAbdruck(
+      inhaltMitAuswahl(eintrag.inhalt, auswahl.bots, auswahl.teamName),
+    );
     if (!ergebnis.ok) {
-      setFehler(t("teams.entwurf.inhalt_ungueltig", { stelle: ergebnis.stelle }));
+      const leererName = leererNameFehler(ergebnis);
+      setFehler(
+        leererName === "team"
+          ? t("teams.entwurf.team_name_leer")
+          : leererName === "bot"
+            ? t("bot.name.leer")
+            : t("teams.entwurf.inhalt_ungueltig", { stelle: ergebnis.stelle }),
+      );
       return;
     }
-    const abweichungen = abweichungenAus(eintrag.inhalt, bots);
+    const abweichungen = abweichungenAus(eintrag.inhalt, auswahl.bots, auswahl.teamName);
     await rufe("POST", TEAM_PFADE.teamEntwurfAnlegen(eintrag.id), {
       seenDigest: eintrag.abdruck,
       deselected: abweichungen.deselected,
       instructions: abweichungen.instructions,
+      ...(abweichungen.teamName === undefined ? {} : { teamName: abweichungen.teamName }),
+      ...(abweichungen.names === undefined ? {} : { names: abweichungen.names }),
     });
   }
 
@@ -357,7 +369,7 @@ export function TeamEntwurfSeite({ daten }: { daten: EntwurfSeiteDaten }) {
             notAus={daten.notAus}
             sendet={sendet}
             {...(fehler === undefined ? {} : { fehler })}
-            onAnlegen={(bots) => void anlegen(vorschau, bots)}
+            onAnlegen={(auswahl) => void anlegen(vorschau, auswahl)}
             onVerwerfen={() => rufe("DELETE", TEAM_PFADE.teamEntwurf(vorschau.id))}
             onRueckgaengig={() =>
               rufe("POST", TEAM_PFADE.teamEntwurfZuruecknehmen(vorschau.id), undefined)

@@ -2191,6 +2191,9 @@ export const de = {
   "teams.entwurf.vorlage_bots": "{anzahl} Bots",
   "teams.entwurf.inhalt_ungueltig":
     "Diese Änderung passt nicht ({stelle}). Setze den Wortlaut zurück oder kürze ihn.",
+  "teams.entwurf.team_name_leer": "Gib deinem Team einen Namen.",
+  "teams.entwurf.name_vergeben": "Der Name „{name}“ ist schon vergeben.",
+  "teams.entwurf.name_vergeben.ausweg": "Ändere den Namen und versuch es noch einmal.",
   "teams.entwurf.region": "Entwurf für das Team {name}",
   "teams.entwurf.titel": "Entwurf: Team {name}",
   // Der Satz sagt, woher der Entwurf wirklich kommt: aus einer Vorlage im Image oder von Pai.
@@ -2217,6 +2220,8 @@ export const de = {
   "teams.entwurf.teile": "Teile des Entwurfs",
   "teams.entwurf.teil_team": "Team und Zusammenarbeit",
   "teams.entwurf.teil_team_text": "Team {name}, Zusammenarbeit „{zusammenarbeit}“, {abnahme}.",
+  "teams.entwurf.team_name_feld": "Team-Name ändern",
+  "teams.entwurf.bot_name_feld": "Name für {name} ändern",
   "teams.entwurf.abnahme_leitung": "Abnahme durch die Leitung",
   "teams.entwurf.abnahme_ich": "Abnahme durch dich",
   "teams.entwurf.bots": "Bots",

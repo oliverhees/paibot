@@ -309,9 +309,10 @@ export type TeamDraftCreateInput = z.infer<typeof teamDraftCreateInput>;
 
 /**
  * Ein Team aus einem Entwurf anlegen. Aus der Anfrage kommt **kein Inhalt**: Der Server nimmt den
- * gespeicherten Entwurf und setzt genau die zwei Abweichungen der Vorschau darauf – `deselected`
- * lässt Bots weg, `instructions` ersetzt die Anweisung eines Bots. Ein Name, den der gespeicherte
- * Entwurf nicht trägt, wird abgewiesen.
+ * gespeicherten Entwurf und setzt genau die vier Abweichungen der Vorschau darauf – `deselected`
+ * lässt Bots weg, `instructions` ersetzt die Anweisung eines Bots, `teamName` den Namen des Teams
+ * und `names` den Namen eines Bots (Schlüssel: Name im gespeicherten Entwurf, Wert: neuer Name).
+ * Ein Name, den der gespeicherte Entwurf nicht trägt, wird abgewiesen.
  *
  * `seenDigest` ist der Abdruck des Entwurfs, den die Vorschau gezeigt hat. Der Server vergleicht
  * ihn mit dem Abdruck der **gespeicherten** Zeile (Vorbedingung „Entwurf-Fassung passt“); beide
@@ -322,6 +323,13 @@ export const teamDraftApplyInput = z.strictObject({
   deselected: z.array(z.string().max(LIMITS.botNameChars)).max(LIMITS.teamDraftBots).optional(),
   instructions: z
     .record(z.string().max(LIMITS.botNameChars), z.string().max(LIMITS.botInstructionsChars))
+    .refine((wert) => Object.keys(wert).length <= LIMITS.teamDraftBots, {
+      message: "zu_viele",
+    })
+    .optional(),
+  teamName: z.string().max(LIMITS.teamNameChars).optional(),
+  names: z
+    .record(z.string().max(LIMITS.botNameChars), z.string().max(LIMITS.botNameChars))
     .refine((wert) => Object.keys(wert).length <= LIMITS.teamDraftBots, {
       message: "zu_viele",
     })

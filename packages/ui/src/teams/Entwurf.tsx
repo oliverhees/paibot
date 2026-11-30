@@ -10,10 +10,12 @@
 
 "use client";
 
+import { LIMITS } from "@paibot/shared/konstanten";
 import { t } from "@paibot/shared/texte";
 import { useState } from "react";
 import { BotAvatar } from "../faden/BotAvatar";
 import { Sym } from "../faden/symbole";
+import { TextField } from "../felder/TextField";
 import styles from "./Teams.module.css";
 import type { Vorlage } from "./typen";
 
@@ -22,11 +24,20 @@ export const ENTWURF_VERFALL_TAGE = 7;
 
 /**
  * Ein gewählter Bot, so wie er angelegt wird: mit dem Wortlaut, der in der Vorschau steht. Hat der
- * Besitzer die Anweisung geändert, steht hier die geänderte – nicht die der Vorlage.
+ * Besitzer die Anweisung geändert, steht hier die geänderte – nicht die der Vorlage. `name` bleibt
+ * der Name des Entwurfs (damit er ihn im gespeicherten Entwurf wiederfindet); hat der Besitzer den
+ * Bot umbenannt, steht der neue Name in `neuerName`.
  */
 export interface EntwurfAuswahlBot {
   name: string;
   anweisung: string;
+  neuerName?: string;
+}
+
+/** Was „Team anlegen“ mitgibt: der Team-Name (geändert oder nicht) und die gewählten Bots. */
+export interface EntwurfAnlegenAuswahl {
+  teamName: string;
+  bots: readonly EntwurfAuswahlBot[];
 }
 
 /** Woher der Entwurf kommt. `pai` steht für einen Entwurf, den Pai geschrieben hat. */
@@ -44,10 +55,10 @@ export interface EntwurfVorschauProps {
    */
   fremdeInhalte?: boolean;
   /**
-   * Die gewählten Bots mit ihrem Wortlaut, in der Reihenfolge der Vorlage; das Team gehört immer
-   * dazu. Abgewählte Bots fehlen in der Liste.
+   * Team-Name (geändert oder nicht) und die gewählten Bots mit ihrem Wortlaut, in der Reihenfolge
+   * der Vorlage; das Team gehört immer dazu. Abgewählte Bots fehlen in der Liste.
    */
-  onAnlegen: (bots: readonly EntwurfAuswahlBot[]) => void;
+  onAnlegen: (auswahl: EntwurfAnlegenAuswahl) => void;
   onRueckgaengig: () => void;
   onVerwerfen: () => void;
   onWiederOeffnen: () => void;
@@ -82,12 +93,25 @@ export function EntwurfVorschau(p: EntwurfVorschauProps) {
   const [gewaehlt, setGewaehlt] = useState<ReadonlySet<string>>(new Set(v.bots.map((b) => b.name)));
   // Geänderte Anweisungen, je Bot-Name. Was hier fehlt, steht noch im Wortlaut der Vorlage.
   const [geaendert, setGeaendert] = useState<ReadonlyMap<string, string>>(new Map());
+  // Geänderter Team-Name; leer bedeutet „wie die Vorlage“.
+  const [teamName, setTeamName] = useState(v.team.name);
+  // Geänderte Bot-Namen, je Name im Entwurf. Was hier fehlt, heißt noch wie in der Vorlage.
+  const [botNamen, setBotNamen] = useState<ReadonlyMap<string, string>>(new Map());
   const wortlautVon = (b: { name: string; anweisung: string }) =>
     geaendert.get(b.name) ?? b.anweisung;
+  const namenVon = (b: { name: string }) => botNamen.get(b.name) ?? b.name;
+  const aktuelleLeitung = namenVon({ name: leitung });
   const auswahl = (): EntwurfAuswahlBot[] =>
     v.bots
       .filter((b) => gewaehlt.has(b.name))
-      .map((b) => ({ name: b.name, anweisung: wortlautVon(b) }));
+      .map((b) => {
+        const neuerName = botNamen.get(b.name);
+        return {
+          name: b.name,
+          anweisung: wortlautVon(b),
+          ...(neuerName !== undefined && neuerName !== b.name ? { neuerName } : {}),
+        };
+      });
   const zeigeZusammenarbeit =
     v.team.zusammenarbeit === "leitung_fuehrt"
       ? t("teams.verwaltung.fuehrt")
@@ -97,18 +121,22 @@ export function EntwurfVorschau(p: EntwurfVorschauProps) {
   const zeigeAbnahme =
     v.team.abnahme === "ich" ? t("teams.entwurf.abnahme_ich") : t("teams.entwurf.abnahme_leitung");
   const gesperrt = p.notAus || p.sendet === true;
+  // Dieselbe Prüfregel wie beim Anlegen von Hand: ein leerer Name sperrt den Knopf, statt dass der
+  // Server erst beim Anlegen mit einer Meldung ablehnt.
+  const einNameFehlt =
+    teamName.trim() === "" || v.bots.some((b) => gewaehlt.has(b.name) && namenVon(b).trim() === "");
   const vonPai = p.herkunft === "pai";
 
   return (
     <article
       className={styles.seite}
-      aria-label={t("teams.entwurf.region", { name: v.team.name })}
+      aria-label={t("teams.entwurf.region", { name: teamName })}
       data-baustein="entwurf"
       data-status={p.status}
       data-herkunft={p.herkunft ?? "vorlage"}
     >
       <header>
-        <h1 className={styles.titel}>{t("teams.entwurf.titel", { name: v.team.name })}</h1>
+        <h1 className={styles.titel}>{t("teams.entwurf.titel", { name: teamName })}</h1>
         <p className={styles.leise}>
           {vonPai ? t("teams.entwurf.kopf_pai") : t("teams.entwurf.kopf")}
         </p>
@@ -123,7 +151,7 @@ export function EntwurfVorschau(p: EntwurfVorschauProps) {
           </p>
         )}
         <p className={styles.leitungZeile}>
-          <b>{t("teams.entwurf.leitung", { name: leitung })}</b>
+          <b>{t("teams.entwurf.leitung", { name: aktuelleLeitung })}</b>
         </p>
       </header>
 
@@ -137,13 +165,22 @@ export function EntwurfVorschau(p: EntwurfVorschauProps) {
               <b>{t("teams.entwurf.teil_team")}</b>
               <small>
                 {t("teams.entwurf.teil_team_text", {
-                  name: v.team.name,
+                  name: teamName,
                   zusammenarbeit: zeigeZusammenarbeit,
                   abnahme: zeigeAbnahme,
                 })}
               </small>
             </span>
           </label>
+          {p.status === "offen" && (
+            <TextField
+              label={t("teams.entwurf.team_name_feld")}
+              labelVersteckt
+              value={teamName}
+              maxLength={LIMITS.teamNameChars}
+              onChange={(e) => setTeamName(e.target.value)}
+            />
+          )}
         </div>
 
         <h3 className={styles.unterTitel}>{t("teams.entwurf.bots")}</h3>
@@ -165,7 +202,23 @@ export function EntwurfVorschau(p: EntwurfVorschauProps) {
                 />
                 <BotAvatar farbe={b.farbe} form={b.form} groesse={26} still />
                 <span>
-                  <b>{b.name}</b>
+                  {p.status === "offen" ? (
+                    <TextField
+                      label={t("teams.entwurf.bot_name_feld", { name: b.name })}
+                      labelVersteckt
+                      value={namenVon(b)}
+                      maxLength={LIMITS.botNameChars}
+                      onChange={(e) => {
+                        const wert = e.target.value;
+                        const neu = new Map(botNamen);
+                        if (wert === b.name) neu.delete(b.name);
+                        else neu.set(b.name, wert);
+                        setBotNamen(neu);
+                      }}
+                    />
+                  ) : (
+                    <b>{namenVon(b)}</b>
+                  )}
                   {istLeitung && (
                     <span className={styles.leitungMarke}>{t("teams.bot.leitung")}</span>
                   )}
@@ -257,8 +310,8 @@ export function EntwurfVorschau(p: EntwurfVorschauProps) {
             <button
               type="button"
               className={`${styles.knopf} ${styles.haupt}`}
-              disabled={gesperrt}
-              onClick={() => p.onAnlegen(auswahl())}
+              disabled={gesperrt || einNameFehlt}
+              onClick={() => p.onAnlegen({ teamName, bots: auswahl() })}
             >
               <Sym name="haken" groesse={15} />
               {t("teams.entwurf.anlegen")}

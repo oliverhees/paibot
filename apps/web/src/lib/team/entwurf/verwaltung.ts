@@ -29,6 +29,7 @@ import {
   type TeamEntwurf,
   WIE_PAI,
 } from "./format";
+import { ersterVergebenerName, freieNamenVorschlagen, type VorhandeneNamen } from "./namen";
 import { ladeVorlage, ladeVorlagen, type TeamVorlage } from "./vorlagen";
 import { mitAbweichungen } from "./vorschau";
 
@@ -260,11 +261,20 @@ function verfallAb(jetzt: Date): Date {
  * `POST /api/team-entwuerfe`: erstellt einen Entwurf aus einer Vorlage des Images. Die Grenzen
  * „höchstens N offen“ und „N je Tag“ zieht das Tor aus den Fakten `offeneEntwuerfe` und
  * `entwuerfeHeute`; der Not-Aus sperrt über `killSwitch`.
+ *
+ * Trägt schon ein Team oder ein Bot den Namen der Vorlage, bekommt der Entwurf den nächsten
+ * freien Namen („Content“ → „Content 2“, `freieNamenVorschlagen`) – sonst ließe sich aus einer
+ * einmal benutzten Vorlage nie ein zweites Mal anlegen. Die Vorlage-Datei selbst bleibt unverändert;
+ * nur dieser Entwurf trägt die vorgeschlagenen Namen. Weil sich nur Namen ändern, bleibt der Entwurf
+ * gültig – `pruefeEntwurf` scheitert hier praktisch nie.
  */
 export const teamEntwurfErstellen: RoutenAktion<"teamEntwurfErstellen"> = async (k) => {
   const modelle = await modellListe(k.db);
   const vorlage = await ladeVorlage(k.eingabe.template, { modelle });
   if (vorlage === undefined) throw new PaiBotError("nicht_gefunden");
+  const vorgeschlagen = freieNamenVorschlagen(vorlage.entwurf, await vorhandeneNamen(k.db));
+  const geprueft = await pruefeEntwurf(vorgeschlagen, { modelle });
+  if (!geprueft.ok) throw new PaiBotError("intern");
   const jetzt = new Date();
   const entwurfId = newId("entwurf");
   const ergebnis = await k.tor(
@@ -277,8 +287,8 @@ export const teamEntwurfErstellen: RoutenAktion<"teamEntwurfErstellen"> = async 
         origin: HERKUNFT,
         source: vorlage.quelle,
         title: vorlage.titel,
-        content: vorlage.entwurf,
-        digest: vorlage.abdruck,
+        content: geprueft.entwurf,
+        digest: geprueft.abdruck,
         formatVersion: ENTWURF_FORMAT_FASSUNG,
         validUntil: verfallAb(jetzt),
       });
@@ -421,19 +431,33 @@ interface Vorhaben {
 }
 
 /**
+ * Die Namen, die es in dieser Installation schon gibt: alle Team-Namen und alle Bots mit ihrer
+ * Kennung. Dieselbe Grundlage für den Namensvorschlag beim Erstellen (`freieNamenVorschlagen`) und
+ * die Prüfung „Namen frei“ beim Anlegen (`vorhabenAus`, `ersterVergebenerName`) – beide müssen auf
+ * demselben Stand entscheiden, sonst könnte ein Vorschlag entstehen, der die spätere Prüfung doch
+ * nicht besteht.
+ */
+async function vorhandeneNamen(db: Database): Promise<VorhandeneNamen> {
+  const vorhandene = await repo.bots.list(db);
+  return {
+    teamNamen: (await repo.teams.list(db)).map((team) => team.name),
+    botNamen: vorhandene.map((b) => ({ id: b.id, name: b.name })),
+  };
+}
+
+/**
  * Rechnet aus dem geprüften Inhalt, was angelegt würde. Hier wird nichts abgelehnt: Die Fakten
  * gehen ans Tor, und das Tor entscheidet. So steht jede Ablehnung in einem Beleg.
  */
-async function vorhabenAus(db: Database, inhalt: TeamEntwurf): Promise<Vorhaben> {
+async function vorhabenAus(
+  db: Database,
+  inhalt: TeamEntwurf,
+  bestehende: VorhandeneNamen,
+): Promise<Vorhaben> {
   const leitung = inhalt.team.leitung.name;
   const wiePai = (await repo.bots.getDefault(db))?.modelId as ModelId | undefined;
-  const vorhandene = await repo.bots.list(db);
-  const gesehen: { id: string; name: string }[] = vorhandene.map((b) => ({
-    id: b.id,
-    name: b.name,
-  }));
-  const teamNamen = (await repo.teams.list(db)).map((team) => team.name);
-  let namesFree = !teamNamen.includes(inhalt.team.name);
+  const gesehen: { id: string; name: string }[] = [...bestehende.botNamen];
+  let namesFree = !bestehende.teamNamen.includes(inhalt.team.name);
   let modelsAvailable = true;
   const bots: repo.entwuerfe.EntwurfBotAnlage[] = [];
   for (const bot of inhalt.bots) {
@@ -514,7 +538,21 @@ export const teamEntwurfAnlegen: RoutenAktion<"teamEntwurfAnlegen"> = async (k) 
       });
     }
     const inhalt = geprueft.entwurf;
-    const vorhaben = await vorhabenAus(k.db, inhalt);
+    const bestehende = await vorhandeneNamen(k.db);
+    // Schnelle Ablehnung **vor** dem Tor, wie `nameFrei` in `teams/verwaltung.ts`: Ein vergebener
+    // Name ist eine ungültige Eingabe und braucht keinen Beleg. Die Meldung nennt den Namen – das
+    // kann der Fakt `namesFree` des Tors nicht, der nur `true`/`false` kennt. Bleibt dieser Teil
+    // (z. B. durch einen gleichzeitigen zweiten Anlegen-Versuch) ohne Wirkung, lehnt das Tor über
+    // V-29 trotzdem ab, nur ohne den Namen in der Meldung (Wettlauf).
+    const vergeben = ersterVergebenerName(inhalt, bestehende);
+    if (vergeben !== undefined) {
+      throw new PaiBotError("eingabe_ungueltig", {
+        text: t("teams.entwurf.name_vergeben", { name: vergeben }),
+        ausweg: t("teams.entwurf.name_vergeben.ausweg"),
+        felder: [{ feld: "team.name", code: "ungueltig" as const }],
+      });
+    }
+    const vorhaben = await vorhabenAus(k.db, inhalt, bestehende);
     const einstellungen = await repo.settings.get(k.db);
     const botsVorher = await repo.bots.count(k.db);
 
