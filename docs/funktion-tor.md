@@ -193,11 +193,11 @@ Mit Fassung 4 kommen dreizehn Aktionen dazu, alle nur von dir und nie von einem 
 | V-43   | Team unbenutzt und unverändert        | Vorbedingung: Ein Entwurf lässt sich nur zurücknehmen, wenn nichts davon benutzt oder geändert wurde              |
 | V-44   | Leitung gehört zum Team               | Vorbedingung: Die neue Leitung ist ein Bot des Teams                                                              |
 
-Die Seite „Regeln“ zeigt diese Nummern noch nicht, weil du die Aktionen noch nicht benutzen kannst.
+Die Seite „Regeln“ zeigt davon die Nummern rund um Bots und Teams: G-15, G-33, V-25, V-37, V-42 und V-44. Die Nummern rund um die Entwürfe (G-32, G-34, V-27 bis V-31, V-43) stehen dort noch nicht.
 
 Ein **Faden** ist eine Unterhaltung, die einem Team gehört und keinen eigenen Bot hat. In dieser Version nimmt ein Faden keine Nachricht an: Schreibst du in einen Faden, kommt der Hinweis „In einem Faden antwortet noch kein Bot.“, und es entsteht weder eine Nachricht noch eine Antwort.
 
-**Löschen:** Einen Bot, der schon gearbeitet hat, und deinen Standard-Bot kann die Datenbank nicht löschen; das Tor lehnt das Löschen außerdem ab, solange ein Bot gerade antwortet. Ein Team mit Fäden lässt sich ebenfalls nicht löschen. Eine Funktion zum Löschen gibt es in der Oberfläche noch nicht.
+**Löschen:** Einen Bot, der schon gearbeitet hat, und deinen Standard-Bot kann die Datenbank nicht löschen; das Tor lehnt das Löschen außerdem ab, solange ein Bot gerade antwortet. Ein Team mit Fäden lässt sich ebenfalls nicht löschen. In der Oberfläche löschst du einen Bot auf seiner Seite („Löschen …“) und ein Team auf seiner Team-Seite („Team löschen …“); ein Team mit Fäden erst, wenn die Fäden weg sind ([Bots und Teams](funktion-bots-und-teams.md)).
 
 ### Zusammenarbeit von Bots (Fassung 5)
 
