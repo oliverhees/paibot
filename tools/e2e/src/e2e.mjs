@@ -1042,7 +1042,9 @@ async function main() {
 
       // Neu laden: Die Karte steht oben – und darunter stehen Vorlagen und Pai-Abschnitt wieder da.
       // Genau das ging vorher verloren: Wer sein Team behalten wollte, kam auf dieser Seite nie
-      // wieder an eine Vorlage.
+      // wieder an eine Vorlage. Vorher das `router.refresh()` nach dem Anlegen abwarten, sonst bricht
+      // es das Neuladen ab (net::ERR_ABORTED).
+      await seite.waitForLoadState("networkidle");
       await seite.goto(`${app}/team-entwurf`);
       const karte = seite.locator("[data-baustein='entwurf-angelegt-karte']");
       await karte.waitFor();
@@ -2219,8 +2221,7 @@ async function main() {
       }
 
       // Unter der Antwort steht die erkannte Zeile mit dem Ergebnis des Tors; der Zettel klappt als
-      // reiner Text auf. Die Chat-Ansicht zeigt im Faden nur die letzte Antwort (die eigene
-      // Faden-Ansicht kommt später), hier also die Meldung „Fertig“.
+      // reiner Text auf.
       await seite.goto(`${app}/chat/${fadenId}`);
       const fertig = seite
         .getByRole("group", { name: "Vom Server erkannte Zeile" })
@@ -2291,11 +2292,13 @@ async function main() {
       await seite.goto(`${app}/chat/${fadenId}`);
       const leiste = seite.getByRole("region", { name: "Abnahme" });
       await leiste.getByText("Abnahme wartet auf dich").waitFor();
-      // Die abgelehnte dritte Rückgabe steht unter der letzten Antwort, mit Zettel und Beleg.
+      // Die abgelehnte dritte Rückgabe steht unter ihrer Antwort, mit Zettel und Beleg; die Faden-
+      // Ansicht zeigt alle Antworten, darum nach der Entscheidung filtern.
       // Der aufgeklappte Zettel steht neben der benannten Gruppe, im Baustein der Zeile.
       const rueckgabe = seite
         .locator("[data-baustein='erkannte-zeile']")
-        .filter({ hasText: "Rückgabe an Ideen erkannt" });
+        .filter({ hasText: "Rückgabe an Ideen erkannt" })
+        .filter({ hasText: /vom Tor abgelehnt/u });
       await rueckgabe.getByText(/vom Tor abgelehnt/u).waitFor();
       await rueckgabe.getByRole("button", { name: "Zettel zeigen" }).click();
       await rueckgabe.getByText("Noch einmal.").first().waitFor();
@@ -2364,6 +2367,235 @@ async function main() {
         .getByRole("group", { name: "Vom Server erkannte Zeile" })
         .getByText("Unklare Anweisung, nichts übergeben")
         .waitFor();
+    },
+  );
+
+  // ---- Team-Chat in der Oberfläche: Seitenleiste, Team-Seite, Faden, Posteingang, Not-Aus -----
+  // Bis hier liefen die Fäden über die API. Jetzt der Weg, den der Besitzer geht: Team in der
+  // Seitenleiste aufklappen, auf der Team-Seite einen Team-Chat mit Zettel anlegen, im Faden
+  // schreiben und alle Antworten in einem Verlauf sehen.
+  const navigation = seite.getByRole("complementary", { name: "Navigation" });
+  const teamInLeiste = () => navigation.locator(`[data-team="${fadenTeamId}"]`);
+
+  await schritt("Team-Chat: Seitenleiste zeigt die Team-Chats, nicht die Bots", seite, async () => {
+    await seite.setViewportSize(DESKTOP);
+    await seite.goto(`${app}/teams/${fadenTeamId}`);
+    const team = teamInLeiste();
+    const zeigen = team.getByRole("button", { name: "Team Wiese zeigen oder verbergen" });
+    if ((await zeigen.getAttribute("aria-expanded")) !== "true") await zeigen.click();
+    await team.getByText("4 Bots").waitFor();
+    const faeden = team.locator(`[data-team-faeden="${fadenTeamId}"]`);
+    await faeden.locator("[data-neuer-team-chat]").waitFor();
+    const arten = await faeden
+      .locator("a[data-faden-art]")
+      .evaluateAll((a) => a.map((e) => e.getAttribute("data-faden-art")));
+    // Reihenfolge: laufend, dann wartet auf dich, dann fertig – höchstens fünf fertige.
+    const rang = { laufend: 0, angehalten: 0, wartet: 1, fertig: 2 };
+    const sortiert = [...arten].sort((a, b) => rang[a] - rang[b]);
+    if (JSON.stringify(arten) !== JSON.stringify(sortiert) || !arten.includes("wartet")) {
+      throw new Error(`Fäden in der Seitenleiste: ${JSON.stringify(arten)}`);
+    }
+    if (arten.filter((a) => a === "fertig").length > 5) {
+      throw new Error(`Mehr als fünf fertige Fäden: ${JSON.stringify(arten)}`);
+    }
+    // Keine Bots, keine Aufgaben, keine „Neue Unterhaltung mit …“ in der Seitenleiste.
+    const text = (await team.textContent()) ?? "";
+    for (const verboten of ["Neue Unterhaltung mit", "Verteilt die Arbeit im Team.", "Lektorat"]) {
+      if (text.includes(verboten)) throw new Error(`Seitenleiste zeigt „${verboten}“.`);
+    }
+    ergebnis.teamChatLeiste = { arten };
+
+    // „+ Neuer Team-Chat“ in der Seitenleiste öffnet den Zettel auf der Team-Seite.
+    await faeden.locator("[data-neuer-team-chat]").click();
+    await seite.waitForURL(/\/teams\/tea_[^?]+\?neu=1$/u);
+    const zettel = seite.getByRole("dialog", { name: "Neuer Team-Chat in Wiese" });
+    await zettel.waitFor();
+    await zettel.getByRole("button", { name: "Abbrechen" }).click();
+    await zettel.waitFor({ state: "detached" });
+  });
+
+  let teamChatId;
+  await schritt(
+    "Team-Chat: auf der Team-Seite mit Zettel anlegen, Leitung und Mitglied antworten in einem Verlauf",
+    seite,
+    async () => {
+      await stack.anbieter.verhalten({
+        chunkChars: 200,
+        chunkDelayMs: 0,
+        holdAfterChunks: 0,
+        script: {
+          steps: [
+            { text: "Ich lasse sammeln.\n@Ideen: Nenne drei Wiesenpflanzen." },
+            { text: "Mohn, Klee und Salbei." },
+            { text: "Hier sind drei Pflanzen: Mohn, Klee und Salbei." },
+          ],
+          after: "normal",
+        },
+      });
+      const anlegenVorher = await belegeZaehlen(seite, app, "faden.anlegen");
+      await seite.goto(`${app}/teams/${fadenTeamId}`);
+      // Die Team-Seite: Team-Chats nach Stand, darunter die Bots mit dem Weg zum Einzel-Chat.
+      await seite.locator("[data-faden-gruppe='wartet']").waitFor();
+      await seite.getByRole("link", { name: "Chat mit Ideen" }).waitFor();
+      await seite.getByRole("main").getByRole("button", { name: "Neuer Team-Chat" }).click();
+      const zettel = seite.getByRole("dialog", { name: "Neuer Team-Chat in Wiese" });
+      await zettel.getByLabel("Titel").fill("Wiesenpflanzen");
+      await zettel.getByLabel("Ziel").fill("Drei Pflanzen nennen, die auf einer Wiese wachsen.");
+      await zettel.getByLabel("Fertig, wenn …").fill("Drei Namen stehen da\nJede wächst im Mai");
+      await zettel.getByRole("button", { name: "Team-Chat starten" }).click();
+      await seite.waitForURL(/\/chat\/unt_/u);
+      teamChatId = seite.url().split("/").at(-1);
+      // Je Aktion entstehen Entscheidungs- und Ergebnis-Beleg: darum „mehr als vorher“, nicht „+1“.
+      const anlegenNachher = await belegeZaehlen(seite, app, "faden.anlegen");
+      if (anlegenNachher <= anlegenVorher) {
+        throw new Error(
+          `Der Team-Chat aus dem Zettel hat keinen Beleg „faden.anlegen“ (${anlegenVorher} → ${anlegenNachher}).`,
+        );
+      }
+      // Die Punkte des Zettels stehen als zwei Punkte im Faden.
+      const { ansicht } = await rufOk(
+        seite,
+        "GET",
+        `/api/unterhaltungen/${teamChatId}/faden/ansicht`,
+      );
+      if (ansicht.fertigWenn.length !== 2) {
+        throw new Error(`Punkte des Zettels: ${JSON.stringify(ansicht.fertigWenn)}`);
+      }
+
+      await seite.locator("[data-baustein='team-chat']").waitFor();
+      await seite
+        .getByRole("combobox", { name: "Nachricht ans Team" })
+        .fill("Was wächst auf Wiesen?");
+      await seite
+        .locator("[data-baustein='eingabe']")
+        .getByRole("button", { name: "Senden" })
+        .click();
+      // Alle Antworten in einem Verlauf: zweimal die Leitung, einmal das Mitglied – mit ihren Namen.
+      const lotte = seite.locator(`[data-baustein='beitrag'][data-von='${fadenLeitungId}']`);
+      const ideen = seite.locator(`[data-baustein='beitrag'][data-von='${fadenBots.Ideen}']`);
+      await seite.getByText("Hier sind drei Pflanzen: Mohn, Klee und Salbei.").waitFor({
+        timeout: 60_000,
+      });
+      await ideen.first().waitFor({ state: "attached" });
+      if ((await lotte.count()) < 2 || (await ideen.count()) < 1) {
+        throw new Error(`Beiträge: Lotte ${await lotte.count()}, Ideen ${await ideen.count()}`);
+      }
+      // Die Übergabe steht als erkannte Zeile mit Entscheidung des Tors und Beleg.
+      await seite
+        .locator("[data-baustein='erkannte-zeile']")
+        .filter({ hasText: "Ideen" })
+        .getByText("vom Tor erlaubt")
+        .first()
+        .waitFor();
+      // Budget-Balken im Kopf; die Ergebnis-Karte gibt es nur, wenn der Faden fertig ist.
+      const nachher = await fadenWarten(teamChatId, ["wartet_auf_dich", "wartet_auf_abnahme"]);
+      await seite.locator("[data-baustein='kopf']").first().waitFor();
+      const ergebnisKarte = await seite
+        .getByRole("region", { name: "Ergebnis des Fadens" })
+        .count();
+      if (nachher.stand !== "fertig" && ergebnisKarte !== 0) {
+        throw new Error(`Ergebnis-Karte bei Stand ${nachher.stand}.`);
+      }
+      // „+10.000 Token“ steht nur in der Grenzen-Karte – hier ist das Budget nicht erreicht.
+      if ((await seite.getByRole("button", { name: /10\.000 Token/u }).count()) !== 0) {
+        throw new Error("„+10.000 Token“ ohne erreichte Grenze.");
+      }
+      ergebnis.teamChat = { id: teamChatId, stand: nachher.stand };
+    },
+  );
+
+  await schritt("Team-Chat: deine eigene @Ideen-Erwähnung erreicht Ideen", seite, async () => {
+    await stack.anbieter.verhalten({
+      chunkChars: 200,
+      chunkDelayMs: 0,
+      holdAfterChunks: 0,
+      script: { steps: [{ text: "Dazu noch Wiesenschaumkraut." }], after: "normal" },
+    });
+    // In einem frischen Team-Chat: Im ersten wartet Lotte noch auf deine Antwort, und eine Antwort
+    // auf eine offene Frage geht an den Fragenden – auch mit `@Name` (Raum-Regel der Übergaben).
+    const neu = await rufOk(
+      seite,
+      "POST",
+      `/api/teams/${fadenTeamId}/faeden`,
+      { title: "Noch eine Pflanze", ziel: "Eine weitere Wiesenpflanze nennen." },
+      201,
+    );
+    const mitId = neu.faden.id;
+    await seite.goto(`${app}/chat/${mitId}`);
+    await seite.locator("[data-baustein='team-chat']").waitFor();
+    const eingabe = seite.getByRole("combobox", { name: "Nachricht ans Team" });
+    await eingabe.fill("@Ideen bitte noch eine Pflanze");
+    await seite.keyboard.press("Escape");
+    await seite
+      .locator("[data-baustein='eingabe']")
+      .getByRole("button", { name: "Senden" })
+      .click();
+    await seite.getByText("Dazu noch Wiesenschaumkraut.").waitFor({ timeout: 60_000 });
+    await fadenWarten(mitId, ["wartet_auf_dich", "wartet_auf_abnahme"]);
+    const nachher = await rufOk(seite, "GET", `/api/unterhaltungen/${mitId}/nachrichten`);
+    const reihe = laufReihe(nachher);
+    if (reihe[0] !== "Ideen") {
+      throw new Error(`Nach @Ideen antworteten: ${JSON.stringify(reihe)}`);
+    }
+    // Die Antwort steht unter dem Namen von Ideen im Verlauf.
+    await seite
+      .locator(`[data-baustein='beitrag'][data-von='${fadenBots.Ideen}']`)
+      .filter({ hasText: "Dazu noch Wiesenschaumkraut." })
+      .waitFor();
+  });
+
+  await schritt(
+    "Team-Chat: Seitenleiste und Posteingang zeigen den neuen Faden",
+    seite,
+    async () => {
+      await teamInLeiste().locator(`a[href="/chat/${teamChatId}"]`).waitFor();
+      await seite.goto(`${app}/posteingang`);
+      await seite.getByRole("heading", { name: "Wartet auf dich", level: 1 }).waitFor();
+      const eintraege = seite.locator("[data-posteingang]");
+      if ((await eintraege.count()) === 0) throw new Error("Der Posteingang ist leer.");
+      await eintraege.first().getByRole("link", { name: "Faden öffnen" }).click();
+      await seite.waitForURL(/\/chat\/unt_/u);
+      await seite.locator("[data-baustein='team-chat']").waitFor();
+    },
+  );
+
+  await schritt("Team-Chat: am Handy ohne waagerechten Balken", seite, async () => {
+    await seite.setViewportSize(HANDY);
+    await seite.goto(`${app}/chat/${teamChatId}`);
+    await seite.locator("[data-baustein='team-chat']").waitFor();
+    const breit = await seite.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    );
+    if (breit) throw new Error("Der Team-Chat ist am Handy breiter als der Bildschirm.");
+    await seite.setViewportSize(DESKTOP);
+  });
+
+  await schritt(
+    "Team-Chat: Not-Aus hält alle Fäden an, nichts startet von selbst",
+    seite,
+    async () => {
+      await seite.goto(`${app}/teams/${fadenTeamId}`);
+      await navigation.getByRole("button", { name: "Not-Aus: alle Bots anhalten" }).click();
+      const frage = seite.getByRole("alertdialog", { name: "Alle Bots anhalten?" });
+      await frage.getByRole("button", { name: "Alle Bots anhalten" }).click();
+      await frage.waitFor({ state: "detached" });
+      await seite.goto(`${app}/chat/${teamChatId}`);
+      await seite.locator("[data-baustein='kopf'][data-stand='angehalten']").first().waitFor();
+      await seite.getByText("Not-Aus ist an").first().waitFor();
+      await seite.waitForTimeout(3000);
+      if ((await stack.offeneLaeufe()) !== 0) throw new Error("Beim Not-Aus läuft ein Lauf.");
+      await seite
+        .getByRole("status")
+        .filter({ hasText: "Alle Bots sind angehalten." })
+        .getByRole("button", { name: "Fortsetzen", exact: true })
+        .click();
+      const aufheben = seite.getByRole("alertdialog", { name: "Not-Aus aufheben?" });
+      await aufheben.getByLabel("Aktuelles Passwort").fill(NEUES_PASSWORT);
+      await aufheben.getByRole("button", { name: "Fortsetzen", exact: true }).click();
+      await aufheben.waitFor({ state: "detached" });
+      // Nach dem Aufheben startet nichts von selbst.
+      await seite.waitForTimeout(3000);
+      if ((await stack.offeneLaeufe()) !== 0) throw new Error("Nach dem Not-Aus startet ein Lauf.");
     },
   );
 

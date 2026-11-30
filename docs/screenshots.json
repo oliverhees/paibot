@@ -5178,6 +5178,278 @@
         }
       ],
       "beschreibung": "Team „Content“ verwalten auf dem Handy"
+    },
+    {
+      "pfad": "/teams",
+      "zustand": "mit-beispieldaten",
+      "anmeldung": true,
+      "breite": 1440,
+      "hoehe": 900,
+      "name": "teamchat-zettel",
+      "warteAuf": "main",
+      "vorher": [
+        {
+          "klick": {
+            "rolle": "link",
+            "name": "Bot Mila öffnen"
+          }
+        },
+        {
+          "klick": {
+            "rolle": "button",
+            "name": "Fortsetzen"
+          }
+        },
+        {
+          "warteAufText": "Pausieren"
+        },
+        {
+          "waehle": {
+            "rolle": "combobox",
+            "name": "Team von Mila wählen"
+          },
+          "option": "Content"
+        },
+        {
+          "gehe": "/teams"
+        },
+        {
+          "tippe": "Name des Bots",
+          "text": "Ideen"
+        },
+        {
+          "tippe": "Aufgabe in einem Satz",
+          "text": "Sammelt Ideen und schreibt Stichpunkte."
+        },
+        {
+          "klick": {
+            "rolle": "button",
+            "name": "Bot anlegen"
+          }
+        },
+        {
+          "klick": {
+            "rolle": "link",
+            "name": "Bot Ideen öffnen"
+          }
+        },
+        {
+          "waehle": {
+            "rolle": "combobox",
+            "name": "Team von Ideen wählen"
+          },
+          "option": "Content"
+        },
+        {
+          "gehe": "/teams"
+        },
+        {
+          "klick": {
+            "rolle": "link",
+            "name": "Verwalten"
+          }
+        },
+        {
+          "waehle": "Leitung",
+          "option": "Mila"
+        },
+        {
+          "klick": {
+            "rolle": "radio",
+            "name": "Leitung führt"
+          }
+        },
+        {
+          "klick": {
+            "rolle": "button",
+            "name": "Speichern"
+          }
+        },
+        {
+          "warteAufText": "Gespeichert."
+        },
+        {
+          "gehe": "/teams"
+        },
+        {
+          "klick": {
+            "rolle": "link",
+            "name": "Verwalten"
+          }
+        },
+        {
+          "warteAuf": "[data-faden-gruppe]"
+        },
+        {
+          "klick": {
+            "rolle": "button",
+            "name": "Neuer Team-Chat"
+          }
+        },
+        {
+          "warteAuf": "[data-zettel]"
+        },
+        {
+          "tippe": "Titel",
+          "text": "Wiesenpflanzen"
+        },
+        {
+          "tippe": "Ziel",
+          "text": "Drei Pflanzen nennen, die auf einer Wiese wachsen."
+        },
+        {
+          "tippe": "Fertig, wenn …",
+          "text": "Drei Namen stehen da\nJede wächst im Mai"
+        }
+      ],
+      "beschreibung": "Team-Seite von „Content“ mit offenem Zettel „Neuer Team-Chat“: Titel, Ziel, „Fertig, wenn …“ als Punkte je Zeile und wer abnimmt. Stellt vorher Leitung Mila, Mitglied Ideen und „Leitung führt“ ein; die folgenden Aufnahmen bauen darauf auf."
+    },
+    {
+      "pfad": "/teams",
+      "zustand": "mit-beispieldaten",
+      "anmeldung": true,
+      "breite": 1440,
+      "hoehe": 900,
+      "name": "teamchat-faden",
+      "warteAuf": "[data-baustein='team-chat']",
+      "vorher": [
+        {
+          "klick": {
+            "rolle": "link",
+            "name": "Verwalten"
+          }
+        },
+        {
+          "warteAuf": "[data-faden-gruppe]"
+        },
+        {
+          "klick": {
+            "rolle": "button",
+            "name": "Neuer Team-Chat"
+          }
+        },
+        {
+          "warteAuf": "[data-zettel]"
+        },
+        {
+          "tippe": "Titel",
+          "text": "Wiesenpflanzen"
+        },
+        {
+          "tippe": "Ziel",
+          "text": "Drei Pflanzen nennen, die auf einer Wiese wachsen."
+        },
+        {
+          "tippe": "Fertig, wenn …",
+          "text": "Drei Namen stehen da\nJede wächst im Mai"
+        },
+        {
+          "klick": {
+            "rolle": "button",
+            "name": "Team-Chat starten"
+          }
+        },
+        {
+          "warteAuf": "[data-baustein='team-chat']"
+        },
+        {
+          "anbieter": {
+            "script": {
+              "steps": [
+                {
+                  "text": "Ich lasse sammeln.\n@Ideen: Nenne drei Wiesenpflanzen."
+                },
+                {
+                  "text": "Mohn, Klee und Salbei."
+                },
+                {
+                  "text": "Hier sind drei Pflanzen: Mohn, Klee und Salbei."
+                }
+              ],
+              "after": "normal"
+            }
+          }
+        },
+        {
+          "tippe": "Nachricht ans Team",
+          "text": "Was wächst auf Wiesen?"
+        },
+        {
+          "klick": {
+            "rolle": "button",
+            "name": "Senden"
+          }
+        },
+        {
+          "warteAufText": "Hier sind drei Pflanzen: Mohn, Klee und Salbei."
+        }
+      ],
+      "beschreibung": "Ein Team-Chat: Kopf mit Ziel, Punkten und Budget, darunter in einem Verlauf deine Frage, die Leitung Mila mit der erkannten Übergabe an Ideen, die Antwort von Ideen und die Antwort der Leitung."
+    },
+    {
+      "pfad": "/teams",
+      "zustand": "mit-beispieldaten",
+      "anmeldung": true,
+      "breite": 1440,
+      "hoehe": 900,
+      "name": "teamchat-team-seite",
+      "warteAuf": "[data-faden-gruppe]",
+      "vorher": [
+        {
+          "klick": {
+            "rolle": "link",
+            "name": "Verwalten"
+          }
+        },
+        {
+          "warteAuf": "[data-faden-gruppe]"
+        }
+      ],
+      "beschreibung": "Team-Seite: oben die Team-Chats nach laufend, wartet auf dich und fertig, darunter die Bots mit Aufgabe und „Chat mit …“; links in der Seitenleiste das Team mit „Neuer Team-Chat“ und seinen Fäden statt der Bots."
+    },
+    {
+      "pfad": "/teams",
+      "zustand": "mit-beispieldaten",
+      "anmeldung": true,
+      "breite": 390,
+      "hoehe": 844,
+      "name": "teamchat-faden-handy",
+      "warteAuf": "[data-faden-gruppe]",
+      "vorher": [
+        {
+          "klick": {
+            "rolle": "link",
+            "name": "Verwalten"
+          }
+        },
+        {
+          "warteAuf": "[data-faden-gruppe]"
+        },
+        {
+          "klick": {
+            "rolle": "link",
+            "name": "Wiesenpflanzen",
+            "genau": false
+          }
+        },
+        {
+          "warteAuf": "[data-baustein='team-chat']"
+        },
+        {
+          "warteAufText": "Hier sind drei Pflanzen: Mohn, Klee und Salbei."
+        }
+      ],
+      "beschreibung": "Derselbe Team-Chat auf dem Handy."
+    },
+    {
+      "pfad": "/posteingang",
+      "zustand": "mit-beispieldaten",
+      "anmeldung": true,
+      "breite": 1440,
+      "hoehe": 900,
+      "name": "teamchat-posteingang",
+      "warteAuf": "main",
+      "beschreibung": "Seite „Wartet auf dich“: der Team-Chat „Wiesenpflanzen“ wartet auf deine Abnahme, mit „Faden öffnen“."
     }
   ]
 }

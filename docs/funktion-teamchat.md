@@ -12,7 +12,7 @@ Seit:      2026-11-29
 
 **Ergebnis:** Ein Team arbeitet eine Aufgabe in einem Faden ab: Du schreibst, die Leitung antwortet, gibt Arbeit an ein Mitglied weiter, prüft das Ergebnis, gibt es bei Bedarf zurück, meldet „Fertig“, und am Ende nimmst du ab.
 
-**Stand:** Diese Seite beschreibt, was im Faden geschieht. Eine eigene Seite dafür gibt es noch nicht (siehe „So sieht es aus“ und „Grenzen“); das Team selbst richtest du auf der Seite [Bots und Teams](funktion-bots-und-teams.md) ein.
+**Stand:** Einen Team-Chat beginnst du auf der Seite des Teams oder mit „Neuer Team-Chat“ in der Seitenleiste. Er öffnet sich als Faden mit Kopf, Staffelstab und allen Antworten in einem Verlauf; was auf dich wartet, sammelt die Seite „Wartet auf dich“. Das Team selbst richtest du auf der Seite [Bots und Teams](funktion-bots-und-teams.md) ein.
 
 ## Wofür
 
@@ -21,22 +21,23 @@ Ein Bot allein beantwortet eine Frage. Für eine Aufgabe, an der mehrere Bots ar
 ## So benutzt du es
 
 1. Lege auf der Seite [Bots und Teams](funktion-bots-und-teams.md) ein Team an und ordne ihm die Bots zu, die mitarbeiten sollen.
-2. Öffne „Verwalten“ am Team, wähle die **Leitung**, stelle die Zusammenarbeit auf **Leitung führt** und entscheide, wer abnimmt. Ohne Leitung antwortet im Faden niemand.
-3. Beginne einen Faden mit Ziel und „fertig, wenn“. Einen Knopf dafür gibt es noch nicht; heute geht das nur über die Schnittstelle der App (`POST /api/teams/<Team>/faeden`), die die Oberfläche später benutzt.
+2. Klicke in der Seitenleiste unter **TEAMS** auf den Namen des Teams. Es öffnet sich die Seite des Teams. Unter „Einstellungen des Teams“ wählst du die **Leitung**, stellst die Zusammenarbeit auf **Leitung führt** und entscheidest, wer abnimmt. Ohne Leitung antwortet im Faden niemand.
+3. Klicke auf **Neuer Team-Chat**, oben auf der Seite des Teams oder in der Seitenleiste unter dem Team. Auf dem Zettel stehen ein Titel, das **Ziel** und die Punkte **„Fertig, wenn …“**, einer je Zeile, höchstens zwölf. Wer abnimmt, zeigt der Zettel nach der Einstellung des Teams. Mit **Team-Chat starten** öffnet sich der neue Faden.
 4. Schreibe im Faden, was du willst. **Ohne `@`** antwortet die Leitung. **Mit `@Name`** antworten die Genannten nacheinander, danach die Leitung. Steht in deiner Nachricht nur ein Name, den es im Team nicht gibt, antwortet niemand – du bekommst einen festen Hinweis, warum.
 5. Warte, bis der Staffelstab wieder bei dir liegt. Dazwischen arbeitet das Team allein: Die Leitung kann einem Mitglied etwas übertragen, das Mitglied antwortet an die Leitung zurück, und die Leitung legt dir das Ergebnis vor.
-6. Willst du dazwischengehen, schreibe einfach. Deine Nachricht nimmt den Staffelstab und beginnt eine neue Runde; die alte endet. Nur wenn du eine offene Frage eines Bots beantwortest, läuft die begonnene Runde weiter.
-7. Soll sofort Ruhe sein, stoppe den Faden. Dann endet die ganze Runde dieses Fadens, andere Fäden laufen weiter. „Alle Bots anhalten“ in der Seitenleiste hält dagegen jeden Faden an.
+6. Willst du dazwischengehen, schreibe einfach. Deine Nachricht nimmt den Staffelstab und beginnt eine neue Runde; die alte endet. Nur wenn du eine offene Frage eines Bots beantwortest, läuft die begonnene Runde weiter. Als offene Frage gilt jede letzte Antwort eines Bots, deren Auftrag auf dich wartet, also auch eine Antwort der Leitung ohne `Fertig:`. Deine nächste Nachricht geht dann an diesen Bot, auch wenn sie ein `@Name` enthält. Willst du ein anderes Mitglied ansprechen, beginne einen neuen Team-Chat.
+7. Soll sofort Ruhe sein, klicke im Faden auf **Stoppen**. Dann endet die ganze Runde dieses Fadens, andere Fäden laufen weiter. „Alle Bots anhalten“ in der Seitenleiste hält dagegen jeden Faden an.
+8. Was in allen Team-Chats auf dich wartet, offene Fragen der Bots und Abnahmen, steht auf der Seite **Wartet auf dich** in der Seitenleiste. „Faden öffnen“ führt in den Faden.
 
-Beispiel (Faden mit Ziel und zwei Punkten „fertig, wenn“):
+Beispiel für einen Zettel: Titel „Wiesen-Text“, Ziel „Ein kurzer Text über Wiesen.“, unter „Fertig, wenn …“ die Zeilen „Er nennt drei Pflanzen.“ und „Er ist höchstens 200 Wörter lang.“
 
-```json
-{
-  "title": "Wiesen-Text",
-  "ziel": "Ein kurzer Text über Wiesen.",
-  "fertigWenn": ["Er nennt drei Pflanzen.", "Er ist höchstens 200 Wörter lang."]
-}
-```
+## Seitenleiste und Team-Seite
+
+- **Seitenleiste:** Unter TEAMS steht jedes Team als eine Zeile mit seinem Namen und der Zahl seiner Bots. Klappst du es auf, siehst du ganz oben „Neuer Team-Chat“, darunter die laufenden Fäden mit ihrem Stand, dann die Fäden, die auf dich warten (mit gelbem Zeichen), dann die letzten fünf fertigen. Die Bots selbst stehen hier nicht; ein Klick auf den Namen des Teams öffnet die Team-Seite.
+- **Team-Seite:** Oben die Team-Chats in drei Spalten (laufend, wartet auf dich, fertig) und der Knopf „Neuer Team-Chat“. Darunter die Bots des Teams mit ihrer Aufgabe, „Chat mit ‹Bot›“ für einen Einzel-Chat und die letzten Einzel-Chats mit diesem Bot. Ganz unten die Einstellungen des Teams. Es gibt nur diese eine Seite je Team.
+- **Einzel-Chats** mit Bots eines Teams gehen nicht verloren: Du findest sie auf der Team-Seite beim Bot und über die Suche.
+- **Im Faden** ist der Kopf auf- und zuklappbar (Klick, Enter oder Leertaste). Bei mehr als vier Zielen oder mehr als fünf Beteiligten beginnt er schmal. Der Balken im Kopf zeigt, wie viel vom Budget der Runde verbraucht ist. Wer dran ist, zeigt der Staffelstab. PaiBot liest das aus den Aufträgen und Läufen, nie aus dem Text eines Bots. Solange jemand arbeitet, holt die Seite den Stand etwa alle anderthalb Sekunden neu.
+- **Grenze erreicht:** Hat eine Runde ihr Budget ausgeschöpft, erscheint im Verlauf die Grenzen-Karte. Nur dort gibt es **+10.000 Token**. Das gilt für diese Runde, höchstens fünfmal („1 von 5“), dein Tagesbudget bleibt. Jeder Zuschlag geht durch das Tor und bekommt einen Beleg.
 
 ## Übergaben
 
@@ -86,9 +87,23 @@ Die Leitung prüft die Ergebnisse ihrer Mitglieder und gibt sie bei Bedarf zurü
 
 ## So sieht es aus
 
-Eine eigene Seite für den Faden gibt es noch nicht. Einen Faden öffnest du unter der Adresse `/chat/<Faden>`; dort stehen unter der letzten Antwort die erkannten Zeilen und über der Eingabe die Leiste der Abnahme (siehe „Übergaben“ und „Abnahme“). Eine Liste der Fäden und einen Knopf zum Beginnen gibt es noch nicht.
+Der Zettel „Neuer Team-Chat“ auf der Seite des Teams:
 
-Die Bilder zeigen dieselben Bausteine mit Beispiel-Daten: eine erlaubte Übergabe mit aufgeklapptem Zettel (die Grenzen des Bots nur als Vorschlag), eine abgelehnte Rückgabe, eine unklare Antwort und darunter die Leiste „Abnahme wartet auf dich“:
+![Zettel „Neuer Team-Chat in Content“ mit Titel, Ziel und zwei Punkten „Fertig, wenn …“](assets/screenshots/teamchat-zettel.png)
+
+Ein Team-Chat: Kopf mit Ziel und Budget, darunter deine Frage, die Leitung mit der Übergabe an Ideen, die Antwort von Ideen und die Antwort der Leitung, alle in einem Verlauf:
+
+![Team-Chat mit Kopf, Staffelstab und den Antworten von Leitung und Mitglied](assets/screenshots/teamchat-faden.png)
+
+Die Seite des Teams mit den Team-Chats nach Stand und den Bots. Links unter dem Team stehen „Neuer Team-Chat“ und seine Fäden:
+
+![Team-Seite mit Team-Chats nach laufend, wartet auf dich und fertig, darunter die Bots; Seitenleiste mit den Fäden des Teams](assets/screenshots/teamchat-team-seite.png)
+
+![Derselbe Team-Chat auf dem Handy](assets/screenshots/teamchat-faden-handy.png)
+
+![Seite „Wartet auf dich“ mit einem Team-Chat, der auf deine Abnahme wartet](assets/screenshots/teamchat-posteingang.png)
+
+Die folgenden Bilder zeigen die erkannten Zeilen und die Leiste der Abnahme mit Beispiel-Daten: eine erlaubte Übergabe mit aufgeklapptem Zettel (die Grenzen des Bots nur als Vorschlag), eine abgelehnte Rückgabe, eine unklare Antwort und darunter die Leiste „Abnahme wartet auf dich“:
 
 ![Erkannte Zeilen unter drei Antworten der Leitung und die Leiste „Abnahme wartet auf dich“ mit „Abnehmen“ und „Zurückgeben“](assets/screenshots/faden-zeilen-abnahme.png)
 
@@ -124,14 +139,14 @@ Hat die Leitung „Fertig“ gemeldet, bietet die Leiste nur noch „Zurückgebe
 
 ## Grenzen
 
-- **Kaum Oberfläche.** Einen Faden beginnen oder stoppen kannst du nur über die Schnittstelle der App; lesen, abnehmen und zurückgeben kannst du unter `/chat/<Faden>`. Die eigene Seite dazu ist geplant.
+- **Kein eigener Ereignis-Strom.** Der Faden holt seinen Stand regelmäßig neu: etwa alle anderthalb Sekunden, solange jemand arbeitet, sonst alle acht Sekunden und nur im sichtbaren Tab. Die Seitenleiste, die Team-Seite und „Wartet auf dich“ zeigen den Stand beim Öffnen der Seite.
+- **Antwort-Vorschläge** unter einer Frage eines Bots gibt es im echten Faden noch nicht. Du antwortest in der Eingabe.
 - **Eingefügter Text gilt als deiner.** Was du in den Faden einfügst – etwa aus einer E-Mail oder einer Webseite –, liest ein Bot als deine Anweisung. Füge nichts ein, dessen Inhalt du nicht selbst verantworten willst. Steht einmal fremder Inhalt im Faden, bleibt er als „enthält fremden Text“ vermerkt; das nimmt PaiBot nie zurück.
 - **Eine Weitergabe je Antwort.** Ein Bot kann in einer Antwort genau eine Arbeit weitergeben. Mehrere Mitglieder gleichzeitig zu beauftragen, ist geplant, aber nicht gebaut.
 - **Nur die Leitung gibt weiter.** Bitten eines Mitglieds an einen Kollegen und Fragen eines Bots an dich werden erkannt, aber noch nicht ausgeführt (geplant).
 - **Ein Modell kann sich an die Form nicht halten.** Schreibt die Leitung die Zeile eingerückt, in einer Liste oder mit Formatierung, ist es keine Zeile, und der Staffelstab kommt zu dir zurück. Dann schreibst du im Faden weiter.
 - **„Neu erzeugen“ gibt es im Faden nicht.** Eine Antwort noch einmal erzeugen würde die Reihe der Bots ein zweites Mal anstoßen. Statt dessen schreibst du im Faden weiter – das nimmt den Stab.
 - **„Die Leitung nimmt ab“ wirkt noch nicht anders als „Du nimmst ab“.** Meldet die Leitung „Fertig“, ist der Faden fertig; zurückgeben kannst du ihn trotzdem. Die eigene Abnahme-Stufe für „Du nimmst ab“ ist geplant.
-- **Im Chat siehst du nur die letzte Antwort eines Fadens** mit ihren erkannten Zeilen; die früheren Antworten liegen dahinter als „Fassung“. Eine eigene Ansicht für den Faden ist geplant.
 - **Belege je Runde** zeigen die Entscheidungen über Aufträge (Übergeben, Melden, Abnehmen, Zurückgeben), nicht die Belege der einzelnen Antworten.
 
 ## Fehlerbehebung
@@ -145,6 +160,8 @@ Hat die Leitung „Fertig“ gemeldet, bietet die Leiste nur noch „Zurückgebe
 | „Im Faden lässt sich eine Antwort nicht neu erzeugen.“              | „Neu erzeugen“ ist im Faden abgeschaltet                                        | Im Faden weiterschreiben; damit übernimmst du                                                            |
 | Unter einer Antwort steht „Unklare Anweisung, nichts übergeben“     | Die Antwort enthielt HTML, Steuerzeichen, widersprüchliche Zeilen oder brach ab | Im Faden weiterschreiben; die Leitung versucht es neu                                                    |
 | „Abnahme wartet auf dich“                                           | Die Leitung hat einem Mitglied schon drei Aufträge in dieser Runde gegeben      | Ergebnis ansehen, dann „Abnehmen“ oder „Zurückgeben“ mit Grund                                           |
+| In der Seitenleiste fehlen die Bots eines Teams                     | So ist es gewollt: Dort stehen die Team-Chats                                   | Auf den Namen des Teams klicken; die Team-Seite zeigt die Bots und „Chat mit ‹Bot›“                      |
+| Im Zettel steht „Höchstens 12 Punkte.“                              | Mehr als zwölf Zeilen unter „Fertig, wenn …“                                    | Punkte zusammenfassen                                                                                    |
 | Unter einer Zeile steht „vom Tor abgelehnt“                         | Der Weg ist nicht erlaubt (etwa ein Mitglied schreibt `Zurück an`)              | Den Beleg öffnen; dort steht der Grund                                                                   |
 
 Technik: [Entwickler-Doku](entwickler/teamchat.md), [Datenbank für Aufträge](entwickler/auftraege.md).

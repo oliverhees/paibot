@@ -61,7 +61,8 @@ export function FadenChat({
   }, [daten, neuLesen, takt]);
 
   const szene = useMemo(() => fadenSzene(daten, daten.zeitzone), [daten]);
-  const abnahme = abnahmeLeiste(daten.stand);
+  // Ohne Auftragsbaum hat noch niemand etwas geliefert: keine Abnahme-Leiste im frischen Faden.
+  const abnahme = abnahmeLeiste(daten.stand, { begonnen: daten.wurzelId !== undefined });
 
   async function aktion(pfad: string, koerper?: unknown, info?: string): Promise<boolean> {
     setMeldung(undefined);

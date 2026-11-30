@@ -45,6 +45,7 @@
 //   vorher      Schritte vor der Aufnahme, der Reihe nach (optional):
 //                 { "klick": "<CSS>" }  oder  { "klick": { "rolle": "button", "name": "Weiter" } }
 //                 { "tippe": "<Beschriftung des Felds>", "text": "…" }  (Ziel auch als Objekt)
+//                 { "waehle": "<Beschriftung der Auswahl>", "option": "<sichtbarer Text>" }
 //                 { "taste": "Enter" }   { "warteAuf": "<CSS>" }   { "warteAufText": "…" }
 //                 { "gehe": "/pfad" }    { "ablauf": "<Name aus „ablaeufe“>" }
 //                 { "zeige": "<CSS>" }  (in den sichtbaren Bereich scrollen)
@@ -296,6 +297,8 @@ async function runStep(page, step, baseUrl) {
   if (step.klick) await locate(page, step.klick).click({ timeout });
   else if (step.tippe) {
     await locate(page, step.tippe).fill(setzeSonderwert(step.text, lauf), { timeout });
+  } else if (step.waehle) {
+    await locate(page, step.waehle).selectOption({ label: step.option }, { timeout });
   } else if (step.taste) await page.keyboard.press(step.taste);
   else if (step.warteAuf) await page.waitForSelector(step.warteAuf, { timeout });
   else if (step.warteAufText) {

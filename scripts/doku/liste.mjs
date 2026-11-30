@@ -21,6 +21,7 @@ const AKTIONEN = [
   "warteAuf",
   "warteAufText",
   "tippe",
+  "waehle",
   "taste",
   "gehe",
   "ablauf",
@@ -28,7 +29,7 @@ const AKTIONEN = [
   "anbieter",
   "appAendern",
 ];
-const ERLAUBTE_ZUSATZFELDER = { tippe: ["text"] };
+const ERLAUBTE_ZUSATZFELDER = { tippe: ["text"], waehle: ["option"] };
 
 const fehler = (text) => {
   throw new ListenFehler(text);
@@ -136,6 +137,9 @@ export function pruefeSchritt(wo, schritt) {
       pruefeSonderwert(wo, schritt.text);
       return { tippe: pruefeZiel(wo, wert, "beschriftung"), text: schritt.text };
     }
+    case "waehle":
+      if (!istText(schritt.option)) fehler(`${wo}: „waehle“ braucht „option“ (sichtbarer Text).`);
+      return { waehle: pruefeZiel(wo, wert, "beschriftung"), option: schritt.option };
     case "zeige":
       return { zeige: pruefeZiel(wo, wert, "css") };
     case "anbieter":

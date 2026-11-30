@@ -25,10 +25,10 @@ import {
 } from "@paibot/ui";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { apiFetch } from "../../../../lib/api/client";
 import { unterhaltungsAdresse } from "../../../../lib/chat/pfade";
-import { neueUnterhaltungAdresse } from "../../../../lib/navigation";
+import { neueUnterhaltungAdresse, teamAdresse } from "../../../../lib/navigation";
 import type { FadenGruppen } from "../../../../lib/teams/faeden-leiste";
 import { TEAM_PFADE } from "../../../../lib/teams/pfade";
 import type { EinzelChat } from "../../../../lib/teams/team-chats";
@@ -92,10 +92,18 @@ export function TeamChats({ team, mitglieder, gruppen, einzelChats, zettelOffen 
   const formId = `zettel-${team.id}`;
   const keine = gruppen.laufend.length + gruppen.wartet.length + gruppen.fertig.length === 0;
 
+  // „+ Neuer Team-Chat“ in der Seitenleiste führt auf dieselbe Seite mit `?neu=1`. Next behält die
+  // Seite dabei, der Anfangswert von `offen` wird nicht neu gelesen – darum hier nachziehen.
+  useEffect(() => {
+    if (zettelOffen) setOffen(true);
+  }, [zettelOffen]);
+
   function schliessen() {
     setOffen(false);
     setFehler(undefined);
     setFeldFehler(undefined);
+    // `?neu=1` wieder entfernen, sonst öffnet ein zweiter Klick in der Seitenleiste nichts.
+    if (zettelOffen) router.replace(teamAdresse(team.id), { scroll: false });
   }
 
   async function anlegen(e: FormEvent) {

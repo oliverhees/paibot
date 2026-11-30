@@ -46,7 +46,8 @@ const LESESTAND = { isolationLevel: "repeatable read", accessMode: "read only" }
  * Was auf dich wartet. Eine Frage ist offen, solange ihr Auftrag auf dich wartet und keine deiner
  * Nachrichten sie beantwortet (`repo.messages.offeneFrage`). Eine Abnahme wartet, solange der
  * Faden im Stand `wartet_auf_abnahme` steht; ein Faden, der auf dich wartet, ohne eine Frage
- * gestellt zu haben, gilt als Ergebnis, das du abnehmen kannst.
+ * gestellt zu haben, gilt als Ergebnis, das du abnehmen kannst – außer er hat noch keinen Auftrag
+ * (frisch angelegt, wartet auf deine erste Nachricht).
  */
 export async function ladePosteingang(db: Database): Promise<Posteingang> {
   return db.transaction(async (tx) => {
@@ -70,6 +71,14 @@ export async function ladePosteingang(db: Database): Promise<Posteingang> {
             ? await repo.messages.offeneFrage(tx, f.conversationId)
             : undefined;
         if (offen === undefined) {
+          // Ein frischer Faden wartet auf deine erste Nachricht: noch nichts geliefert, nichts
+          // abzunehmen.
+          if (
+            f.stand === "wartet_auf_dich" &&
+            (await repo.auftraege.letzteWurzel(tx, f.conversationId)) === undefined
+          ) {
+            continue;
+          }
           abnahmen.push(basis);
           continue;
         }

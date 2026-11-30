@@ -84,6 +84,16 @@ describe("Posteingang", () => {
     expect(p.fragen).toEqual([]);
   });
 
+  // Gegenprobe: in `posteingang.ts` die Abfrage `letzteWurzel` weglassen → rot, jeder frisch
+  // angelegte Team-Chat stünde als Abnahme im Posteingang.
+  it("ein frischer Faden ohne Auftrag ist weder Frage noch Abnahme", async () => {
+    const w = await welt();
+    expect((await repo.faeden.get(w.db, w.faden))?.stand).toBe("wartet_auf_dich");
+    const p = await ladePosteingang(w.db);
+    expect(p.abnahmen).toEqual([]);
+    expect(p.fragen).toEqual([]);
+  });
+
   it("meldet den Not-Aus", async () => {
     const w = await welt();
     expect((await ladePosteingang(w.db)).notAus).toBe(false);

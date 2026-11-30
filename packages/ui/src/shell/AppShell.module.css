@@ -319,11 +319,6 @@
   background: var(--warn-soft);
 }
 
-/* Fäden eines Teams: eingezogen unter dem Kopf des Teams. */
-.teamFaeden .unterhaltungen {
-  margin-left: 10px;
-}
-
 .fadenZeichen {
   flex: none;
   width: 8px;
@@ -375,6 +370,11 @@
   margin: 2px 0 4px 18px;
   padding-left: 8px;
   border-left: 1px solid var(--line-mid);
+}
+
+/* Fäden eines Teams: eingezogen unter dem Kopf des Teams. */
+.teamFaeden .unterhaltungen {
+  margin-left: 10px;
 }
 
 .zeile {
