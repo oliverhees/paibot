@@ -109,7 +109,14 @@ export function fadenZurueckgeben(einreihen: Einreihen): RoutenAktion<"fadenZuru
     if (!zurueckgebbar(wurzel)) throw new PaiBotError("nicht_gefunden");
     const settings = await repo.settings.get(k.db);
     const grund = k.eingabe.grund;
+    // Bereinigt, bevor der Abdruck entsteht, und genau so gespeichert: Beleg und gespeicherter
+    // Grund sollen nie auseinandergehen.
     const zettel = zettelBereinigen(grund);
+    // Bleibt nach dem Bereinigen nichts übrig, stand im Grund nur Unsichtbares: ungültige Eingabe,
+    // bevor das Tor entscheidet und bevor ein Lauf ohne Anlass startet.
+    if (zettel === "") {
+      throw new PaiBotError("eingabe_ungueltig", { felder: [{ feld: "grund", code: "zu_kurz" }] });
+    }
     const messageId = newId("message");
     await einreihen.bereit();
     const ergebnis = await k.tor(
@@ -124,7 +131,7 @@ export function fadenZurueckgeben(einreihen: Einreihen): RoutenAktion<"fadenZuru
         },
       },
       {
-        zettelChars: grund.length,
+        zettelChars: Array.from(zettel).length,
         maxZettelChars: LIMITS.zettelChars,
         // Ohne Einstellungs-Zeile gilt der Not-Aus als eingeschaltet: Ein unbekannter Stand darf
         // beim Ausschalter nie „frei“ heißen.
@@ -143,12 +150,12 @@ export function fadenZurueckgeben(einreihen: Einreihen): RoutenAktion<"fadenZuru
             id: messageId,
             conversationId: id,
             role: "user",
-            content: grund,
+            content: zettel,
           });
           await repo.events.append(tx, {
             conversationId: id,
             type: "message.created",
-            data: { messageId: nachricht.id, role: "user", text: grund },
+            data: { messageId: nachricht.id, role: "user", text: zettel },
           });
           const lauf = await repo.runs.createFuerAuftrag(tx, {
             conversationId: id,

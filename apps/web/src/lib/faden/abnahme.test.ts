@@ -11,6 +11,7 @@
 
 import { repo } from "@paibot/db";
 import type { RunId } from "@paibot/shared/ids";
+import { zettelAbdruck } from "@paibot/shared/zettel";
 import { describe, expect, it } from "vitest";
 import { belegeListePfad } from "../belege/pfade";
 import { belegRouten } from "../belege/testing";
@@ -132,6 +133,42 @@ describe("Zurückgeben", () => {
     await wartetAufAbnahme(w);
     const r = await w.zurueckgeben("   ");
     expect(r.status).toBe(400);
+  });
+
+  // Gegenprobe: in `abnahme.ts` `content: grund` statt des bereinigten Zettels speichern → rot,
+  // der Abdruck im Beleg ließe sich aus dem gespeicherten Text nicht mehr nachrechnen.
+  it("speichert genau den Text, den der Beleg beurkundet: den bereinigten Grund", async () => {
+    const w = await welt();
+    await wartetAufAbnahme(w);
+    const r = await w.zurueckgeben("Bitte­ ergänzen");
+    expect(r.status).toBe(202);
+    const { messageId } = r.body.daten as { messageId: string };
+    const nachrichten = await repo.messages.listForConversation(w.db, w.faden);
+    const gespeichert = nachrichten.find((m) => m.id === messageId);
+    expect(gespeichert?.content).toBe("Bitte ergänzen");
+    const entscheidung = (await belegeZu(w, "auftrag.zurueckgeben")).find(
+      (b) => b.body.type === "decision",
+    );
+    const body = entscheidung?.body;
+    const target =
+      body?.type === "decision" ? (body.action.target as { zettelDigest?: string }) : undefined;
+    expect(target?.zettelDigest).toBe(await zettelAbdruck(gespeichert?.content ?? ""));
+  });
+
+  // Gegenprobe: in `abnahme.ts` die Prüfung auf den leeren bereinigten Grund entfernen → rot,
+  // ein unsichtbarer Grund startete einen Lauf ohne Anlass und einen Beleg über einen leeren Zettel.
+  it("ein Grund aus lauter unsichtbaren Zeichen: eingabe_ungueltig, keine Nachricht, kein Lauf, kein Beleg", async () => {
+    const w = await welt();
+    await wartetAufAbnahme(w);
+    const nachrichtenVorher = (await repo.messages.listForConversation(w.db, w.faden)).length;
+    const jobsVorher = w.einreihen.jobs.length;
+    const r = await w.zurueckgeben("​");
+    expect(r.status).toBe(400);
+    expect(r.body.fehler?.code).toBe("eingabe_ungueltig");
+    expect((await repo.messages.listForConversation(w.db, w.faden)).length).toBe(nachrichtenVorher);
+    expect(w.einreihen.jobs.length).toBe(jobsVorher);
+    expect(await repo.runs.getActive(w.db, w.faden)).toBeUndefined();
+    expect(await belegeZu(w, "auftrag.zurueckgeben")).toHaveLength(0);
   });
 });
 
