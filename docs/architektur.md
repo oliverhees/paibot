@@ -85,7 +85,7 @@ Die Oberfläche besteht aus den Bausteinen in `packages/ui` und den Seiten in `a
 | Tastatur           | `packages/ui/browser/tastatur.test.mjs` | im echten Browser: Tab-Reihenfolge, sichtbarer Fokus, Fokus-Falle, Escape und Rückkehr des Fokus (Dialog, Blatt, Menü am Handy, Arbeitsfläche), Pfeiltasten in Menü und Reitern, Schalter, Auswahl         | nur mit Playwright, sonst übersprungen |
 | Web-App            | `apps/web/src/app/manifest.test.ts`     | Pflichtfelder des Manifests, Symbole (Größen, maskierbar, Apple-Touch-Icon), Metadaten, kein Service Worker                                                                                                | bei `pnpm test` und in der CI          |
 
-Die Tastatur-Tests brauchen Playwright mit Chromium. Es gehört nicht zu den Abhängigkeiten des Projekts (wie bei den Doku-Bildern). Einmalig außerhalb des Projekts installieren (`npm install -g playwright && npx playwright install chromium`), dann:
+Die Tastatur-Tests brauchen Playwright mit Chromium. Es gehört nicht zu den Abhängigkeiten des Projekts (wie bei den Doku-Bildern), die Fassung ist aber festgelegt. Einmalig einrichten mit `pnpm doku:browser --einrichten` (Hintergrund: [entwickeln.md](entwickeln.md)), dann:
 
 ```bash
 pnpm --filter @paibot/ui test:browser

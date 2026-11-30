@@ -127,7 +127,14 @@ Was `pnpm doku:app` tut:
 
 Gut zu wissen:
 
-- Das Skript braucht [Playwright](https://playwright.dev), das nicht zum Projekt gehört. Einmalig: `npm install -g playwright && npx playwright install chromium`.
+- Das Skript braucht [Playwright](https://playwright.dev), das nicht zum Projekt gehört. **Fassung und Browser sind im Repo festgelegt**, denn eine Aufnahme scheitert an jeder Konsolen-Meldung, und ein anderes Chromium meldet andere Dinge. Einmalig einrichten und danach jederzeit prüfen:
+
+  ```bash
+  pnpm doku:browser --einrichten   # genau die festgelegte Fassung samt Chromium holen
+  pnpm doku:browser                # kurzer Prüfschritt: ist der richtige Browser da?
+  ```
+
+  Läuft ein anderer Browser, bricht `pnpm doku:screenshots` ab und sagt, was gefunden wurde und wie man ihn richtigstellt. Welche Fassung gilt und warum, steht in `scripts/doku/browser.mjs`; sie kommt aus derselben Liste mit Prüfsummen, aus der die CI installiert.
 - Ohne `pnpm doku:app` nimmt es die App unter `PAIBOT_URL` auf (Standard `http://127.0.0.1:3000`); Aufnahmen mit `zustand` oder `anmeldung` gehen dann nicht. Es bricht ab, wenn die Adresse nicht auf den eigenen Rechner zeigt. Bewusste Ausnahme: `--erlaube-fremde-url`.
 - Ruhige, gleiche Bilder ohne Eingriff in die Seite: feste Uhrzeit im Browser, reduzierte Bewegung, Animationen und Textcursor beim Bild angehalten, Schriften geladen, Ruhe im Netz. Es fügt keinen Stil in die Seite ein; die Content-Security-Policy der App bleibt wirksam.
 - Eine Aufnahme scheitert bei einem Fehler in der Seite, einer Meldung der Content-Security-Policy, einem Fehler oder einer Warnung in der Konsole, einer Anfrage an einen fremden Host, seitlichem Scrollen oder wenn die Schrift „Inter“ fehlt. So prüft jeder Lauf auch die App.

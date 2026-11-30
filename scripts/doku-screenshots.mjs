@@ -78,7 +78,8 @@
 // geladener Schrift „Inter“, unerwartetem Status.
 //
 // Playwright gehört bewusst nicht zu den Abhängigkeiten des Projekts, damit `pnpm install`
-// für alle schlank bleibt. Es wird erst hier geladen und nur gebraucht, wer Screenshots aufnimmt.
+// für alle schlank bleibt. Browser und Fassung sind dafür im Repo festgelegt (scripts/doku/
+// browser.mjs); einrichten und prüfen mit `pnpm doku:browser [--einrichten]`.
 import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -86,6 +87,7 @@ import { createServer } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { BrowserFehler, starteChromium } from "./doku/browser.mjs";
 import { istBekannteDevWarnung } from "./doku/konsole.mjs";
 import {
   ANBIETER_STANDARD,
@@ -172,24 +174,6 @@ function loadConfig() {
   } catch (error) {
     if (error instanceof ListenFehler) fail(`${path.relative(ROOT, CONFIG)}: ${error.message}`);
     throw error;
-  }
-}
-
-async function loadPlaywright() {
-  try {
-    return await import("playwright");
-  } catch {
-    // global installiert (npm i -g): ESM findet es nicht, CommonJS über NODE_PATH schon
-    try {
-      return createRequire(import.meta.url)("playwright");
-    } catch {
-      fail(
-        "Für Screenshots wird Playwright gebraucht, es ist nicht im Projekt enthalten.\n" +
-          "Installieren (einmalig, außerhalb des Projekts):\n" +
-          "  npm install -g playwright && npx playwright install chromium\n" +
-          "Danach `pnpm doku:screenshots` erneut ausführen.",
-      );
-    }
   }
 }
 
@@ -611,13 +595,25 @@ const selected = ordneAufnahmen(
   only.length > 0 ? entries.filter((entry) => only.includes(entry.name)) : entries,
 );
 
-const playwright = await loadPlaywright();
-const { chromium } = playwright.chromium ? playwright : playwright.default;
+// Der Browser ist im Repo festgelegt (scripts/doku/browser.mjs): passt die Fassung nicht, bricht
+// der Lauf hier mit einer Meldung ab, die sagt, was gefunden wurde und wie man den richtigen
+// Browser bekommt. Sonst entscheidet der zufällig installierte Browser über jede Aufnahme.
+let browser;
+let browserFassung;
+let browserChromium;
+try {
+  const gestartet = await starteChromium();
+  browser = gestartet.browser;
+  browserFassung = gestartet.fassung;
+  browserChromium = gestartet.chromium;
+} catch (fehler) {
+  fail(fehler instanceof BrowserFehler ? fehler.message : `FEHLER Browser: ${fehler.message}`);
+}
+console.log(`Browser: Playwright ${browserFassung}, Chromium ${browserChromium}`);
 
 mkdirSync(OUT_DIR, { recursive: true });
 let dev;
 let failed = 0;
-const browser = await chromium.launch();
 try {
   const devEntries = selected.filter((entry) => entry.modus === "entwicklung");
   let devUrl = devUrlFromEnv;

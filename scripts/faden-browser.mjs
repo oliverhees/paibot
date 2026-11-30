@@ -42,7 +42,8 @@ async function playwright() {
       return createRequire(import.meta.url)("playwright");
     } catch {
       console.error(
-        "Playwright fehlt (außerhalb des Projekts installieren: npm install -g playwright && npx playwright install chromium).",
+        "Playwright fehlt (einrichten mit `pnpm doku:browser --einrichten`; das holt die im Repo\n" +
+          "festgelegte Fassung samt Chromium).",
       );
       process.exit(1);
     }
