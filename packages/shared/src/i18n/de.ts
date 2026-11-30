@@ -2107,8 +2107,18 @@ export const de = {
   "teams.fehler.name_belegt": "Diesen Namen trägt schon ein Bot oder er sieht einem zu ähnlich.",
   "teams.fehler.name_belegt.ausweg":
     "Nimm einen Namen, der klar von den anderen zu unterscheiden ist.",
+  // Ein Team mit Fäden lässt sich nicht löschen (`conversations.team_id` ohne Kaskade). Die Zahl
+  // der Fäden liest `repo.teams.remove` vor dem Löschen; steht sie nicht fest (ein Faden kam
+  // genau dazwischen), bleibt es beim Satz ohne Zahl.
   "teams.fehler.hat_faeden": "Dieses Team hat Fäden und lässt sich nicht löschen.",
-  "teams.fehler.hat_faeden.ausweg": "Lösche zuerst die Fäden des Teams.",
+  "teams.fehler.hat_faeden_eins": "Dieses Team hat noch einen Faden und lässt sich nicht löschen.",
+  "teams.fehler.hat_faeden_zahl":
+    "Dieses Team hat noch {anzahl} Fäden und lässt sich nicht löschen.",
+  // Der nächste Schritt muss heute gangbar sein: Die Team-Seite führt (noch) nicht zu den Fäden,
+  // die Suche in der Seitenleiste findet sie aber über ihren Titel, und im Faden selbst steht
+  // „Weitere Aktionen“ mit „Löschen“. Der Satz passt auf einen Faden wie auf mehrere.
+  "teams.fehler.hat_faeden.ausweg":
+    "Such die Fäden über das Suchfeld in der Seitenleiste nach ihrem Titel, öffne jeden und lösche ihn dort unter „Weitere Aktionen“. Danach lässt sich das Team löschen.",
   "teams.fehler.leitung_fremd": "Dieser Bot gehört nicht mehr zu diesem Team.",
   "teams.fehler.leitung_fremd.ausweg":
     "Lade die Seite neu und wähle eine Leitung aus den Mitgliedern des Teams.",
@@ -2135,6 +2145,9 @@ export const de = {
   "teams.steckbrief.neue_unterhaltung": "Neue Unterhaltung",
   "teams.steckbrief.leer": "nichts",
   "teams.verwaltung.region": "Team {name} verwalten",
+  // Name des Scroll-Bereichs der Seite „Team verwalten“. Er wird nur gelesen, wenn der Inhalt
+  // wirklich überläuft; dann ist der Bereich per Tabulator erreichbar und braucht einen Namen.
+  "teams.verwaltung.bereich": "Team {name}",
   "teams.verwaltung.name": "Name",
   "teams.verwaltung.leitung": "Leitung",
   "teams.verwaltung.zusammenarbeit": "Zusammenarbeit",

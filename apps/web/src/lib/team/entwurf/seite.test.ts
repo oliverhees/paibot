@@ -143,6 +143,29 @@ describe("entwurfSeite", () => {
     expect(eintrag?.rueckgaengig).toBe(true);
   });
 
+  // Löscht der Besitzer das angelegte Team später selbst, bleibt die Zeile in `team_anlagen`
+  // stehen (die Tabelle hängt nur an, Trigger `team_anlagen_nur_anhaengen`). Ohne eine Prüfung
+  // zeigte „Zum Team“ dann auf eine Adresse, die mit 404 antwortet.
+  //
+  // Gegenprobe: in `seite.ts` die Zeile mit `repo.teams.get` aus `angelegtesTeam` entfernen →
+  // dieser Test wird rot, denn die Kennung des gelöschten Teams steht wieder in den Daten.
+  it("ist das angelegte Team gelöscht, nennt die Seite keine Kennung mehr", async () => {
+    const { db } = await createTestDb();
+    const entwurf = await mitEntwurf(db);
+    const ergebnis = await anlegen(db, entwurf.id);
+    await repo.teams.remove(db, ergebnis.team.id);
+    const [eintrag] = (await entwurfSeite(db)).entwuerfe;
+    // Der Stand bleibt `angelegt`: Es wurde ja etwas angelegt, und die Bots stehen noch da.
+    expect(eintrag?.stand).toBe("angelegt");
+    expect(eintrag?.teamId).toBeUndefined();
+    // „Rückgängig als Ganzes“ geht ohne das Team nicht mehr; die Seite bietet es darum nicht an.
+    expect(eintrag?.rueckgaengig).toBe(false);
+    // Die Zeile in `team_anlagen` bleibt – der Beleg, was einmal entstanden ist.
+    expect(
+      (await repo.entwuerfe.anlagen(db, entwurf.id)).filter((a) => a.objektArt === "team"),
+    ).toHaveLength(1);
+  });
+
   it("nach dem Zurücknehmen bleibt keine Team-Kennung stehen", async () => {
     const { db } = await createTestDb();
     const entwurf = await mitEntwurf(db);

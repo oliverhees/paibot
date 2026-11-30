@@ -21,7 +21,7 @@ import {
 } from "@paibot/shared";
 import { and, asc, eq, sql } from "drizzle-orm";
 import type { Database } from "../client";
-import { bots, teamEntwuerfe, teams } from "../schema";
+import { bots, conversations, teamEntwuerfe, teams } from "../schema";
 import type { ENTWURF_STATUS, FADEN_ABNAHMEN, TEAM_ZUSAMMENARBEIT } from "../schema/werte";
 import { TEAMS_LOCK_KEY } from "../sperren";
 import { toTeam } from "./abbildung";
@@ -115,19 +115,54 @@ export async function update(
 }
 
 /**
+ * Die Ablehnung „Team hat Fäden“. `anzahl` ist die Zahl der Fäden, die vor dem Löschen gezählt
+ * wurde; `0` heißt „steht nicht fest“ (die harte Grenze der Datenbank hat abgelehnt, obwohl das
+ * Zählen nichts fand – ein Faden kam genau dazwischen). Dann bleibt es beim Satz ohne Zahl.
+ *
+ * Der Ausweg nennt einen Weg, den es heute wirklich gibt: Die Team-Seite führt nicht zu den Fäden,
+ * die Suche in der Seitenleiste findet sie aber über ihren Titel, und im Faden löscht „Weitere
+ * Aktionen“. Eine Liste der Fäden an der Team-Seite gehört zur Aufgabe „Fäden ansehen“.
+ */
+function hatFaedenFehler(anzahl: number): PaiBotError {
+  return new PaiBotError("abgelehnt", {
+    text:
+      anzahl === 1
+        ? t("teams.fehler.hat_faeden_eins")
+        : anzahl > 1
+          ? t("teams.fehler.hat_faeden_zahl", { anzahl })
+          : t("teams.fehler.hat_faeden"),
+    ausweg: t("teams.fehler.hat_faeden.ausweg"),
+  });
+}
+
+/** Die Zahl der Fäden eines Teams (`conversations.team_id`). */
+async function faedenAnzahl(db: Database, id: TeamId): Promise<number> {
+  const [zeile] = await db
+    .select({ anzahl: sql<number>`pg_catalog.count(*)::int` })
+    .from(conversations)
+    .where(eq(conversations.teamId, id));
+  return Number(zeile?.anzahl ?? 0);
+}
+
+/**
  * Löscht ein Team. `true`, wenn es es gab. Ein Team mit Fäden lässt sich nicht löschen
- * (`conversations.team_id` ohne Kaskade); das meldet ein Fehler mit festem Satz, nichts wird
- * verändert. Die Bots des Teams bleiben und stehen danach ohne Team da.
+ * (`conversations.team_id` ohne Kaskade); das meldet ein Fehler, der die Zahl der Fäden nennt und
+ * sagt, wo sie sich löschen lassen – nichts wird verändert. Die Bots des Teams bleiben und stehen
+ * danach ohne Team da.
+ *
+ * Gezählt wird **vor** dem Löschen, nicht danach: Lehnt Postgres das DELETE ab, ist die laufende
+ * Transaktion abgebrochen, und jede weitere Abfrage darin scheitert mit 25P02. Innerhalb von
+ * `entwuerfe.zuruecknehmen` läuft genau dieser Fall in einer Transaktion. Die harte Grenze der
+ * Datenbank bleibt trotzdem stehen: Sie, nicht die Zählung, entscheidet (fail-closed).
  */
 export async function remove(db: Database, id: TeamId): Promise<boolean> {
+  const faeden = await faedenAnzahl(db, id);
+  if (faeden > 0) throw hatFaedenFehler(faeden);
   const geloescht = await uebersetzen(
     () => db.delete(teams).where(eq(teams.id, id)).returning({ id: teams.id }),
     (f) => {
       if (f.code !== SQLSTATE.fremdschluessel && f.code !== SQLSTATE.verhindert) return undefined;
-      return new PaiBotError("abgelehnt", {
-        text: t("teams.fehler.hat_faeden"),
-        ausweg: t("teams.fehler.hat_faeden.ausweg"),
-      });
+      return hatFaedenFehler(0);
     },
   );
   return geloescht.length > 0;
