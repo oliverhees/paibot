@@ -105,6 +105,11 @@ export interface Queue {
   /**
    * Stellt einen Lauf ein. Eingabe wird mit `runJobSchema` geprüft (`PaiBotError("eingabe_ungueltig")`).
    * Liefert die ID des Auftrags.
+   *
+   * Die Reihenfolge je Unterhaltung entscheidet `created_on` des Auftrags. Zwei Läufe **derselben**
+   * Unterhaltung dürfen deshalb nicht in **einer** Transaktion eingestellt werden (`options.executor`):
+   * `now()` ist dort für alle Anweisungen gleich, und bei Gleichstand entscheidet die Auftrags-ID,
+   * die mit der Reihenfolge nichts zu tun hat. Je Nachricht ein Lauf, also je Transaktion einer.
    */
   enqueueRun(job: RunJob, options?: EnqueueOptions): Promise<string>;
   /** Startet die Bearbeitung im Worker. Nur einmal pro Queue. */
