@@ -306,7 +306,9 @@ function TeamGruppe({
           {team.name}
         </Link>
         <span className={styles.teamZahl}>
-          {t("faden.seite.bots", { anzahl: team.bots.length })}
+          {team.bots.length === 1
+            ? t("faden.seite.bot")
+            : t("faden.seite.bots", { anzahl: team.bots.length })}
         </span>
       </div>
       <div id={listeId} className={styles.teamGlieder} hidden={!offen}>

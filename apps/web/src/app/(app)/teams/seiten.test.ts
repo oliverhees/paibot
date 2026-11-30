@@ -92,6 +92,21 @@ describe("Seite „Bots und Teams“", () => {
     );
     expect(aus).toContain(`href="/bot/${milaId}"`);
   });
+
+  // Gegenprobe zur Mehrzahl: Ein Team mit genau einem Bot sagt „1 Bot“, nicht „1 Bots“.
+  it("die Karte sagt „1 Bot“ bei einem Mitglied, „2 Bots“ bei zweien", () => {
+    const einBot = renderToStaticMarkup(h(TeamsSeite, { daten: uebersicht() }));
+    expect(einBot).toContain("1 Bot");
+    expect(einBot).not.toContain("1 Bots");
+
+    const zweiter: TeamsBot = { ...mila, id: newId("bot"), name: "Noa" };
+    const zweiBots = renderToStaticMarkup(
+      h(TeamsSeite, {
+        daten: uebersicht({ teams: [{ team, mitglieder: [mila, zweiter] }] }),
+      }),
+    );
+    expect(zweiBots).toContain("2 Bots");
+  });
 });
 
 describe("Seite eines Teams", () => {

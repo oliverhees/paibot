@@ -154,6 +154,7 @@ function istErwartet(nachricht) {
 }
 
 const DESKTOP = { width: 1440, height: 900 };
+const DESKTOP_BREIT = { width: 1920, height: 1080 };
 const HANDY = { width: 390, height: 844 };
 
 /**
@@ -1221,6 +1222,59 @@ async function main() {
         throw new Error("Die Belege des Bots sind mit ihm verschwunden.");
       }
       await neuestenBelegPruefen(seite, app, "bot.loeschen");
+    },
+  );
+
+  // ---- Bots und Teams: derselbe Rahmen wie /team-entwurf, kein seitliches Überlaufen -----------
+  await schritt(
+    "Bots und Teams: Innenabstand und Breite wie /team-entwurf (1440, 1920, Handy)",
+    seite,
+    async () => {
+      for (const groesse of [DESKTOP, DESKTOP_BREIT]) {
+        await seite.setViewportSize(groesse);
+        await seite.goto(`${app}/teams`);
+        const titel = seite.getByRole("heading", { name: "Bots und Teams", exact: true });
+        await titel.waitFor();
+        const titelBox = await titel.boundingBox();
+        const asideBox = await seite.locator("aside").first().boundingBox();
+        if (!titelBox || !asideBox) {
+          throw new Error("Überschrift oder Seitenleiste nicht gefunden.");
+        }
+        const abstand = titelBox.x - (asideBox.x + asideBox.width);
+        if (abstand < 8) {
+          throw new Error(
+            `Die Seite klebt an der Seitenleiste (${groesse.width} px): ${abstand} px Abstand.`,
+          );
+        }
+        const breite = await seite.evaluate(() => ({
+          inhalt: document.documentElement.scrollWidth,
+          schirm: document.documentElement.clientWidth,
+        }));
+        if (breite.inhalt > breite.schirm + 1) {
+          throw new Error(
+            `Die Seite ragt seitlich hinaus (${groesse.width} px): ${breite.inhalt} > ${breite.schirm}.`,
+          );
+        }
+        const verwalten = seite.getByRole("link", { name: "Verwalten" }).first();
+        await verwalten.waitFor();
+        const verwaltenBox = await verwalten.boundingBox();
+        if (!verwaltenBox || verwaltenBox.x + verwaltenBox.width > groesse.width) {
+          throw new Error(`Der Link „Verwalten“ ragt aus dem Fenster (${groesse.width} px).`);
+        }
+      }
+
+      await seite.setViewportSize(HANDY);
+      await seite.goto(`${app}/teams`);
+      const breiteHandy = await seite.evaluate(() => ({
+        inhalt: document.documentElement.scrollWidth,
+        schirm: document.documentElement.clientWidth,
+      }));
+      if (breiteHandy.inhalt > breiteHandy.schirm + 1) {
+        throw new Error(
+          `Die Seite ragt am Handy seitlich hinaus (${breiteHandy.inhalt} > ${breiteHandy.schirm}).`,
+        );
+      }
+      await seite.setViewportSize(DESKTOP);
     },
   );
 
