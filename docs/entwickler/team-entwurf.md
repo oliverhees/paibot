@@ -240,6 +240,7 @@ ergänzt, entscheidet damit, dass auch sie durch das Tor geht und einen Beleg sc
 | `packages/agents/src/run/entwurf-lauf.test.ts`                                                  | ein Lauf mit Test-Motor in einer Entwurfs-Unterhaltung: die feste Entwurfs-Anweisung steht in der Anweisung an das Modell und fehlt im Direkt-Chat, jede Entscheidung trägt `zweck = team_entwurf` (Direkt-Chat: `chat`), der Text kommt Zeichen für Zeichen in der Datenbank an, und es entstehen weder Team noch Bot noch Entwurf (je mit Gegenprobe)                                                                                                                                                                                                |
 | `packages/ui/src/teams/teams.test.ts`                                                           | die Vorschau eines Entwurfs von Pai: `data-herkunft="pai"`, Kopfsatz und Marke „von Pai“, die Zusammenarbeit steht da, und die Warnung über fremde Inhalte nur, wenn sie zutrifft (je mit Gegenprobe)                                                                                                                                                                                                                                                                                                                                                  |
 | `tools/e2e/src/e2e.mjs`                                                                         | der ganze Weg im Browser: Vorlage öffnen, Wortlaut ändern, Bot abwählen, anlegen, rückgängig – am Schirm (1440) und am Handy (390), dort zusätzlich ohne seitliches Hinausragen. Dazu der Schritt „nach dem Anlegen bleiben Vorlagen und Pai-Abschnitt erreichbar“: Karte nach dem Neuladen, „Zum Team“ führt zum Team, eine zweite Vorschau lässt sich öffnen und verdeckt Karte und Vorlagen                                                                                                                                                         |
+| `scripts/bots-und-teams-browser.mjs` (Schritt 12)                                               | die offene Vorschau im echten Browser: Sie scrollt auf allen drei Wegen – Mausrad, Touchpad (viele kleine Schübe) und Tastatur (mit dem Tabulator in den `ScrollBereich`, dann „Bild ab“ und Leertaste) – und „Team anlegen“ liegt danach ganz im Bild, ist nicht verdeckt und lässt sich klicken, bei 1440x900, 1630x1000, 1857x1000 und 390x844. Dazu der Innenabstand oben: Die Überschrift der Vorschau hat mindestens 16 Pixel Abstand zur Kopfzeile. Mit `PAIBOT_BROWSER_SICHTBAR=1` läuft der Lauf im sichtbaren Chrome statt kopflos           |
 
 Ausführen:
 
@@ -247,6 +248,7 @@ Ausführen:
 pnpm --filter @paibot/web exec vitest run src/lib/team "src/app/(app)/team-entwurf"
 PAIBOT_TEST_DATABASE_URL=postgres://… pnpm --filter @paibot/db exec vitest run src/repo/entwuerfe.test.ts src/entwuerfe-stand-postgres.test.ts
 pnpm e2e
+pnpm doku:app -- pnpm bots:browser            # Schritt 12: Scrollen und Abstand der Vorschau
 ```
 
 ## Bekannte Schwächen
