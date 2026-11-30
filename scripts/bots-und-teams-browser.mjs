@@ -29,9 +29,11 @@
 //     in der Auswahl nur Mitglieder an, dieser Fall ist über den Browser nicht erreichbar)
 //   - der Haupt-Assistent hat keinen Knopf zum Löschen
 //   - am Handy (390 Pixel) gibt es auf allen drei Seiten keinen waagerechten Balken
-//   - „Team aus Vorlage“ mit offener Vorschau scrollt wirklich (Mausrad) und der Knopf „Team
-//     anlegen“ liegt danach ganz im Bild, ist nicht verdeckt und lässt sich klicken – bei
-//     1440x900, 1857x1000 und 390x844
+//   - „Team aus Vorlage“ mit offener Vorschau scrollt wirklich – mit Mausrad, mit Touchpad (viele
+//     kleine Schübe) und mit der Tastatur (Tabulator in den Bereich, dann Bild ab und Leertaste) –
+//     und der Knopf „Team anlegen“ liegt danach ganz im Bild, ist nicht verdeckt und lässt sich
+//     klicken, bei 1440x900, 1630x1000, 1857x1000 und 390x844
+//   - auf derselben Seite hat die Überschrift der Vorschau oben Abstand zur Kopfzeile
 //   - keine Seite antwortet mit einem Fehler-Status (Aufrufe von /api/ ausgenommen)
 //   - keine Fehler aus dem Skript der Seite, keine Meldung der Content-Security-Policy
 
@@ -98,6 +100,77 @@ async function radBisAnsEnde(seite, hoehe) {
   await seite.waitForTimeout(300);
 }
 
+/**
+ * Scrollt wie ein Touchpad: viele kleine Schübe statt weniger großer. Eigener Fall, weil ein Bereich
+ * mit `overscroll-behavior` oder einem Elternteil, der die Schübe schluckt, auf kleine Wege anders
+ * reagieren kann als auf große.
+ */
+async function touchpadBisAnsEnde(seite, hoehe) {
+  const kasten = await seite.locator("main").boundingBox();
+  if (kasten) await seite.mouse.move(kasten.x + kasten.width / 2, kasten.y + kasten.height / 2);
+  const schuebe = Math.ceil((hoehe * 25 * 0.8) / 40);
+  for (let i = 0; i < schuebe; i += 1) {
+    await seite.mouse.wheel(0, 40);
+    await seite.waitForTimeout(8);
+  }
+  await seite.waitForTimeout(300);
+}
+
+/**
+ * Scrollt mit der Tastatur, den Weg eines Menschen: mit der Tabulatortaste bis in den Scroll-Bereich
+ * (`ScrollBereich` wird fokussierbar, sobald sein Inhalt überläuft) und dann „Bild ab“ und Leertaste.
+ * Scheitert das Erreichen per Tabulator, meldet der Helfer es – dann ist die Seite für die Tastatur
+ * tot, auch wenn das Mausrad funktioniert.
+ */
+async function tastaturBisAnsEnde(seite, bereich) {
+  if ((await bereich.count()) !== 1) return { erreicht: false };
+  await seite.locator("body").click({ position: { x: 2, y: 2 } });
+  let drin = false;
+  for (let i = 0; i < 40 && !drin; i += 1) {
+    await seite.keyboard.press("Tab");
+    drin = await bereich.evaluate((el) => el === document.activeElement);
+  }
+  if (!drin) return { erreicht: false };
+  for (let i = 0; i < 30; i += 1) {
+    await seite.keyboard.press(i % 2 === 0 ? "PageDown" : "Space");
+    await seite.waitForTimeout(60);
+  }
+  await seite.waitForTimeout(300);
+  return { erreicht: true };
+}
+
+/**
+ * Setzt den Scroll-Bereich zurück an den Anfang, damit jeder Weg bei Null beginnt. Fehlt der
+ * Bereich (Gegenprobe: Seite ohne eigenen `ScrollBereich`), ist nichts zurückzusetzen – die Fälle
+ * danach werden von selbst rot, statt hier in eine Zeitüberschreitung zu laufen.
+ */
+async function anDenAnfang(seite, bereich) {
+  if ((await bereich.count()) === 1) {
+    await bereich.evaluate((el) => {
+      el.scrollTop = 0;
+    });
+  }
+  await seite.waitForTimeout(200);
+}
+
+/**
+ * Abstand zwischen der Unterkante der Kopfzeile und der Oberkante der Überschrift der Vorschau.
+ * Auf Olivers Bild vom 29.11.2026 klebte die Überschrift ohne Abstand an der Kopfzeile: Das war der
+ * Stand vor dem Fix, in dem die Seite keinen eigenen Innenabstand hatte.
+ */
+async function abstandUeberschrift(seite) {
+  return await seite.evaluate(() => {
+    // Die Kopfzeile des Rahmens ist das `header`, das nicht im Inhalt liegt; die Vorschau bringt
+    // ihr eigenes `header` mit.
+    const kopf = Array.from(document.querySelectorAll("header")).find(
+      (h) => h.closest("main") === null,
+    );
+    const titel = document.querySelector("[data-baustein='entwurf'] h1");
+    if (kopf === undefined || titel === null) return null;
+    return Math.round(titel.getBoundingClientRect().top - kopf.getBoundingClientRect().bottom);
+  });
+}
+
 /** Liegt der Knopf ganz im Bild und ist er dort auch wirklich anklickbar (nichts liegt darüber)? */
 async function greifbar(seite, knopf, breite, hoehe) {
   const k = await knopf.boundingBox();
@@ -130,7 +203,16 @@ async function breiten(seite) {
 
 const pw = await playwright();
 const { chromium } = pw.chromium ? pw : pw.default;
-const browser = await chromium.launch();
+/*
+ * `PAIBOT_BROWSER_SICHTBAR=1` startet ein echtes, sichtbares Chrome statt des Kopflos-Modus. Der
+ * Fehlerbericht vom 29.11.2026 kam aus dem sichtbaren Chrome am Schreibtisch, und der Kopflos-Modus
+ * rendert nicht in allem gleich (eigener Compositor, keine echten Balken). Wer einen gemeldeten
+ * Layout-Fehler nachstellt, nimmt deshalb diesen Weg; auf einem Rechner ohne Bildschirm mit
+ * `xvfb-run -a -s "-screen 0 1920x1200x24" pnpm bots:browser`.
+ */
+// biome-ignore lint/suspicious/noUndeclaredEnvVars: nur für dieses Skript, kein Turborepo-Task
+const SICHTBAR = process.env.PAIBOT_BROWSER_SICHTBAR === "1";
+const browser = await chromium.launch(SICHTBAR ? { headless: false } : {});
 try {
   const context = await browser.newContext({
     locale: "de-DE",
@@ -393,7 +475,15 @@ try {
   //
   // Gegenprobe: In `apps/web/src/app/(app)/team-entwurf/entwurf.module.css` bei `.seite` das
   // `flex: 1; min-height: 0` streichen (oder in `TeamEntwurfSeite.tsx` den `ScrollBereich` wieder
-  // durch ein `div` ersetzen) → alle drei Fälle hier werden rot.
+  // durch ein `div` ersetzen) → alle Scroll-Fälle hier werden rot. Streicht man dort bei `.inhalt`
+  // das `padding`, wird der Fall zum Abstand der Überschrift rot.
+  //
+  // Nachtrag 30.11.2026: Oliver hat den Fehler nach dem Fix erneut gemeldet, Bild aus Chrome bei
+  // etwa 1630x1000. Beleg dafür, dass seine Installation einen `main`-Stand vor dem Fix baute:
+  // Die Seite gibt es erst seit dem 29.11. 11:10, der Fix kam am 29.11. 17:21, und auf dem Bild
+  // klebt die Überschrift ohne Abstand an der Kopfzeile – so sah nur der Stand davor aus. Deshalb
+  // prüft dieser Abschnitt seither auch sein Fenster, die beiden anderen Scroll-Wege und den
+  // Abstand oben; und mit `PAIBOT_BROWSER_SICHTBAR=1` läuft alles im sichtbaren Chrome.
   //
   // Vorher muss das Team aus Schritt 2 weg: Es heißt „Content“, und genau so heißt auch das Team
   // der Vorlage (`vorlagen/teams/content-team.json`). Sonst scheitert „Team anlegen“ am doppelten
@@ -411,20 +501,66 @@ try {
   const anlegenKnopf = seite.getByRole("button", { name: "Team anlegen", exact: true });
   await anlegenKnopf.waitFor({ timeout: 15_000 });
 
+  // Der Scroll-Bereich der Seite: `ScrollBereich` mit dem Namen der Seite. Er wird fokussierbar,
+  // sobald sein Inhalt überläuft – daran hängt der Weg über die Tastatur.
+  const scrollBereich = seite.locator("main [aria-label='Team aus Vorlage']");
+  pruefe(
+    "Team aus Vorlage: die Seite bringt ihren eigenen Scroll-Bereich mit",
+    (await scrollBereich.count()) === 1,
+  );
+
+  // Drei Wege, auf denen ein Mensch scrollt. Jeder beginnt wieder oben, sonst prüft der zweite Weg
+  // nur, dass der erste schon unten war.
+  const wege = [
+    ["Mausrad", (hoehe) => radBisAnsEnde(seite, hoehe)],
+    ["Touchpad", (hoehe) => touchpadBisAnsEnde(seite, hoehe)],
+    [
+      "Tastatur",
+      async () => {
+        const stand = await tastaturBisAnsEnde(seite, scrollBereich);
+        if (!stand.erreicht) throw new Error("Scroll-Bereich ist per Tabulator nicht erreichbar");
+      },
+    ],
+  ];
+
   for (const [breite, hoehe] of [
     [1440, 900],
+    // Olivers Fenster aus dem Bericht vom 29.11.2026 (Chrome am Schreibtisch, etwa 1630x1000).
+    [1630, 1000],
     [1857, 1000],
     [390, 844],
   ]) {
     await seite.setViewportSize({ width: breite, height: hoehe });
     await seite.waitForTimeout(400);
-    await radBisAnsEnde(seite, hoehe);
-    const griff = await greifbar(seite, anlegenKnopf, breite, hoehe);
+
+    // Der Innenabstand oben: Die Überschrift der Vorschau darf nicht an der Kopfzeile kleben.
+    // Vor dem Fix war er 0, weil die Seite keine eigene Spalte mit `padding` hatte.
+    await anDenAnfang(seite, scrollBereich);
+    const abstand = await abstandUeberschrift(seite);
     pruefe(
-      `Team aus Vorlage (${breite}x${hoehe}): „Team anlegen“ ist nach dem Scrollen greifbar`,
-      griff.ok,
-      griff.detail,
+      `Team aus Vorlage (${breite}x${hoehe}): die Überschrift hat Abstand zur Kopfzeile`,
+      abstand !== null && abstand >= 16,
+      `Abstand: ${abstand}`,
     );
+
+    for (const [name, fahre] of wege) {
+      await anDenAnfang(seite, scrollBereich);
+      let scheitert = "";
+      try {
+        await fahre(hoehe);
+      } catch (e) {
+        scheitert = String(e);
+      }
+      const griff = scheitert
+        ? { ok: false, detail: scheitert }
+        : await greifbar(seite, anlegenKnopf, breite, hoehe);
+      pruefe(
+        `Team aus Vorlage (${breite}x${hoehe}, ${name}): „Team anlegen“ ist nach dem Scrollen greifbar`,
+        griff.ok,
+        griff.detail,
+      );
+    }
+
     const b = await breiten(seite);
     pruefe(
       `Team aus Vorlage (${breite}x${hoehe}): kein waagerechter Balken`,
