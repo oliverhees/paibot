@@ -308,14 +308,57 @@
   color: var(--ink-soft);
 }
 
-/* Mitglieder eines Teams: eingezogen, damit die Gruppe sichtbar bleibt. */
-.teamGlieder {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+/* Zugeklapptes Team: wie viele Fäden auf dich warten (deutliches Zeichen in der Warnfarbe). */
+.teamWartet {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: var(--schrift-xs);
+  font-weight: 600;
+  color: var(--warn);
+  background: var(--warn-soft);
+}
+
+/* Fäden eines Teams: eingezogen unter dem Kopf des Teams. */
+.teamFaeden .unterhaltungen {
   margin-left: 10px;
-  padding-left: 8px;
-  border-left: 1px solid var(--line-mid);
+}
+
+.fadenZeichen {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--line-strong);
+}
+
+.fadenZeichen[data-art="laufend"] {
+  background: var(--accent);
+}
+
+/* „Wartet auf dich“: größer und in der Warnfarbe, damit es nicht übersehen wird. */
+.fadenZeichen[data-art="wartet"] {
+  width: 10px;
+  height: 10px;
+  background: var(--warn);
+  box-shadow: 0 0 0 3px var(--warn-soft);
+}
+
+.fadenZeichen[data-art="angehalten"] {
+  border-radius: 2px;
+  background: var(--ink-soft);
+}
+
+.fadenStand {
+  flex: none;
+  margin-left: auto;
+  font-size: var(--schrift-xs);
+  color: var(--ink-soft);
+}
+
+.fadenStand[data-art="wartet"] {
+  font-weight: 600;
+  color: var(--warn);
 }
 
 .unterhaltungen,

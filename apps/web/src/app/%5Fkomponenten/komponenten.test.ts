@@ -191,24 +191,83 @@ describe("Komponenten", () => {
   // Gegenprobe zur Mehrzahl: Ein Team mit genau einem Bot sagt in der Seitenleiste „1 Bot“,
   // nicht „1 Bots“.
   it("AppShell sagt in der Seitenleiste „1 Bot“ bei einem Mitglied, „2 Bots“ bei zweien", () => {
-    const einBot: NavBot = {
-      id: "b1",
-      name: "Mila",
-      rolle: "Schreibt",
-      farbe: "blau",
-      unterhaltungen: [],
-    };
-    const zweiBots: NavBot[] = [einBot, { ...einBot, id: "b2", name: "Noa" }];
     const nav = {
       ...navigation("u1"),
       teams: [
-        { id: "t1", name: "Social Media", href: "#t1", bots: [einBot] },
-        { id: "t2", name: "Content", href: "#t2", bots: zweiBots },
+        {
+          id: "t1",
+          name: "Social Media",
+          href: "#t1",
+          anzahlBots: 1,
+          neu: { href: "#n1" },
+          faeden: [],
+        },
+        { id: "t2", name: "Content", href: "#t2", anzahlBots: 2, neu: { href: "#n2" }, faeden: [] },
       ],
     };
     const aus = html(mitKindern(AppShell, { navigation: nav, texte: SHELL_TEXTE }, "Inhalt"));
     expect(aus).toContain("1 Bot<");
     expect(aus).not.toContain("1 Bots");
     expect(aus).toContain("2 Bots");
+  });
+
+  // Entscheidung zur Seitenleiste: Ein Team ist kompakt. Aufgeklappt stehen „Neuer Team-Chat“ und
+  // die Fäden – keine Bots, keine Beschreibungen, keine „Neue Unterhaltung mit …“.
+  // Gegenprobe: in `TeamGruppe` wieder die Bots mit `BotEintrag` zeigen → rot.
+  it("AppShell zeigt unter einem Team die Fäden, nicht die Bots", () => {
+    const nav = {
+      ...navigation("u1"),
+      teams: [
+        {
+          id: "t1",
+          name: "Content",
+          href: "/teams/t1",
+          anzahlBots: 4,
+          neu: { href: "/teams/t1?neu=1" },
+          faeden: [
+            {
+              id: "c1",
+              titel: "Wiesen-Text",
+              href: "/chat/c1",
+              art: "laufend" as const,
+              standText: "läuft",
+            },
+            {
+              id: "c2",
+              titel: "Preise klären",
+              href: "/chat/c2",
+              art: "wartet" as const,
+              standText: "wartet auf dich",
+            },
+          ],
+        },
+      ],
+    };
+    const aus = html(mitKindern(AppShell, { navigation: nav, texte: SHELL_TEXTE }, "Inhalt"));
+    expect(aus).toContain("Neuer Team-Chat");
+    expect(aus).toContain('href="/teams/t1?neu=1"');
+    expect(aus).toContain("Wiesen-Text");
+    expect(aus).toContain('data-faden-art="wartet"');
+    expect(aus).toContain("wartet auf dich");
+    expect(aus).toContain("4 Bots");
+    expect(aus).not.toContain("Neue Unterhaltung mit");
+  });
+
+  it("AppShell zeigt beim Haupt-Assistenten weiter seine Unterhaltungen", () => {
+    const pai: NavBot = {
+      id: "b0",
+      name: "Pai",
+      rolle: "dein Haupt-Assistent",
+      farbe: "limette",
+      unterhaltungen: [{ id: "u9", titel: "Einkauf", href: "/chat/u9" }],
+    };
+    const aus = html(
+      mitKindern(
+        AppShell,
+        { navigation: { ...navigation("u1"), bot: pai }, texte: SHELL_TEXTE },
+        "Inhalt",
+      ),
+    );
+    expect(aus).toContain("Einkauf");
   });
 });

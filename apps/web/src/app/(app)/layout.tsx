@@ -17,6 +17,7 @@ import { ladeUnterhaltungen } from "../../lib/chat/laden";
 import { datenbank } from "../../lib/datenbank";
 import { notAusAn } from "../../lib/notaus/notaus";
 import { stand } from "../../lib/stand";
+import { ladeTeamFaeden } from "../../lib/teams/faeden-laden";
 import { ladeBotsUndTeams } from "../../lib/teams/laden";
 import { prozessDienste } from "../../lib/zugang/dienste";
 import { neueAnmeldungen } from "../../lib/zugang/hinweis";
@@ -36,6 +37,11 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   // Herkunft des Modells, mit dem der Haupt-Assistent antwortet.
   const bot = await repo.bots.getDefault(db);
   const gruppen = await ladeBotsUndTeams(db);
+  // Fäden je Team: Die Seitenleiste zeigt unter jedem Team seine Team-Chats, nicht die Bots.
+  const teamFaeden = await ladeTeamFaeden(
+    db,
+    gruppen.teams.map((tm) => tm.id),
+  );
   const unterhaltungen = await ladeUnterhaltungen(db);
   // Herkunft der Modelle in der Seitenleiste: belegbare Angabe zum Anbieter des gewählten Modells.
   const herkunft = bot === undefined ? undefined : (await modellVon(db, bot))?.herkunft;
@@ -49,6 +55,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       stand={stand()}
       {...(herkunft === undefined ? {} : { herkunft })}
       gruppen={gruppen}
+      teamFaeden={teamFaeden}
     >
       {children}
     </AppRahmen>

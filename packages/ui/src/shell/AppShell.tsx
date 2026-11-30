@@ -71,15 +71,36 @@ export interface NavBot {
   neu?: { href: string };
 }
 
-/** Ein Team in der Seitenleiste: aufklappbar, mit seinen Bots (Leitung zuerst). */
+/**
+ * Ein Faden (Team-Chat) in der Seitenleiste. `art` sortiert und färbt die Zeile; das Wort rechts
+ * (`standText`) kommt aus dem Stand des Servers, nie aus dem Text eines Bots.
+ */
+export interface NavFaden {
+  id: string;
+  titel: string;
+  href: string;
+  art: "laufend" | "wartet" | "fertig" | "angehalten";
+  standText: string;
+  aktiv?: boolean;
+}
+
+/**
+ * Ein Team in der Seitenleiste: kompakt (Name, Zahl der Bots), aufklappbar. Aufgeklappt stehen
+ * dort „Neuer Team-Chat“ und die Fäden des Teams – nicht die Bots; die stehen auf der Team-Seite.
+ */
 export interface NavTeam {
   id: string;
   name: string;
-  /** Seite der Team-Verwaltung. */
+  /** Seite des Teams (Fäden, Bots, Einstellungen). */
   href: string;
-  /** Zeile des Teams hervorheben (auf seiner Verwaltungsseite). */
+  /** Zeile des Teams hervorheben (auf seiner Seite). */
   aktiv?: boolean;
-  bots: readonly NavBot[];
+  /** Zahl der Bots im Team (nur die Zahl, keine Namen, keine Beschreibungen). */
+  anzahlBots: number;
+  /** „+ Neuer Team-Chat“. */
+  neu: { href: string };
+  /** Laufende, dann wartende, dann die letzten fertigen Fäden (so geordnet vom Aufrufer). */
+  faeden: readonly NavFaden[];
 }
 
 export interface NavEintrag {
@@ -271,7 +292,9 @@ function BotEintrag({
 
 /**
  * Ein Team in der Seitenleiste: Kopf mit Pfeil zum Auf- und Zuklappen, der Name als Link auf die
- * Verwaltung, darunter die Mitglieder. Offen ist der Anfangszustand.
+ * Team-Seite, die Zahl der Bots. Aufgeklappt: „+ Neuer Team-Chat“ und die Fäden des Teams. Offen
+ * ist das Team, wenn seine Seite oder einer seiner Fäden offen ist oder ein Faden läuft bzw. auf
+ * dich wartet; sonst steht es zugeklappt da und zeigt nur, wie viele Fäden auf dich warten.
  */
 function TeamGruppe({
   team,
@@ -282,8 +305,11 @@ function TeamGruppe({
   link: LinkTyp;
   onGewaehlt: () => void;
 }) {
-  const [offen, setOffen] = useState(true);
+  const [offen, setOffen] = useState(
+    () => team.aktiv === true || team.faeden.some((f) => f.aktiv === true || f.art !== "fertig"),
+  );
   const listeId = useId();
+  const wartend = team.faeden.filter((f) => f.art === "wartet").length;
   return (
     <section className={styles.team} aria-label={team.name} data-team={team.id}>
       <div className={styles.teamKopf}>
@@ -306,16 +332,53 @@ function TeamGruppe({
           {team.name}
         </Link>
         <span className={styles.teamZahl}>
-          {team.bots.length === 1
+          {team.anzahlBots === 1
             ? t("faden.seite.bot")
-            : t("faden.seite.bots", { anzahl: team.bots.length })}
+            : t("faden.seite.bots", { anzahl: team.anzahlBots })}
         </span>
+        {!offen && wartend > 0 && (
+          <span className={styles.teamWartet} data-wartet={wartend}>
+            {t("teamchat.leiste.wartet_zahl", { anzahl: wartend })}
+          </span>
+        )}
       </div>
-      <div id={listeId} className={styles.teamGlieder} hidden={!offen}>
-        {team.bots.map((b) => (
-          <BotEintrag key={b.id} bot={b} link={Link} onGewaehlt={onGewaehlt} />
-        ))}
-      </div>
+      <nav
+        id={listeId}
+        className={styles.teamFaeden}
+        hidden={!offen}
+        aria-label={t("teamchat.leiste.faeden", { name: team.name })}
+      >
+        <ul className={styles.unterhaltungen} data-team-faeden={team.id}>
+          <li>
+            <Link
+              href={team.neu.href}
+              className={styles.zeile}
+              onClick={onGewaehlt}
+              data-neuer-team-chat
+            >
+              <Icon name="plus" groesse={14} />
+              <span className={styles.zeilenText}>{t("teamchat.leiste.neu")}</span>
+            </Link>
+          </li>
+          {team.faeden.map((f) => (
+            <li key={f.id}>
+              <Link
+                href={f.href}
+                className={styles.zeile}
+                onClick={onGewaehlt}
+                data-faden-art={f.art}
+                {...(f.aktiv ? { "aria-current": "page" as const } : {})}
+              >
+                <span className={styles.fadenZeichen} data-art={f.art} aria-hidden="true" />
+                <span className={styles.zeilenText}>{f.titel}</span>
+                <span className={styles.fadenStand} data-art={f.art}>
+                  {f.standText}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
     </section>
   );
 }

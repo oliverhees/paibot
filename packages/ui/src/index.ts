@@ -105,6 +105,7 @@ export {
   type AppShellTexte,
   type NavBot,
   type NavEintrag,
+  type NavFaden,
   type NavTeam,
   type NavUnterhaltung,
 } from "./shell/AppShell";

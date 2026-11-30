@@ -48,10 +48,12 @@ import {
   liegtUnter,
   modelleHerkunft,
   NAVIGATION,
+  neuerTeamChatAdresse,
   neueUnterhaltungAdresse,
   teamAdresse,
 } from "../../lib/navigation";
 import type { AnsichtBot, BotsUndTeams } from "../../lib/teams/ansicht";
+import { type FadenKurz, leistenFaeden } from "../../lib/teams/faeden-leiste";
 import styles from "./app.module.css";
 import { NotAusDialog, type NotAusFrage, NotAusKnopf, NotAusLeiste } from "./NotAus";
 import notausStyles from "./notaus.module.css";
@@ -60,6 +62,8 @@ import { useSuche } from "./Suche";
 export interface AppRahmenProps {
   /** Haupt-Assistent, Teams mit ihren Bots und die Bots ohne Team (vom Server). */
   gruppen: BotsUndTeams;
+  /** Fäden je Team (Kennung des Teams → Fäden, zuletzt benutzte zuerst; vom Server). */
+  teamFaeden?: Readonly<Record<string, readonly FadenKurz[]>>;
   /** Herkunft der Modelle in Worten (`anbieterHerkunft`); fehlt ohne Anbieter. */
   herkunft?: string;
   /** Unterhaltungen des Bots, neueste zuerst (vom Server; danach hält der Rahmen sie aktuell). */
@@ -171,6 +175,7 @@ function NavLink(props: ComponentProps<typeof Link>) {
 
 export function AppRahmen({
   gruppen,
+  teamFaeden = {},
   herkunft,
   unterhaltungen: vomServer,
   notAus: notAusVomServer = false,
@@ -261,12 +266,16 @@ export function AppRahmen({
         unterhaltungen: [],
       };
 
+  // Unter TEAMS steht jedes Team kompakt; aufgeklappt seine Fäden, nicht seine Bots. Bots,
+  // ihre Aufgaben und die Einzel-Chats mit ihnen stehen auf der Team-Seite.
   const navTeams: NavTeam[] = gruppen.teams.map((tm) => ({
     id: tm.id,
     name: tm.name,
     href: teamAdresse(tm.id),
     aktiv: pfad === teamAdresse(tm.id),
-    bots: tm.bots.map(navBot),
+    anzahlBots: tm.bots.length,
+    neu: { href: neuerTeamChatAdresse(tm.id) },
+    faeden: leistenFaeden(teamFaeden[tm.id] ?? [], { notAus, pfad }),
   }));
 
   return (

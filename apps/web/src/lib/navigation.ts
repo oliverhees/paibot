@@ -47,6 +47,13 @@ export function teamAdresse(teamId: string): string {
   return `${TEAMS_ADRESSE}/${encodeURIComponent(teamId)}`;
 }
 
+/** Team-Seite mit offenem Zettel „Neuer Team-Chat“. */
+export const NEU_PARAM = "neu";
+
+export function neuerTeamChatAdresse(teamId: string): string {
+  return `${teamAdresse(teamId)}?${NEU_PARAM}=1`;
+}
+
 /**
  * Neue Unterhaltung mit einem bestimmten Bot. Ohne Kennung bleibt es die Startseite – dort
  * antwortet der Standard-Bot, die Vorgabe für eine neue Unterhaltung.
