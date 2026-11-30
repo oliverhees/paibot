@@ -19,6 +19,7 @@ import korpus from "./fassung-1.korpus.json";
 import { GATE_FORMAT_2 } from "./fassung-2";
 import { GATE_FORMAT_4 } from "./fassung-4";
 import { GATE_FORMAT_5 } from "./fassung-5";
+import { GATE_FORMAT_6 } from "./fassung-6";
 
 interface Pruefung {
   name: string;
@@ -273,6 +274,49 @@ describe("Obermenge: Korpus der Fassung 1 unter Fassung 5", () => {
       const f5 = rechne5(fall, f5facts);
       expect({ outcome: f5.outcome, stage: f5.stage, matchedRules: f5.matchedRules }).toStrictEqual(
         { outcome: f4.outcome, stage: f4.stage, matchedRules: f4.matchedRules },
+      );
+    });
+  }
+});
+
+/**
+ * Korpus 1 unter Fassung 6, mit denselben Füllwerten wie unter Fassung 5: Fassung 6 bringt keine
+ * neue Aktion, keinen neuen Fakt und keine neue Grenze mit, nur den Deckel D-03 an
+ * `auftrag.melden`, eine Aktion, die keiner der festen Fälle des Korpus 1 kennt. Entscheidung,
+ * Stufe und gewinnende Regeln sind deshalb wie unter Fassung 5, mit derselben geerbten Ausnahme
+ * (Quelle `mcp`).
+ */
+function rechne6(fall: Fall, facts: unknown) {
+  const action = fall.action as never;
+  const decision =
+    fall.stand === undefined
+      ? GATE_FORMAT_6.evaluate(action, facts as never, fall.rules)
+      : GATE_FORMAT_6.evaluate(action, facts as never, {
+          stand: fall.stand,
+          rules: fall.rules as never,
+        });
+  return decision as unknown as { outcome: string; stage: string; matchedRules: unknown };
+}
+
+describe("Obermenge: Korpus der Fassung 1 unter Fassung 6", () => {
+  const faelle6 = FAELLE.filter((fall) => !MCP_AUSNAHMEN.includes(fall.name));
+
+  for (const fall of faelle6) {
+    it(fall.name, () => {
+      const type = fall.action?.type;
+      const gefuellt = fuellen(type, fall.facts) as Record<string, unknown> | null;
+      const f4facts =
+        gefuellt !== null && type !== undefined && BOT_BEREIT.includes(type)
+          ? { ...gefuellt, botPaused: false }
+          : gefuellt;
+      const fuell5 =
+        type === undefined ? undefined : (FUELLWERTE_5 as Record<string, object>)[type];
+      const f5facts =
+        f4facts !== null && fuell5 !== undefined ? { ...f4facts, ...fuell5 } : f4facts;
+      const f5 = rechne5(fall, f5facts);
+      const f6 = rechne6(fall, f5facts);
+      expect({ outcome: f6.outcome, stage: f6.stage, matchedRules: f6.matchedRules }).toStrictEqual(
+        { outcome: f5.outcome, stage: f5.stage, matchedRules: f5.matchedRules },
       );
     });
   }

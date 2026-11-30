@@ -58,7 +58,7 @@ const decision: ReceiptBody = {
   type: "decision",
   action,
   decision: {
-    gateFormat: 5,
+    gateFormat: 6,
     outcome: "allow",
     stage: "execute",
     rules: [{ id: "R-001", version: 1 }],

@@ -78,12 +78,12 @@ describe("Schreiben: nur die aktuelle Fassung", () => {
     }
   });
 
-  it("die aktuelle Fassung (5) steht im Beleg, mit Vorbedingungen", () => {
+  it("die aktuelle Fassung (6) steht im Beleg, mit Vorbedingungen", () => {
     const body = buildReceipt(draftWith(GATE_FORMAT), link());
-    expect(GATE_FORMAT).toBe(5);
+    expect(GATE_FORMAT).toBe(6);
     expect(body.type).toBe("decision");
     const decision = (body as { decision: Record<string, unknown> }).decision;
-    expect(decision.gateFormat).toBe(5);
+    expect(decision.gateFormat).toBe(6);
     expect(Array.isArray(decision.preconditions)).toBe(true);
   });
 });

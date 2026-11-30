@@ -21,6 +21,7 @@ import {
 } from "./gate";
 import { LIMITS_BY_ID_4, PRECONDITIONS_4 } from "./tor-fassung-4";
 import { CAPS_5, LIMITS_BY_ID_5, PRECONDITIONS_5, STANDARD_RULES_5 } from "./tor-fassung-5";
+import { CAPS_6 } from "./tor-fassung-6";
 
 function bereich(prefix: string, von: number, bis: number, stellen: number): string[] {
   return Array.from(
@@ -126,7 +127,7 @@ describe("Nummern des Tors", () => {
       "V-44",
       ...bereich("V", 39, 41, 2),
     ]);
-    expect(Object.keys(CAPS)).toEqual(["D-01", "D-02"]);
+    expect(Object.keys(CAPS)).toEqual(["D-01", "D-02", "D-03"]);
     expect(REGELN.sort()).toEqual(
       [...bereich("R", 1, 10, 3), "R-014", ...bereich("R", 15, 19, 3), "R-999"].sort(),
     );
@@ -179,5 +180,14 @@ describe("Nummern des Tors", () => {
     // G-14 bleibt für später reserviert und gehört nicht zu Fassung 5.
     expect(fassung5).not.toContain("G-14");
     expect(VERGEBEN).toContain("G-14");
+  });
+
+  it("Fassung 6: genau ihre Nummer (D-03), weder vergeben noch doppelt, in den lebenden Listen", () => {
+    expect(CAPS_6.map((cap) => cap.id)).toEqual(["D-03"]);
+    for (const cap of CAPS_6) {
+      expect(VERGEBEN, cap.id).not.toContain(cap.id);
+      expect(NIE_VERGEBEN, cap.id).not.toContain(cap.id);
+      expect(ALLE, cap.id).toContain(cap.id);
+    }
   });
 });

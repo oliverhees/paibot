@@ -171,7 +171,7 @@ function decisions(kette: Kette) {
 const STANDARD = [...ACTIVE_STANDARD_RULES];
 
 describe("Belege der Fassung 2 schreiben und prüfen", () => {
-  it("jede neue Entscheidung trägt die aktuelle Fassung (5) und Vorbedingungen, die Kette ist vertrauenswürdig", async () => {
+  it("jede neue Entscheidung trägt die aktuelle Fassung (6) und Vorbedingungen, die Kette ist vertrauenswürdig", async () => {
     const kette = await Kette.neu(STANDARD);
     for (const type of ["nachricht.senden", "modell.anfragen", "werkzeug.aufrufen"] as const) {
       await kette.run(type, sampleFacts(type) as Roh);
@@ -183,12 +183,12 @@ describe("Belege der Fassung 2 schreiben und prüfen", () => {
     expect(decisions(kette)).toHaveLength(4);
     for (const entry of decisions(kette)) {
       if (entry.body.type !== "decision") continue;
-      expect(entry.body.decision.gateFormat).toBe(5);
+      expect(entry.body.decision.gateFormat).toBe(6);
       expect(Array.isArray(entry.body.decision.preconditions)).toBe(true);
       expect(Object.hasOwn(entry.body.decision, "caps")).toBe(
         entry.body.action.type === "werkzeug.aufrufen",
       );
-      expect(decisionFormat(entry.body)).toStrictEqual({ status: "passt", format: 5 });
+      expect(decisionFormat(entry.body)).toStrictEqual({ status: "passt", format: 6 });
       expect(reevaluate(entry, (kette.snapshot as RuleSnapshot).rules).status).toBe("ok");
     }
     const report = await kette.pruefe();
