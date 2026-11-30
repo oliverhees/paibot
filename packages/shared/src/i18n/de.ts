@@ -2245,6 +2245,7 @@ export const de = {
   "teams.entwurf.rueckgaengig": "Rückgängig",
   "teams.entwurf.rueckgaengig_hinweis":
     "Rückgängig geht nur als Ganzes und nur, solange kein Bot benutzt wurde.",
+  "teams.entwurf.zum_team": "Zum Team",
   "teams.entwurf.zurueckgenommen":
     "Rückgängig gemacht: Team {name} und seine Bots sind wieder entfernt.",
   "teams.entwurf.verworfen": "Entwurf verworfen. Es wurde nichts angelegt.",

@@ -1,6 +1,7 @@
 /**
  * PaiBot – Render-Tests der Seite „Team aus Vorlage“: ohne Entwurf stehen die Vorlagen da, mit
- * offenem Entwurf die Vorschau, nach dem Anlegen „Rückgängig“, und der Not-Aus sperrt das Anlegen.
+ * offenem Entwurf die Vorschau, nach dem Anlegen die kleine Karte mit „Rückgängig“ und „Zum Team“
+ * über den Vorlagen, und der Not-Aus sperrt das Anlegen. Ein Fall je Stand, jeder mit Gegenprobe.
  *
  * @author    Oliver Hees
  * @link      https://paibot.de
@@ -145,6 +146,106 @@ describe("Seite „Team aus Vorlage“", () => {
       entwuerfe: [eintrag({ stand: "verworfen" }), eintrag({ stand: "offen" })],
     });
     expect(html).toContain(t("teams.entwurf.anlegen"));
+  });
+});
+
+describe("Was die Seite je Stand zeigt", () => {
+  const PAI = newId("bot");
+  const mit = (teil: Partial<EntwurfSeiteEintrag>) =>
+    seite({ paiBotId: PAI, entwuerfe: [eintrag(teil)] });
+  /** Steht die Vorlagen-Liste da? Sie ist das Tor zu einem neuen Entwurf. */
+  const zeigtVorlagen = (html: string) => html.includes('data-baustein="vorlage"');
+  /** Steht der Abschnitt „Mit Pai entwerfen“ da? */
+  const zeigtPai = (html: string) => html.includes('data-baustein="mit-pai"');
+  /** Steht die große Vorschau da (nicht die kleine Karte)? */
+  const zeigtVorschau = (html: string) => html.includes('data-baustein="entwurf"');
+  /** Steht die kleine Karte „Team … angelegt“ da? */
+  const zeigtKarte = (html: string) => html.includes('data-baustein="entwurf-angelegt-karte"');
+
+  it("kein Entwurf: Vorlagen und Pai-Abschnitt, keine Karte, keine Vorschau", () => {
+    const html = seite({ paiBotId: PAI });
+    expect(zeigtVorlagen(html)).toBe(true);
+    expect(zeigtPai(html)).toBe(true);
+    expect(zeigtKarte(html)).toBe(false);
+    expect(zeigtVorschau(html)).toBe(false);
+  });
+
+  it("offen: nur die Vorschau; sie verdeckt Vorlagen, Pai-Abschnitt und Karte weiter", () => {
+    const html = mit({ stand: "offen" });
+    expect(zeigtVorschau(html)).toBe(true);
+    expect(html).toContain(t("teams.entwurf.anlegen"));
+    expect(zeigtVorlagen(html)).toBe(false);
+    expect(zeigtPai(html)).toBe(false);
+    expect(zeigtKarte(html)).toBe(false);
+  });
+
+  // Der Fall dieser Aufgabe. Gegenprobe: in `TeamEntwurfSeite.tsx` `zeigeVorlagen` auf
+  // `letzter === undefined` zurückstellen → Vorlagen und Pai-Abschnitt fehlen, rot.
+  it("angelegt: kleine Karte mit Rückgängig und Zum Team, darunter Vorlagen und Pai-Abschnitt", () => {
+    const html = mit({ stand: "angelegt", rueckgaengig: true, teamId: "team_abc" });
+    expect(zeigtKarte(html)).toBe(true);
+    expect(html).toContain(t("teams.entwurf.angelegt", { name: VORLAGE.team.name }));
+    expect(html).toContain(`<span>${t("teams.entwurf.rueckgaengig")}</span>`);
+    expect(html).toContain(t("teams.entwurf.zum_team"));
+    expect(html).toContain('href="/teams/team_abc"');
+    expect(zeigtVorlagen(html)).toBe(true);
+    expect(zeigtPai(html)).toBe(true);
+    // Die große Vorschau ist weg: Das Team steht schon, da gibt es nichts mehr abzuhaken.
+    expect(zeigtVorschau(html)).toBe(false);
+    expect(html).not.toContain("<textarea");
+    expect(html).not.toContain(t("teams.entwurf.anlegen"));
+    // „Entwurf wieder öffnen“ gibt es hier nicht: Das Team existiert schon.
+    expect(html).not.toContain(t("teams.entwurf.wieder_oeffnen"));
+  });
+
+  // Gegenprobe im Fall selbst: Mit `rueckgaengig: true` steht der Knopf da (Fall oben).
+  it("angelegt, aber schon benutzt: kein Knopf „Rückgängig“, der Hinweis sagt warum", () => {
+    const html = mit({ stand: "angelegt", rueckgaengig: false, teamId: "team_abc" });
+    expect(zeigtKarte(html)).toBe(true);
+    // Nicht am Wort, sondern am Knopf geprüft: Der Hinweis nennt „Rückgängig“ selbst.
+    expect(html).not.toContain(`<span>${t("teams.entwurf.rueckgaengig")}</span>`);
+    expect(html).toContain(t("teams.entwurf.rueckgaengig_hinweis"));
+    // Der Weg zum Team bleibt, und die Vorlagen stehen auch hier da.
+    expect(html).toContain(t("teams.entwurf.zum_team"));
+    expect(zeigtVorlagen(html)).toBe(true);
+  });
+
+  // Ohne Team-Kennung (alte Zeile in `team_anlagen` fehlt) steht der Verweis nicht da, statt auf
+  // eine halbe Adresse zu führen. Gegenprobe: der Fall oben hat die Kennung und den Verweis.
+  it("angelegt ohne Team-Kennung: kein „Zum Team“, aber Karte und Vorlagen", () => {
+    const html = mit({ stand: "angelegt", rueckgaengig: true });
+    expect(zeigtKarte(html)).toBe(true);
+    expect(html).not.toContain(t("teams.entwurf.zum_team"));
+    expect(zeigtVorlagen(html)).toBe(true);
+  });
+
+  it("zurückgenommen: die Vorschau mit „Entwurf wieder öffnen“, wie bisher", () => {
+    const html = mit({ stand: "zurueck" });
+    expect(zeigtVorschau(html)).toBe(true);
+    expect(html).toContain(t("teams.entwurf.wieder_oeffnen"));
+    expect(zeigtKarte(html)).toBe(false);
+    expect(zeigtVorlagen(html)).toBe(false);
+  });
+
+  // `verfallen` zeigt die Seite als `verworfen` (`lib/team/entwurf/seite.ts`, `STAND`): Es wurde
+  // nichts angelegt, und anlegen geht nicht mehr. Die Abbildung selbst prüft `seite.test.ts` dort.
+  it("verfallen (als verworfen): die Vorschau mit „Entwurf wieder öffnen“", () => {
+    const html = mit({ stand: "verworfen" });
+    expect(zeigtVorschau(html)).toBe(true);
+    expect(html).toContain(t("teams.entwurf.verworfen"));
+    expect(html).toContain(t("teams.entwurf.wieder_oeffnen"));
+    expect(zeigtKarte(html)).toBe(false);
+    expect(zeigtVorlagen(html)).toBe(false);
+  });
+
+  it("ein offener Entwurf gewinnt gegen einen angelegten, auch wenn der angelegte älter ist", () => {
+    const html = seite({
+      paiBotId: PAI,
+      entwuerfe: [eintrag({ stand: "offen" }), eintrag({ stand: "angelegt", rueckgaengig: true })],
+    });
+    expect(zeigtVorschau(html)).toBe(true);
+    expect(zeigtKarte(html)).toBe(false);
+    expect(zeigtVorlagen(html)).toBe(false);
   });
 });
 

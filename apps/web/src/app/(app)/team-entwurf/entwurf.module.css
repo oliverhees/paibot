@@ -1,5 +1,6 @@
 /**
- * PaiBot – Stile der Seite „Team aus Vorlage“: Liste der Vorlagen und der Rahmen um die Vorschau.
+ * PaiBot – Stile der Seite „Team aus Vorlage“: Liste der Vorlagen, die Karte „Team angelegt“ und
+ * der Rahmen um die Vorschau.
  *
  * @author    Oliver Hees
  * @link      https://paibot.de
@@ -88,5 +89,38 @@
   padding: 10px 12px;
   border-radius: var(--radius-feld);
   background: var(--danger-soft);
+  font-size: var(--schrift-m);
+}
+
+/*
+ * Die Karte nach dem Anlegen. Sie steht über der Vorlagen-Liste und bleibt klein: Das Team ist
+ * schon da, hier geht es nur noch um „Rückgängig“ und den Weg zum Team.
+ */
+.angelegt {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-karte);
+  background: var(--ok-soft);
+}
+
+.angelegtSatz {
+  margin: 0;
+  font-weight: 600;
+  font-size: var(--schrift-m);
+}
+
+.angelegtAktionen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+/* Verweise in den Kästen dieser Seite („Zum Team“, „Leer von Hand“). */
+.link {
+  color: var(--accent-text);
   font-size: var(--schrift-m);
 }
