@@ -256,8 +256,55 @@ services:
   # Ersetzt personenbezogene Angaben in Anfragen an das Modell durch Platzhalter und tauscht sie
   # in der Antwort zurück. Eigenes Projekt (AGPL-3.0, https://github.com/oliverhees/datenschleuse),
   # läuft als getrennter Dienst. Gebaut aus genau diesem Commit, nie aus einem Branch.
-  # Einschalten: in deploy/.env COMPOSE_PROFILES=schleuse und SCHLEUSE_URL setzen, dann
-  # pnpm schleuse:config --env-datei deploy/.env und neu starten (docs/funktion-datenschleuse.md).
+  # Einschalten: COMPOSE_PROFILES=schleuse, SCHLEUSE_URL, SCHLEUSE_KEY und SCHLEUSE_STATE_KEY
+  # setzen und neu starten; den Rest erledigt der Dienst schleuse-config
+  # (docs/funktion-datenschleuse.md). Konfig-Dateien von Hand braucht niemand.
+  # Einmal-Dienst: schreibt config.yaml und nlp-config.yml der Datenschleuse aus den
+  # Umgebungsvariablen in das Volume schleuse-konfig und beendet sich (Exit 0). Er führt genau
+  # dasselbe Skript aus wie `pnpm schleuse:config`; es gibt also keine zweite Quelle, die
+  # auseinanderlaufen könnte, und niemand bindet eine Konfig-Datei von Hand ein (auch in Coolify
+  # nicht). Fehlt SCHLEUSE_URL, bricht er mit einer Meldung ab und die beiden Dienste der
+  # Datenschleuse starten nicht (fail-closed).
+  schleuse-config:
+    profiles: [schleuse]
+    image: paibot:lokal
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+    restart: "no"
+    logging: *logging
+    environment:
+      PAIBOT_ROLE: schleuse-config
+      # Pflicht im Profil schleuse: die Adresse, unter der der Worker die Datenschleuse erreicht.
+      SCHLEUSE_URL: ${SCHLEUSE_URL:-}
+      SCHLEUSE_ANBIETER: ${SCHLEUSE_ANBIETER:-}
+      SCHLEUSE_SCHLUESSEL_WEG: ${SCHLEUSE_SCHLUESSEL_WEG:-anfrage}
+      SCHLEUSE_SPRACHMODELL: ${SCHLEUSE_SPRACHMODELL:-de_core_news_md}
+      SCHLEUSE_QI_STUFE: ${SCHLEUSE_QI_STUFE:-balanced}
+      # Bewusst ohne SCHLEUSE_KEY, SCHLEUSE_STATE_KEY und SCHLEUSE_ANBIETER_SCHLUESSEL: Die
+      # erzeugten Dateien enthalten keine Geheimnisse, nur Verweise auf Umgebungsvariablen der
+      # Dienste. Diese drei Werte prüfen die Dienste selbst beim Start. Ebenso bewusst ohne
+      # SCHLEUSE_ERLAUBE_HTTP: Der Wert schaltet die https-Pflicht und die Sperre gegen Ziele im
+      # eigenen Netz ab und gehört allein in Tests (deploy/docker-compose.schleuse-test.yml
+      # setzt ihn dort selbst); im Betrieb soll ihn niemand aus Versehen setzen können.
+    volumes:
+      - schleuse-konfig:/schleuse-konfig
+    networks:
+      # Er braucht kein Netz; ein Netz ohne Weg nach draußen verhindert, dass Docker ihm das
+      # Standard-Netz gibt.
+      - paibot-schleuse
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 192m
+    pids_limit: 256
+    healthcheck:
+      disable: true
+    # Kein veröffentlichter Port.
+
   datenschleuse:
     profiles: [schleuse]
     image: paibot-datenschleuse:7dd4a6e
@@ -283,21 +330,23 @@ services:
       - |
         case "$${DATENSCHLEUSE_MASTER_KEY}" in
           sk-????????????????????????????????*) ;;
-          *) echo "Start abgebrochen: SCHLEUSE_KEY fehlt oder ist zu kurz (sh deploy/env-erzeugen.sh)." >&2; exit 1 ;;
+          *) echo "Start abgebrochen: SCHLEUSE_KEY fehlt oder ist zu kurz. Erzeugen in Coolify: siehe docs/deploy-coolify.md; Docker Compose: sh deploy/env-erzeugen.sh." >&2; exit 1 ;;
         esac
         if [ -z "$${DATENSCHLEUSE_STATE_KEY}" ]; then
-          echo "Start abgebrochen: SCHLEUSE_STATE_KEY fehlt (sh deploy/env-erzeugen.sh)." >&2; exit 1
+          echo "Start abgebrochen: SCHLEUSE_STATE_KEY fehlt. Erzeugen in Coolify: siehe docs/deploy-coolify.md; Docker Compose: sh deploy/env-erzeugen.sh." >&2; exit 1
         fi
-        if [ ! -f /app/config.yaml ]; then
-          echo "Start abgebrochen: deploy/schleuse/config.yaml fehlt (pnpm schleuse:config)." >&2; exit 1
+        konfig=/app/config.yaml
+        if [ ! -f "$$konfig" ]; then konfig=/schleuse/config.yaml; fi
+        if [ ! -f "$$konfig" ]; then
+          echo "Start abgebrochen: Die Konfiguration der Datenschleuse fehlt. Sie kommt vom Dienst schleuse-config; lies sein Log." >&2; exit 1
         fi
-        case "$$(cat /app/config.yaml)" in
+        case "$$(cat "$$konfig")" in
           *os.environ/SCHLEUSE_ANBIETER_SCHLUESSEL*)
             if [ -z "$${SCHLEUSE_ANBIETER_SCHLUESSEL}" ]; then
               echo "Start abgebrochen: SCHLEUSE_ANBIETER_SCHLUESSEL fehlt (oder SCHLEUSE_SCHLUESSEL_WEG=anfrage)." >&2; exit 1
             fi ;;
         esac
-        exec litellm --config /app/config.yaml --host 0.0.0.0 --port 4000
+        exec litellm --config "$$konfig" --host 0.0.0.0 --port 4000
     environment:
       HOME: /tmp
       PYTHONPATH: /app
@@ -324,7 +373,9 @@ services:
       NO_DOCS: "True"
       NO_REDOC: "True"
     volumes:
-      - ./schleuse/config.yaml:/app/config.yaml:ro
+      # Erzeugt vom Dienst schleuse-config, hier nur lesbar. Eine eigene Datei an /app/config.yaml
+      # (eingebundene Datei) geht weiter vor, damit bestehende Installationen gleich bleiben.
+      - schleuse-konfig:/schleuse:ro
     read_only: true
     tmpfs:
       - /tmp:size=64m
@@ -337,6 +388,8 @@ services:
     depends_on:
       schleuse-analyzer:
         condition: service_healthy
+      schleuse-config:
+        condition: service_completed_successfully
     networks:
       # schleuse: nur der Worker spricht sie an. analyse: die Erkennung. aussen: der Anbieter.
       - paibot-schleuse
@@ -408,10 +461,11 @@ services:
     environment:
       HOME: /tmp
       ANALYZER_CONF_FILE: /conf/analyzer-config.yml
-      NLP_CONF_FILE: /conf/nlp-config.yml
+      # Sprachmodell der Erkennung; erzeugt vom Dienst schleuse-config.
+      NLP_CONF_FILE: /schleuse/nlp-config.yml
       RECOGNIZER_REGISTRY_CONF_FILE: /conf/recognizers-config.yml
     volumes:
-      - ./schleuse/nlp-config.yml:/conf/nlp-config.yml:ro
+      - schleuse-konfig:/schleuse:ro
     read_only: true
     tmpfs:
       - /tmp:size=64m
@@ -420,6 +474,9 @@ services:
       - no-new-privileges:true
     # de_core_news_md braucht gemessen gut 0,5 GB; für de_core_news_lg 1536m setzen.
     mem_limit: ${SCHLEUSE_ANALYZER_SPEICHER:-768m}
+    depends_on:
+      schleuse-config:
+        condition: service_completed_successfully
     networks:
       # Nur die Datenschleuse erreicht die Erkennung; kein Weg nach draußen.
       - schleuse-analyse
@@ -445,3 +502,5 @@ networks:
 
 volumes:
   postgres-data:
+  # Konfiguration der Datenschleuse, erzeugt vom Dienst schleuse-config bei jedem Start.
+  schleuse-konfig:

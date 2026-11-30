@@ -22,9 +22,28 @@ Die Datenschleuse ist ein eigenes Projekt (Lizenz AGPL-3.0, Quellcode: <https://
 
 ## So benutzt du es
 
-Voraussetzung: PaiBot läuft schon mit Docker Compose (siehe [Installation](installation.md)), und du hast Node.js 26 für den Befehl `pnpm schleuse:config` (oder `node scripts/schleuse-config.mjs`, ohne weitere Pakete).
+Zuschalten heißt: vier Werte in der Umgebung setzen und neu starten. Die Konfiguration der Datenschleuse (`config.yaml` und `nlp-config.yml`) erzeugt PaiBot beim Start selbst daraus — mit dem Einmal-Dienst `schleuse-config`, der dasselbe Skript ausführt wie `pnpm schleuse:config`. Du trägst also nirgends eine Konfig-Datei von Hand ein, auch in Coolify nicht.
 
-**Zuschalten**
+Diese vier Werte brauchst du, und nur diese:
+
+| Wert                 | Inhalt                         | Erzeugen                                  |
+| -------------------- | ------------------------------ | ----------------------------------------- |
+| `COMPOSE_PROFILES`   | `schleuse`                     | fest                                      |
+| `SCHLEUSE_URL`       | `http://datenschleuse:4000/v1` | fest                                      |
+| `SCHLEUSE_KEY`       | `sk-` und 64 Hex-Zeichen       | `echo "sk-$(openssl rand -hex 32)"`       |
+| `SCHLEUSE_STATE_KEY` | 32 zufällige Byte              | `openssl rand -base64 32 \| tr '+/' '-_'` |
+
+Den Schlüssel deines Modell-Anbieters trägst du **nicht** ein. PaiBot hat ihn schon (verschlüsselt, aus den Einstellungen des Anbieters) und schickt ihn mit jeder Anfrage an die Datenschleuse mit (`SCHLEUSE_SCHLUESSEL_WEG=anfrage`, Standard). `SCHLEUSE_ANBIETER_SCHLUESSEL` bleibt leer.
+
+Fehlt einer der Werte, bricht der Start mit einer Meldung ab, statt halb eingerichtet weiterzulaufen (wie bei `POSTGRES_WORKER_PASSWORD`): „Start abgebrochen: SCHLEUSE_URL fehlt …“ im Log von `schleuse-config`, „Start abgebrochen: SCHLEUSE_KEY …“ bzw. „… SCHLEUSE_STATE_KEY …“ im Log von `datenschleuse`. Die Datenschleuse startet nie ohne vollständige Einrichtung.
+
+**Zuschalten mit Coolify**
+
+Läuft PaiBot auf Coolify, setzt du die vier Werte unter „Environment Variables“ und deployst neu: [Datenschleuse zuschalten mit Coolify](deploy-coolify.md#datenschleuse-zuschalten).
+
+**Zuschalten mit Docker Compose**
+
+Voraussetzung: PaiBot läuft schon mit Docker Compose (siehe [Installation](installation.md)).
 
 1. Öffne `deploy/.env`. Wurde die Datei mit `sh deploy/env-erzeugen.sh` angelegt, stehen `SCHLEUSE_KEY` und `SCHLEUSE_STATE_KEY` schon darin. Fehlen sie (ältere Datei), erzeuge sie:
 
@@ -40,33 +59,25 @@ Voraussetzung: PaiBot läuft schon mit Docker Compose (siehe [Installation](inst
    SCHLEUSE_URL=http://datenschleuse:4000/v1
    ```
 
-   Den Schlüssel deines Modell-Anbieters trägst du hier **nicht** ein. PaiBot hat ihn schon (verschlüsselt, aus den Einstellungen des Anbieters) und schickt ihn mit jeder Anfrage an die Datenschleuse mit (`SCHLEUSE_SCHLUESSEL_WEG=anfrage`, Standard). `SCHLEUSE_ANBIETER_SCHLUESSEL` bleibt leer.
-
-3. Erzeuge die Konfiguration der Datenschleuse:
-
-   ```bash
-   pnpm schleuse:config --env-datei deploy/.env
-   ```
-
-   Das schreibt `deploy/schleuse/config.yaml` und `deploy/schleuse/nlp-config.yml`. Beide enthalten keine Geheimnisse und bleiben außerhalb von Git.
-
-4. Starte den Stack neu. Beim ersten Mal werden zwei Images gebaut; das dauert einige Minuten.
+3. Starte den Stack neu. Beim ersten Mal werden zwei Images gebaut; das dauert einige Minuten.
 
    ```bash
    docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
    ```
 
+   Willst du die beiden Dateien vorher sehen, ohne etwas zu schreiben: `pnpm schleuse:config --zeigen` (braucht Node.js 26, sonst nichts). Dieselben Dateien erzeugt der Dienst `schleuse-config` im Stack.
+
 **Prüfen**
 
-5. Schau nach, ob alle Dienste laufen:
+4. Schau nach, ob alle Dienste laufen:
 
    ```bash
    docker compose -f deploy/docker-compose.yml --env-file deploy/.env ps
    ```
 
-   Erwartet: `datenschleuse` und `schleuse-analyzer` stehen auf `healthy`, ebenso `web` und `worker`. `datenschleuse` (LiteLLM 1.111.0) braucht beim ersten Start bis zu drei Minuten, bis es `healthy` wird — brich nicht vorzeitig ab, solange es noch auf `starting` steht.
+   Erwartet: `schleuse-config` ist mit Exit 0 beendet (im Log steht „Geschrieben: config.yaml, nlp-config.yml“), `datenschleuse` und `schleuse-analyzer` stehen auf `healthy`, ebenso `web` und `worker`. `datenschleuse` (LiteLLM 1.111.0) braucht beim ersten Start bis zu drei Minuten, bis es `healthy` wird — brich nicht vorzeitig ab, solange es noch auf `starting` steht.
 
-6. Prüfe, ob der Worker die Datenschleuse erreicht:
+5. Prüfe, ob der Worker die Datenschleuse erreicht:
 
    ```bash
    docker compose -f deploy/docker-compose.yml --env-file deploy/.env exec worker \
@@ -77,7 +88,7 @@ Voraussetzung: PaiBot läuft schon mit Docker Compose (siehe [Installation](inst
 
 **Ausschalten**
 
-7. Setze in `deploy/.env` wieder ein `#` vor `COMPOSE_PROFILES=schleuse` und vor `SCHLEUSE_URL=…` und entferne die beiden Dienste:
+6. Setze in `deploy/.env` wieder ein `#` vor `COMPOSE_PROFILES=schleuse` und vor `SCHLEUSE_URL=…` und entferne die beiden Dienste (mit Coolify: die beiden Werte entfernen und neu deployen):
 
    ```bash
    docker compose -f deploy/docker-compose.yml --env-file deploy/.env --profile schleuse rm -sf datenschleuse schleuse-analyzer
@@ -88,37 +99,35 @@ Voraussetzung: PaiBot läuft schon mit Docker Compose (siehe [Installation](inst
 
 **In PaiBot nachsehen und den Standard festlegen**
 
-8. Öffne in PaiBot über die Seitenleiste die Seite „Datenschleuse“. Unter „Zustand“ steht, was der Worker zuletzt geprüft hat: „bereit“, „nicht erreichbar“ oder „Schlüssel passt nicht“, jeweils mit dem, was du tun kannst, und der Zeit der Prüfung. Der Worker prüft die Datenschleuse gleich nach seinem Start und danach alle 30 Sekunden. Steht dort „nicht eingerichtet“, zeigt die Seite die Schritte 1 bis 4 von oben und einen Link auf diese Anleitung.
+7. Öffne in PaiBot über die Seitenleiste die Seite „Datenschleuse“. Unter „Zustand“ steht, was der Worker zuletzt geprüft hat: „bereit“, „nicht erreichbar“ oder „Schlüssel passt nicht“, jeweils mit dem, was du tun kannst, und der Zeit der Prüfung. Der Worker prüft die Datenschleuse gleich nach seinem Start und danach alle 30 Sekunden. Steht dort „nicht erreichbar“, läuft die Datenschleuse (noch) nicht: Kurz nach einem Start oder einem neuen Deploy ist das normal, sie braucht bis zu drei Minuten. Steht dort „nicht eingerichtet“, zeigt die Seite beide Wege zum Zuschalten — Coolify und Docker Compose — und einen Link auf diese Anleitung.
 
-   ![Seite „Datenschleuse“, Zustand „nicht eingerichtet“: vier Schritte zum Zuschalten, der Link zur ausführlichen Anleitung und der gesperrte Schalter „Neue Unterhaltungen mit Datenschleuse“](assets/screenshots/datenschleuse-nicht-eingerichtet.png)
+   ![Seite „Datenschleuse“, Zustand „nicht eingerichtet“: die beiden Erzeugungsbefehle für die Schlüssel, darunter „Installation mit Coolify“ und „Installation mit Docker Compose“ mit je drei Schritten, der Link zur ausführlichen Anleitung und der gesperrte Schalter „Neue Unterhaltungen mit Datenschleuse“](assets/screenshots/datenschleuse-nicht-eingerichtet.png)
 
    ![Zustand „bereit“: „Die Datenschleuse ist bereit.“ mit der Zeit der letzten Prüfung durch den Worker](assets/screenshots/datenschleuse-eingerichtet.png)
 
    ![Zustand „Schlüssel passt nicht“ mit dem Ausweg, SCHLEUSE_KEY zu prüfen und Worker und Datenschleuse neu zu starten](assets/screenshots/datenschleuse-schluessel.png)
-9. Steht dort „Worker meldet sich nicht“, kam seit fünf Minuten keine Prüfung mehr an. Sieh dann mit `docker compose … ps` nach, ob der Dienst `worker` läuft, und lies sein Log.
-10. Darunter zeigt „Letzte Anfrage über die Datenschleuse“, wie die letzte Nachricht mit eingeschalteter Datenschleuse lief: bereit, gestoppt oder nicht bereit. PaiBot liest das aus den Belegen des Workers.
+8. Steht dort „Worker meldet sich nicht“, kam seit fünf Minuten keine Prüfung mehr an. Sieh dann mit `docker compose … ps` nach, ob der Dienst `worker` läuft, und lies sein Log.
+9. Darunter zeigt „Letzte Anfrage über die Datenschleuse“, wie die letzte Nachricht mit eingeschalteter Datenschleuse lief: bereit, gestoppt oder nicht bereit. PaiBot liest das aus den Belegen des Workers.
 
 ![Karte „Letzte Anfrage über die Datenschleuse“: „Die Datenschleuse war bereit, die Anfrage ging maskiert an das Modell.“](assets/screenshots/datenschleuse-letzte-anfrage.png)
-11. Schalte „Neue Unterhaltungen mit Datenschleuse“ ein. Neue Unterhaltungen starten dann geschützt; in jeder Unterhaltung kannst du sie einzeln umschalten. Solange die Datenschleuse nicht eingerichtet ist, lässt sich der Schalter nicht einschalten.
+10. Schalte „Neue Unterhaltungen mit Datenschleuse“ ein. Neue Unterhaltungen starten dann geschützt; in jeder Unterhaltung kannst du sie einzeln umschalten. Solange die Datenschleuse nicht eingerichtet ist, lässt sich der Schalter nicht einschalten.
 
 ![Schalter „Neue Unterhaltungen mit Datenschleuse“ eingeschaltet, darunter „Gespeichert: Neue Unterhaltungen starten mit Datenschleuse.“](assets/screenshots/datenschleuse-an.png)
-12. Unter „So sieht eine maskierte Anfrage aus“ zeigt die Seite ein Beispiel mit erfundenen Daten: Was du schreibst, was das Modell sieht und was du zurückbekommst.
-
-Auf einem Server mit Coolify: [Datenschleuse zuschalten mit Coolify](deploy-coolify.md#datenschleuse-zuschalten).
+11. Unter „So sieht eine maskierte Anfrage aus“ zeigt die Seite ein Beispiel mit erfundenen Daten: Was du schreibst, was das Modell sieht und was du zurückbekommst.
 
 ## So sieht es aus
 
-Die Bilder zu den Schritten in PaiBot stehen oben in der Anleitung (Schritte 8 bis 11). Für die Zustände „bereit“ und „Schlüssel passt nicht“ läuft in der Beispiel-Umgebung der Doku statt der echten Datenschleuse eine kleine Attrappe, die dem Worker diese Zustände meldet; Seite und Texte sind dieselben wie im Betrieb.
+Die Bilder zu den Schritten in PaiBot stehen oben in der Anleitung (Schritte 7 bis 10). Für die Zustände „bereit“ und „Schlüssel passt nicht“ läuft in der Beispiel-Umgebung der Doku statt der echten Datenschleuse eine kleine Attrappe, die dem Worker diese Zustände meldet; Seite und Texte sind dieselben wie im Betrieb.
 
 Am Handy, Zustand „nicht eingerichtet“:
 
-![Seite „Datenschleuse“ auf dem Handy, Zustand „nicht eingerichtet“ mit den Schritten zum Zuschalten](assets/screenshots/datenschleuse-handy.png)
+![Seite „Datenschleuse“ auf dem Handy, Zustand „nicht eingerichtet“: dieselben beiden Wege untereinander, Coolify zuerst](assets/screenshots/datenschleuse-handy.png)
 
 Im Chat zeigt die Zeile unter einer Antwort, ob sie über die Datenschleuse lief; Bilder dazu in [Chat](funktion-chat.md#so-sieht-es-aus).
 
 ## Einstellungen
 
-Alle Werte stehen in `deploy/.env`. Nach einer Änderung an den Werten mit `SCHLEUSE_` im Namen `pnpm schleuse:config --env-datei deploy/.env` und danach `docker compose … up -d --build` ausführen.
+Alle Werte stehen in `deploy/.env` (mit Coolify: unter „Environment Variables“). Nach einer Änderung genügt ein Neustart bzw. ein neues Deploy: Der Dienst `schleuse-config` erzeugt die Konfiguration daraus neu.
 
 | Einstellung                    | Wo            | Bedeutung                                                                                                                                                                                                                       | Standard                              |
 | ------------------------------ | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
@@ -165,7 +174,8 @@ Abschirmung:
 - Die Datenschleuse hat keine eigene Datenbank und keine Verwaltungs-Oberfläche. Ihr Zwischenstand liegt verschlüsselt im Arbeitsspeicher und ist nach einem Neustart weg.
 - Beide Container laufen ohne Root-Rechte, ohne Linux-Fähigkeiten, mit `no-new-privileges` und schreibgeschütztem Dateisystem (beschreibbar ist nur ein kleiner Bereich im Arbeitsspeicher), mit Speichergrenze, Healthcheck und Neustart nach einem Absturz.
 - Gebaut wird aus einem festen Commit der Datenschleuse und festen Basis-Images (per Prüfsumme); das Sprachmodell wird beim Bau mit Prüfsumme geladen.
-- Die Konfiguration erzeugt `pnpm schleuse:config` (`scripts/schleuse-config.mjs`). Gleiche Werte ergeben immer dieselbe Datei; sie verweist auf Schlüssel nur über den Namen einer Umgebungsvariable.
+- Die Konfiguration erzeugt im Stack der Dienst `schleuse-config`, von Hand `pnpm schleuse:config` — beides dasselbe Skript (`scripts/schleuse-config.mjs`). Gleiche Werte ergeben immer dieselbe Datei; sie verweist auf Schlüssel nur über den Namen einer Umgebungsvariable.
+- Lehnt die Erzeugung einen Wert ab, steht er in der Meldung nur gekürzt (die ersten 16 Zeichen und die Länge, z. B. „`sk-or-v1-a1b2c3d…` (57 Zeichen)“). Wer versehentlich einen Schlüssel in eine der Variablen schreibt, findet ihn so nicht im Log des Dienstes wieder; ein Tippfehler in einem erlaubten Wert bleibt vollständig zu sehen.
 
 **Wo der Schlüssel deines Anbieters liegt:** Im Standard `SCHLEUSE_SCHLUESSEL_WEG=anfrage` nur an einer Stelle, verschlüsselt in der Datenbank von PaiBot. Wechselst du ihn beim Anbieter, trägst du ihn nur in PaiBot neu ein. Ehrlich dazu: Der Schlüssel **durchläuft die Datenschleuse im Arbeitsspeicher**, denn sie leitet die Anfrage damit an den Anbieter weiter. Gemessen mit der eingesetzten Version: Hat sie einen Schlüssel einmal bekommen, hält sie ihn im Arbeitsspeicher, bis sie neu startet. Auf die Festplatte schreibt sie ihn nicht, und in `deploy/.env` steht er nicht.
 
@@ -180,24 +190,24 @@ Mit dem Rückfall `SCHLEUSE_SCHLUESSEL_WEG=umgebung` liegt er an zwei Stellen: v
 - **Dateien und Bilder:** Bilder und Dateien als Anhang werden nicht geprüft, sondern blockiert. Die Anfrage geht dann gar nicht raus.
 - Was nach dem Zurücktauschen in PaiBot gespeichert wird, ist der Klartext (Unterhaltungen in deiner Datenbank).
 - Der Zustand auf der Seite „Datenschleuse“ ist so alt wie die letzte Prüfung des Workers, also höchstens etwa 30 Sekunden, solange er läuft. Läuft der Worker nicht, bleibt der letzte Stand stehen; nach fünf Minuten steht dort „Worker meldet sich nicht“.
-- Hat der Worker noch nie gemeldet (zum Beispiel direkt nach der ersten Installation), gilt die Datenschleuse als „nicht eingerichtet“. Die Einrichtung von PaiBot liest „eingerichtet“ noch aus `SCHLEUSE_URL` in der Umgebung der Web-App; mit Compose zeigt sie deshalb „nicht eingerichtet“. Den Standard stellst du danach auf der Seite „Datenschleuse“ um.
-- `SCHLEUSE_SCHLUESSEL_WEG` muss für Worker und Konfiguration gleich sein. Beide lesen ihn aus `deploy/.env`; nach einer Änderung `pnpm schleuse:config --env-datei deploy/.env` und `up -d` ausführen.
+- Hat der Worker noch nie gemeldet (zum Beispiel direkt nach der ersten Installation), gilt die Datenschleuse als „nicht eingerichtet“ — auf der Seite und in der Einrichtung von PaiBot, die denselben Zustand liest. Im Betrieb hat nämlich nur der Worker einen Weg zur Datenschleuse; erst seine erste Meldung, höchstens eine halbe Minute nach dem Start, macht daraus „eingerichtet“. Nur in der Entwicklung, wo `SCHLEUSE_URL` auch in der Umgebung der Web-App steht, gilt sie schon vorher als eingerichtet. Den Standard stellst du danach auf der Seite „Datenschleuse“ um.
+- `SCHLEUSE_SCHLUESSEL_WEG` muss für Worker und Konfiguration gleich sein. Beide lesen ihn aus `deploy/.env`; nach einer Änderung genügt `up -d` (mit Coolify: ein neues Deploy), weil der Dienst `schleuse-config` die Konfiguration dabei neu erzeugt.
 - Ein Neustart der Datenschleuse löscht ihren Zwischenstand; laufende Unterhaltungen beginnen bei der Verallgemeinerung von vorn.
 
 ## Fehlerbehebung
 
-| Beobachtung                                                                   | Ursache                                                                                                                                                                    | Was tun                                                                                                                                  |
-| ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `datenschleuse` startet ständig neu, Log: „Start abgebrochen: SCHLEUSE_KEY …“ | Schlüssel fehlt oder ist zu kurz                                                                                                                                           | `SCHLEUSE_KEY=sk-$(openssl rand -hex 32)` in `deploy/.env`, neu starten                                                                  |
-| Log: „Start abgebrochen: deploy/schleuse/config.yaml fehlt“                   | Konfiguration nicht erzeugt (Docker legt dann einen leeren Ordner an)                                                                                                      | Ordner `deploy/schleuse/config.yaml` löschen, `pnpm schleuse:config --env-datei deploy/.env`, neu starten                                |
-| Log: „Start abgebrochen: SCHLEUSE_ANBIETER_SCHLUESSEL fehlt“                  | Konfiguration für den Weg `umgebung`, aber kein Anbieter-Schlüssel                                                                                                         | `SCHLEUSE_SCHLUESSEL_WEG=anfrage` (Standard), `pnpm schleuse:config --env-datei deploy/.env`, neu starten; oder Schlüssel eintragen      |
-| Chat oder Seite: „Schlüssel passt nicht“                                      | Worker und Datenschleuse haben verschiedene `SCHLEUSE_KEY`                                                                                                                 | `SCHLEUSE_KEY` in `deploy/.env` prüfen, Worker und Datenschleuse neu starten                                                             |
-| Fehler „Schlüssel ungültig“ nur mit Datenschleuse                             | Der Anbieter lehnt seinen Schlüssel ab                                                                                                                                     | Schlüssel des Anbieters in PaiBot unter „Modell und Anbieter“ prüfen                                                                     |
-| Seite „Datenschleuse“: „Worker meldet sich nicht“                             | Der Worker läuft nicht oder erreicht die Datenbank nicht                                                                                                                   | `docker compose … ps` und `docker compose … logs worker` lesen                                                                           |
-| Seite „Datenschleuse“ bleibt „nicht eingerichtet“, obwohl sie läuft           | `SCHLEUSE_URL` fehlt beim Worker, oder der Worker hat seit dem Neustart noch nicht gemeldet                                                                                | `SCHLEUSE_URL` in `deploy/.env` prüfen, `up -d`, nach einer halben Minute die Seite neu laden                                            |
-| Log der Datenschleuse: „Missing credentials“                                  | Weg `anfrage` in der Konfiguration, aber der Worker schickt keinen Schlüssel (`SCHLEUSE_SCHLUESSEL_WEG=umgebung` beim Worker, oder in PaiBot fehlt der Anbieter-Schlüssel) | `SCHLEUSE_SCHLUESSEL_WEG` überall gleich setzen; Schlüssel des Anbieters in PaiBot eintragen                                             |
-| `schleuse-analyzer` wird nicht `healthy`                                      | Sprachmodell lädt noch, Speichergrenze zu klein oder Modell passt nicht zum Image                                                                                          | Log lesen; bei `de_core_news_lg` `SCHLEUSE_ANALYZER_SPEICHER=1536m`; nach Wechsel des Modells `pnpm schleuse:config` und `up -d --build` |
-| `datenschleuse` steht länger als drei Minuten auf `starting`                  | Proxy-Start (MCP-Typen-Aufbau) braucht auf einem schwachen oder stark ausgelasteten Server länger als üblich                                                               | `docker compose … logs datenschleuse` lesen; läuft dort noch etwas, abwarten; sonst `docker compose … restart datenschleuse`             |
-| `pnpm schleuse:config` bricht ab                                              | Wert unzulässig (z. B. http-Adresse, `de_core_news_sm`)                                                                                                                    | die Meldung nennt den Wert und die erlaubten Möglichkeiten                                                                               |
-| Worker bricht beim Start ab: „SCHLEUSE_KEY fehlt.“                            | `SCHLEUSE_URL` gesetzt, Schlüssel nicht                                                                                                                                    | `SCHLEUSE_KEY` eintragen oder `SCHLEUSE_URL` wieder auskommentieren                                                                      |
-| Antworten bleiben mit Datenschleuse aus                                       | Anfrage blockiert oder Datenschleuse nicht erreichbar; PaiBot geht dann nie direkt                                                                                         | `docker compose … logs datenschleuse` lesen; Schritt 5 und 6 wiederholen                                                                 |
+| Beobachtung                                                                        | Ursache                                                                                                                                                                    | Was tun                                                                                                                                                 |
+| ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `datenschleuse` startet ständig neu, Log: „Start abgebrochen: SCHLEUSE_KEY …“      | Schlüssel fehlt oder ist zu kurz                                                                                                                                           | `SCHLEUSE_KEY=sk-$(openssl rand -hex 32)` in `deploy/.env`, neu starten                                                                                 |
+| Log: „Start abgebrochen: Die Konfiguration der Datenschleuse fehlt …“              | Der Dienst `schleuse-config` ist nicht mit Erfolg durchgelaufen, deshalb fehlt die erzeugte Konfiguration                                                                  | `docker compose … logs schleuse-config` lesen, den gemeldeten Wert in `deploy/.env` bzw. in Coolify richtigstellen, `up -d` (mit Coolify: neu deployen) |
+| Log: „Start abgebrochen: SCHLEUSE_ANBIETER_SCHLUESSEL fehlt“                       | Konfiguration für den Weg `umgebung`, aber kein Anbieter-Schlüssel                                                                                                         | `SCHLEUSE_SCHLUESSEL_WEG=anfrage` (Standard) setzen oder den Schlüssel eintragen, dann `up -d`                                                          |
+| Chat oder Seite: „Schlüssel passt nicht“                                           | Worker und Datenschleuse haben verschiedene `SCHLEUSE_KEY`                                                                                                                 | `SCHLEUSE_KEY` in `deploy/.env` prüfen, Worker und Datenschleuse neu starten                                                                            |
+| Fehler „Schlüssel ungültig“ nur mit Datenschleuse                                  | Der Anbieter lehnt seinen Schlüssel ab                                                                                                                                     | Schlüssel des Anbieters in PaiBot unter „Modell und Anbieter“ prüfen                                                                                    |
+| Seite „Datenschleuse“: „Worker meldet sich nicht“                                  | Der Worker läuft nicht oder erreicht die Datenbank nicht                                                                                                                   | `docker compose … ps` und `docker compose … logs worker` lesen                                                                                          |
+| Seite „Datenschleuse“ bleibt „nicht eingerichtet“, obwohl sie läuft                | `SCHLEUSE_URL` fehlt beim Worker, oder der Worker hat seit dem Neustart noch nicht gemeldet                                                                                | `SCHLEUSE_URL` in `deploy/.env` prüfen, `up -d`, nach einer halben Minute die Seite neu laden                                                           |
+| Log der Datenschleuse: „Missing credentials“                                       | Weg `anfrage` in der Konfiguration, aber der Worker schickt keinen Schlüssel (`SCHLEUSE_SCHLUESSEL_WEG=umgebung` beim Worker, oder in PaiBot fehlt der Anbieter-Schlüssel) | `SCHLEUSE_SCHLUESSEL_WEG` überall gleich setzen; Schlüssel des Anbieters in PaiBot eintragen                                                            |
+| `schleuse-analyzer` wird nicht `healthy`                                           | Sprachmodell lädt noch, Speichergrenze zu klein oder Modell passt nicht zum Image                                                                                          | Log lesen; bei `de_core_news_lg` `SCHLEUSE_ANALYZER_SPEICHER=1536m`; nach Wechsel des Modells `up -d --build`                                           |
+| `datenschleuse` steht länger als drei Minuten auf `starting`                       | Proxy-Start (MCP-Typen-Aufbau) braucht auf einem schwachen oder stark ausgelasteten Server länger als üblich                                                               | `docker compose … logs datenschleuse` lesen; läuft dort noch etwas, abwarten; sonst `docker compose … restart datenschleuse`                            |
+| Die Konfiguration bricht ab (Dienst `schleuse-config` oder `pnpm schleuse:config`) | Wert unzulässig (z. B. http-Adresse, `de_core_news_sm`)                                                                                                                    | die Meldung nennt den Wert (über 16 Zeichen nur die ersten 16 und die Länge) und die erlaubten Möglichkeiten                                            |
+| Worker bricht beim Start ab: „SCHLEUSE_KEY fehlt.“                                 | `SCHLEUSE_URL` gesetzt, Schlüssel nicht                                                                                                                                    | `SCHLEUSE_KEY` eintragen oder `SCHLEUSE_URL` wieder auskommentieren                                                                                     |
+| Antworten bleiben mit Datenschleuse aus                                            | Anfrage blockiert oder Datenschleuse nicht erreichbar; PaiBot geht dann nie direkt                                                                                         | `docker compose … logs datenschleuse` lesen; Schritt 5 und 6 wiederholen                                                                                |

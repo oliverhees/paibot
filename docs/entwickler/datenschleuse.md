@@ -24,19 +24,19 @@ Belegte Entscheidungen im Code:
 
 ## Aufbau
 
-| Datei                                           | Aufgabe                                                                                                                                      |
-| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/llm/src/schleuse.ts`                  | Einstellungen aus der Umgebung (`SCHLEUSE_ENV`: `SCHLEUSE_URL`, `SCHLEUSE_KEY`, `SCHLEUSE_SCHLUESSEL_WEG`), Erreichbarkeit (`probeSchleuse`) |
-| `packages/llm/src/route.ts`                     | Modus auflösen (`resolveSchleuseMode`) und Weg bestimmen (`resolveRoute`)                                                                    |
-| `packages/llm/src/schleuse-zugang.ts`           | `fetch` des Modell-Zugangs auf dem Weg über die Datenschleuse (`createSchleuseFetch`)                                                        |
-| `packages/llm/src/errors.ts`                    | Fehlerantworten der Datenschleuse auf feste Codes (`schleuseFailureCode`)                                                                    |
-| `packages/agents/src/run/kontext.ts`            | Weg je Lauf (`chooseRoute`), Zustand lesen (`readSchleuseStatus`)                                                                            |
-| `apps/worker/src/schleuse-meldung.ts`           | Zustand beim Start und danach in festen Abständen prüfen und melden                                                                          |
-| `packages/db/src/repo/schleuse.ts`              | `report` (Worker), `get` (Web-App)                                                                                                           |
-| `apps/web/src/lib/schleuse/schleuse.ts`         | eingerichtet ja/nein, letzte geschützte Anfrage aus den Belegen, Standard umschalten                                                         |
-| `apps/web/src/lib/chat/aktionen.ts`             | Schalter je Unterhaltung (`unterhaltungSchleuse`)                                                                                            |
-| `apps/web/src/app/(app)/datenschleuse/page.tsx` | Seite „Datenschleuse“                                                                                                                        |
-| `scripts/schleuse-config.mjs`                   | `pnpm schleuse:config`: Konfiguration der Datenschleuse erzeugen                                                                             |
+| Datei                                           | Aufgabe                                                                                                                                          |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `packages/llm/src/schleuse.ts`                  | Einstellungen aus der Umgebung (`SCHLEUSE_ENV`: `SCHLEUSE_URL`, `SCHLEUSE_KEY`, `SCHLEUSE_SCHLUESSEL_WEG`), Erreichbarkeit (`probeSchleuse`)     |
+| `packages/llm/src/route.ts`                     | Modus auflösen (`resolveSchleuseMode`) und Weg bestimmen (`resolveRoute`)                                                                        |
+| `packages/llm/src/schleuse-zugang.ts`           | `fetch` des Modell-Zugangs auf dem Weg über die Datenschleuse (`createSchleuseFetch`)                                                            |
+| `packages/llm/src/errors.ts`                    | Fehlerantworten der Datenschleuse auf feste Codes (`schleuseFailureCode`)                                                                        |
+| `packages/agents/src/run/kontext.ts`            | Weg je Lauf (`chooseRoute`), Zustand lesen (`readSchleuseStatus`)                                                                                |
+| `apps/worker/src/schleuse-meldung.ts`           | Zustand beim Start und danach in festen Abständen prüfen und melden                                                                              |
+| `packages/db/src/repo/schleuse.ts`              | `report` (Worker), `get` (Web-App)                                                                                                               |
+| `apps/web/src/lib/schleuse/schleuse.ts`         | eingerichtet ja/nein, letzte geschützte Anfrage aus den Belegen, Standard umschalten                                                             |
+| `apps/web/src/lib/chat/aktionen.ts`             | Schalter je Unterhaltung (`unterhaltungSchleuse`)                                                                                                |
+| `apps/web/src/app/(app)/datenschleuse/page.tsx` | Seite „Datenschleuse“                                                                                                                            |
+| `scripts/schleuse-config.mjs`                   | `pnpm schleuse:config` und Rolle `schleuse-config` im Image: Konfiguration der Datenschleuse erzeugen (`erzeugeSchleuseKonfig`, `pruefePflicht`) |
 
 Datenfluss einer geschützten Anfrage:
 
@@ -64,7 +64,7 @@ Migration: `packages/db/drizzle/0007_schleuse_zustand.sql`. Eine Meldung, die me
 | Route    | `PUT /api/unterhaltungen/:id/schleuse`                                              | `apps/web/src/app/api/unterhaltungen/[id]/schleuse/route.ts` |
 | Aktion   | `schleuse.umschalten` (Fakten `scope`, `mode`, `previousMode`, `schleuseInstalled`) | `packages/shared/src/actions.ts`                             |
 | Ereignis | `schleuse.blockiert`                                                                | `packages/shared/src/events.ts`                              |
-| Befehl   | `pnpm schleuse:config`                                                              | `scripts/schleuse-config.mjs`                                |
+| Befehl   | `pnpm schleuse:config` (auch als Rolle `PAIBOT_ROLE=schleuse-config`)               | `scripts/schleuse-config.mjs`                                |
 
 ## Sicherheit
 
@@ -76,16 +76,17 @@ Migration: `packages/db/drizzle/0007_schleuse_zustand.sql`. Eine Meldung, die me
 
 ## Tests
 
-| Test                                                   | Prüft                                                                     |
-| ------------------------------------------------------ | ------------------------------------------------------------------------- |
-| `apps/web/src/lib/schleuse/schleuse.test.ts`           | Zustand, Standard über das Tor (V-04), letzte geschützte Anfrage          |
-| `packages/db/src/repo/schleuse.test.ts`                | Meldung des Workers, Lesen der Web-App, auch mit App-Rolle gegen Postgres |
-| `apps/worker/src/schleuse-meldung.test.ts`             | Prüfen beim Start und regelmäßig, Melden in die Datenbank                 |
-| `packages/llm/src/schleuse-zugang.test.ts`             | Schlüssel je Anfrage, Abbildung der Fehlerantworten                       |
-| `packages/llm/src/route-schleuse-errors.test.ts`       | Weg, Datenschleuse, Fehler                                                |
-| `tools/durchstich/src/schleuse-vertrag.test.ts`        | gegen eine laufende Datenschleuse (nur mit `PAIBOT_TEST_SCHLEUSE_URL`)    |
-| `tools/lint-regeln/src/schleuse-config.test.ts`        | `pnpm schleuse:config` erzeugt eine gültige, geheimnisfreie Konfiguration |
-| `tools/lint-regeln/src/kein-schleuse-festwert.test.ts` | kein Festwert `on`/`off` in den Seiten der Web-App und in `packages/ui`   |
+| Test                                                   | Prüft                                                                                                                                                                               |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/web/src/lib/schleuse/schleuse.test.ts`           | Zustand, Standard über das Tor (V-04), letzte geschützte Anfrage                                                                                                                    |
+| `packages/db/src/repo/schleuse.test.ts`                | Meldung des Workers, Lesen der Web-App, auch mit App-Rolle gegen Postgres                                                                                                           |
+| `apps/worker/src/schleuse-meldung.test.ts`             | Prüfen beim Start und regelmäßig, Melden in die Datenbank                                                                                                                           |
+| `packages/llm/src/schleuse-zugang.test.ts`             | Schlüssel je Anfrage, Abbildung der Fehlerantworten                                                                                                                                 |
+| `packages/llm/src/route-schleuse-errors.test.ts`       | Weg, Datenschleuse, Fehler                                                                                                                                                          |
+| `tools/durchstich/src/schleuse-vertrag.test.ts`        | gegen eine laufende Datenschleuse (nur mit `PAIBOT_TEST_SCHLEUSE_URL`)                                                                                                              |
+| `tools/lint-regeln/src/schleuse-config.test.ts`        | `pnpm schleuse:config` erzeugt eine gültige, geheimnisfreie Konfiguration; `--pflicht` bricht ohne `SCHLEUSE_URL` ab; der Dienst `schleuse-config` genügt mit den Coolify-Variablen |
+| `apps/web/src/app/(app)/datenschleuse/seite.test.ts`   | die Seite zeigt im Zustand „nicht eingerichtet“ beide Wege (Coolify, Docker Compose)                                                                                                |
+| `tools/lint-regeln/src/kein-schleuse-festwert.test.ts` | kein Festwert `on`/`off` in den Seiten der Web-App und in `packages/ui`                                                                                                             |
 
 Ausführen:
 

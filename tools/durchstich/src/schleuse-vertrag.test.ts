@@ -20,9 +20,11 @@
 //                                           SCHLEUSE_ANBIETER_SCHLUESSEL liest
 //   PAIBOT_TEST_SCHLEUSE_OHNE_ANALYZER_URL  optional: zweite Datenschleuse, deren Erkennung nicht läuft
 //
-// Die Datenschleuse muss mit `pnpm schleuse:config` für den Test-Anbieter konfiguriert sein
-// (SCHLEUSE_ANBIETER=eurouter=<url des Test-Anbieters>/v1, SCHLEUSE_ERLAUBE_HTTP=1): Der Test-Anbieter
-// steht dort an der Stelle der Vorlage `eurouter`.
+// Die Datenschleuse muss für den Test-Anbieter konfiguriert sein. Dafür sorgt der Test-Zusatz
+// deploy/docker-compose.schleuse-test.yml: Er setzt beim Dienst schleuse-config
+// SCHLEUSE_ANBIETER=eurouter=http://fake-provider:8080/v1 und SCHLEUSE_ERLAUBE_HTTP=1, aus denen
+// dieser Dienst die Konfiguration beim Start erzeugt. Der Test-Anbieter steht dort an der Stelle
+// der Vorlage `eurouter`; eigene Werte in deploy/.env haben Vorrang.
 
 import { randomBytes } from "node:crypto";
 import { inspect } from "node:util";

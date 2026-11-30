@@ -762,10 +762,18 @@ export const de = {
     "Die Datenschleuse ist auf diesem Server eingerichtet. Ob sie gerade läuft, prüft der Worker vor jeder geschützten Anfrage.",
   "datenschleuse.anleitung.titel": "So schaltest du die Datenschleuse zu",
   "datenschleuse.anleitung.text":
-    "Die Datenschleuse ist ein eigener Dienst auf deinem Server. Du schaltest sie einmal in der Installation zu:",
-  "datenschleuse.anleitung.schritte": [
-    "Öffne auf dem Server die Datei deploy/.env und entferne das # vor COMPOSE_PROFILES=schleuse und vor SCHLEUSE_URL=http://datenschleuse:4000/v1.",
-    "Erzeuge die Konfiguration der Datenschleuse mit: pnpm schleuse:config --env-datei deploy/.env",
+    "Die Datenschleuse ist ein eigener Dienst auf deinem Server. Du schaltest sie einmal zu, mit vier Werten in der Umgebung. Konfigurations-Dateien trägst du nirgends ein: PaiBot erzeugt sie beim Start aus diesen Werten. Nimm den Weg, mit dem du PaiBot betreibst.",
+  "datenschleuse.anleitung.schluessel":
+    "Die beiden Schlüssel erzeugst du einmal, beide gehören nur dir: echo \"sk-$(openssl rand -hex 32)\" für SCHLEUSE_KEY und openssl rand -base64 32 | tr '+/' '-_' für SCHLEUSE_STATE_KEY.",
+  "datenschleuse.anleitung.coolify.titel": "Installation mit Coolify",
+  "datenschleuse.anleitung.coolify.schritte": [
+    "Setze bei der Anwendung unter „Environment Variables“ vier Werte: COMPOSE_PROFILES=schleuse, SCHLEUSE_URL=http://datenschleuse:4000/v1, SCHLEUSE_KEY und SCHLEUSE_STATE_KEY.",
+    "Deploye neu. Beim ersten Mal werden zwei Images gebaut, das dauert einige Minuten.",
+    "Lade diese Seite neu. Nach dem Start braucht die Datenschleuse bis zu drei Minuten, bis sie bereit ist.",
+  ],
+  "datenschleuse.anleitung.compose.titel": "Installation mit Docker Compose",
+  "datenschleuse.anleitung.compose.schritte": [
+    "Öffne auf dem Server die Datei deploy/.env und entferne das # vor COMPOSE_PROFILES=schleuse und vor SCHLEUSE_URL=http://datenschleuse:4000/v1. SCHLEUSE_KEY und SCHLEUSE_STATE_KEY stehen schon darin, wenn die Datei von sh deploy/env-erzeugen.sh kommt.",
     "Starte PaiBot neu: docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build",
     "Lade diese Seite neu. Steht oben „eingerichtet“, kannst du den Standard umstellen.",
   ],
@@ -789,7 +797,7 @@ export const de = {
   "datenschleuse.zustand.nicht_erreichbar":
     "Die Datenschleuse ist eingerichtet, antwortet aber nicht.",
   "datenschleuse.zustand.nicht_erreichbar.ausweg":
-    "Prüf mit „docker compose ps“, ob datenschleuse und schleuse-analyzer laufen, und starte sie bei Bedarf neu.",
+    "Kurz nach einem Start oder einem neuen Deploy ist das normal: Die Datenschleuse braucht bis zu drei Minuten, bis sie bereit ist. Bleibt es dabei, prüf, ob die Dienste datenschleuse und schleuse-analyzer laufen, und lies ihr Log.",
   "datenschleuse.zustand.schluessel_falsch":
     "Die Datenschleuse nimmt den Schlüssel von PaiBot (SCHLEUSE_KEY) nicht an.",
   "datenschleuse.zustand.schluessel_falsch.ausweg":

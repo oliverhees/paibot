@@ -18,6 +18,12 @@
 //   pnpm schleuse:config --ausgabe <ordner>           schreibt in einen anderen Ordner
 //   pnpm schleuse:config --zeigen                     gibt beide Dateien nur aus (nichts schreiben)
 //   pnpm schleuse:config --pruefen                    Exit-Code 1, wenn die Dateien nicht aktuell sind
+//   pnpm schleuse:config --pflicht                    bricht vorher ab, wenn SCHLEUSE_URL fehlt
+//
+// Im Stack läuft derselbe Befehl als Einmal-Dienst `schleuse-config` (Profil `schleuse`, Rolle
+// PAIBOT_ROLE=schleuse-config) und schreibt beide Dateien in das Volume `schleuse-konfig`, aus dem
+// die Datenschleuse und die Erkennung sie nur lesen. Deshalb braucht niemand auf dem Server oder
+// in Coolify eine Konfig-Datei von Hand: Umgebungsvariablen setzen und neu starten genügt.
 //
 // Werte (Umgebung vor Datei, wie bei Docker Compose):
 //   SCHLEUSE_ANBIETER         <schlüssel>=<basis-url>, mehrere mit Komma getrennt
@@ -99,6 +105,19 @@ function wert(env, name, standard) {
   return getrimmt === "" ? standard : getrimmt;
 }
 
+/**
+ * Kürzt einen abgelehnten Wert für die Abbruch-Meldung. Die Meldung landet im Log des Dienstes
+ * `schleuse-config`, und in einer Umgebungsvariablen kann versehentlich ein Geheimnis stehen (ein
+ * Anbieter-Schlüssel in `SCHLEUSE_ANBIETER`). Deshalb stehen dort nur die ersten Zeichen und die
+ * Länge: ein Tippfehler bleibt erkennbar, ein Schlüssel nicht rekonstruierbar. Die Grenze liegt
+ * über den erlaubten Werten (`de_core_news_lg` hat 15 Zeichen), damit ein Tippfehler darin
+ * vollständig in der Meldung steht.
+ */
+export function kuerzeWert(roh, laenge = 16) {
+  const text = String(roh);
+  return text.length <= laenge ? text : `${text.slice(0, laenge)}… (${text.length} Zeichen)`;
+}
+
 function istLinkLokal(host) {
   if (/^169\.254\.\d{1,3}\.\d{1,3}$/.test(host)) return true;
   return /^fe[89ab][0-9a-f]:/i.test(host);
@@ -110,7 +129,7 @@ export function pruefeAnbieterUrl(roh, { erlaubeHttp = false } = {}) {
   try {
     url = new URL(roh);
   } catch {
-    throw new SchleuseKonfigFehler(`Die Adresse „${roh}“ ist keine gültige URL.`);
+    throw new SchleuseKonfigFehler(`Die Adresse „${kuerzeWert(roh)}“ ist keine gültige URL.`);
   }
   if (url.protocol !== "https:" && !(erlaubeHttp && url.protocol === "http:")) {
     throw new SchleuseKonfigFehler(
@@ -149,14 +168,14 @@ export function leseAnbieter(roh, optionen) {
     const gleich = eintrag.indexOf("=");
     if (gleich <= 0) {
       throw new SchleuseKonfigFehler(
-        `SCHLEUSE_ANBIETER: „${eintrag}“ hat nicht die Form <schlüssel>=<basis-url>.`,
+        `SCHLEUSE_ANBIETER: „${kuerzeWert(eintrag)}“ hat nicht die Form <schlüssel>=<basis-url>.`,
       );
     }
     const schluessel = eintrag.slice(0, gleich).trim();
     const url = eintrag.slice(gleich + 1).trim();
     if (!ANBIETER_SCHLUESSEL_MUSTER.test(schluessel)) {
       throw new SchleuseKonfigFehler(
-        `SCHLEUSE_ANBIETER: „${schluessel}“ ist kein gültiger Anbieter-Schlüssel (Kleinbuchstaben, Ziffern, - und _).`,
+        `SCHLEUSE_ANBIETER: „${kuerzeWert(schluessel)}“ ist kein gültiger Anbieter-Schlüssel (Kleinbuchstaben, Ziffern, - und _).`,
       );
     }
     if (gesehen.has(schluessel)) {
@@ -173,7 +192,7 @@ function auswahl(env, name, erlaubt, standard, hinweis = "") {
   const gewaehlt = wert(env, name, standard);
   if (!erlaubt.includes(gewaehlt)) {
     throw new SchleuseKonfigFehler(
-      `${name}: „${gewaehlt}“ ist nicht erlaubt. Möglich: ${erlaubt.join(", ")}.${hinweis}`,
+      `${name}: „${kuerzeWert(gewaehlt)}“ ist nicht erlaubt. Möglich: ${erlaubt.join(", ")}.${hinweis}`,
     );
   }
   return gewaehlt;
@@ -188,6 +207,22 @@ const KOPF = [
   "# Konfiguration der Datenschleuse für PaiBot, erzeugt mit `pnpm schleuse:config`.",
   "# Nicht von Hand ändern, sondern neu erzeugen. Enthält keine Geheimnisse.",
 ];
+
+/**
+ * Werte, ohne die der Stack die Datenschleuse nicht betreiben kann. Fehlt einer, bricht der Start
+ * ab, statt mit halber Einrichtung weiterzulaufen (`--pflicht`, im Stack der Dienst
+ * `schleuse-config`). `SCHLEUSE_KEY` und `SCHLEUSE_STATE_KEY` prüft die Datenschleuse selbst beim
+ * Start; sie kommen bewusst nicht in diesen Dienst, der keine Geheimnisse braucht.
+ */
+export function pruefePflicht(env = {}) {
+  if (wert(env, "SCHLEUSE_URL", "") === "") {
+    throw new SchleuseKonfigFehler(
+      "SCHLEUSE_URL fehlt. Setze SCHLEUSE_URL=http://datenschleuse:4000/v1 " +
+        "(Coolify: unter „Environment Variables“, dann neu deployen; " +
+        "Docker Compose: in deploy/.env das # vor der Zeile entfernen).",
+    );
+  }
+}
 
 /**
  * Baut beide Dateien aus den Werten der Umgebung. Rein und deterministisch.
@@ -272,10 +307,12 @@ function main(args) {
   let ausgabe = STANDARD_AUSGABE;
   let zeigen = false;
   let pruefen = false;
+  let pflicht = false;
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
     if (arg === "--zeigen") zeigen = true;
     else if (arg === "--pruefen") pruefen = true;
+    else if (arg === "--pflicht") pflicht = true;
     else if (arg === "--env-datei" || arg === "--ausgabe") {
       const naechstes = args[i + 1];
       if (!naechstes) abbruch(`Nach ${arg} fehlt der Pfad.`, 2);
@@ -301,9 +338,10 @@ function main(args) {
 
   let ergebnis;
   try {
+    if (pflicht) pruefePflicht(env);
     ergebnis = erzeugeSchleuseKonfig(env);
   } catch (error) {
-    if (error instanceof SchleuseKonfigFehler) abbruch(`Abbruch: ${error.message}`);
+    if (error instanceof SchleuseKonfigFehler) abbruch(`Start abgebrochen: ${error.message}`);
     throw error;
   }
 
