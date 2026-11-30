@@ -38,6 +38,7 @@ import {
   entwurfDerSeite,
   geprueftMitAbdruck,
   inhaltMitAuswahl,
+  leererNameFehler,
 } from "../../../lib/team/entwurf/vorschau";
 import { TEAM_PFADE } from "../../../lib/teams/pfade";
 import styles from "./entwurf.module.css";
@@ -248,7 +249,14 @@ export function TeamEntwurfSeite({ daten }: { daten: EntwurfSeiteDaten }) {
       inhaltMitAuswahl(eintrag.inhalt, auswahl.bots, auswahl.teamName),
     );
     if (!ergebnis.ok) {
-      setFehler(t("teams.entwurf.inhalt_ungueltig", { stelle: ergebnis.stelle }));
+      const leererName = leererNameFehler(ergebnis);
+      setFehler(
+        leererName === "team"
+          ? t("teams.entwurf.team_name_leer")
+          : leererName === "bot"
+            ? t("bot.name.leer")
+            : t("teams.entwurf.inhalt_ungueltig", { stelle: ergebnis.stelle }),
+      );
       return;
     }
     const abweichungen = abweichungenAus(eintrag.inhalt, auswahl.bots, auswahl.teamName);

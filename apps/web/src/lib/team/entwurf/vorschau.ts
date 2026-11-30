@@ -11,7 +11,7 @@
 
 import type { TeamDraftApplyInput } from "@paibot/shared/eingaben";
 import type { EntwurfAuswahlBot } from "@paibot/ui";
-import { entwurfAbdruck, pruefeEntwurf, type TeamEntwurf } from "./format";
+import { type EntwurfFehlerCode, entwurfAbdruck, pruefeEntwurf, type TeamEntwurf } from "./format";
 
 /**
  * Die vier Abweichungen, die die Vorschau am Entwurf zulässt: Bots weglassen, Anweisung ändern,
@@ -117,10 +117,10 @@ export function inhaltMitAuswahl(
   return gesetzt.ok ? gesetzt.inhalt : inhalt;
 }
 
-/** Geprüft und mit Abdruck, oder die Stelle, an der es nicht passt. */
+/** Geprüft und mit Abdruck, oder die Stelle und der Grund, an der es nicht passt. */
 export type VorschauErgebnis =
   | { ok: true; inhalt: TeamEntwurf; abdruck: string }
-  | { ok: false; stelle: string };
+  | { ok: false; stelle: string; code: EntwurfFehlerCode };
 
 /**
  * Prüft den Inhalt der Vorschau und rechnet seinen Abdruck. Beides läuft im Browser mit demselben
@@ -128,15 +128,32 @@ export type VorschauErgebnis =
  *
  * Der **Abdruck gehört nicht in die Anfrage**: Die Seite schickt den Abdruck der gespeicherten
  * Zeile (`EntwurfAnsicht.abdruck`) und dazu ihre Abweichungen; was sie anlegt, bildet der Server
- * selbst. Gebraucht wird hier allein `ok`/`stelle` – die Vorab-Prüfung, die eine zu lange
+ * selbst. Gebraucht wird hier allein `ok`/`stelle`/`code` – die Vorab-Prüfung, die eine zu lange
  * Anweisung oder einen leeren Namen nennt, bevor eine Anfrage hinausgeht. Der Abdruck bleibt im
  * Ergebnis, weil die Funktion rein ist und ihre Tests ihn als Bindung an den Inhalt prüfen; er
  * wird auf dem Weg zum Server nicht benutzt.
  */
 export async function geprueftMitAbdruck(inhalt: TeamEntwurf): Promise<VorschauErgebnis> {
   const geprueft = await pruefeEntwurf(inhalt);
-  if (!geprueft.ok) return { ok: false, stelle: geprueft.fehler[0]?.pfad ?? "" };
+  if (!geprueft.ok) {
+    const erster = geprueft.fehler[0];
+    return { ok: false, stelle: erster?.pfad ?? "", code: erster?.code ?? "ungueltiger_wert" };
+  }
   return { ok: true, inhalt: geprueft.entwurf, abdruck: await entwurfAbdruck(geprueft.entwurf) };
+}
+
+/** Ein Namensfeld des Entwurfs: der Team-Name, die Leitung oder ein Bot. */
+const NAME_PFAD = /^(?:team\.name|team\.leitung\.name|bots\[\d+\]\.name)$/;
+
+/**
+ * Ist `ergebnis` ein leerer Team- oder Bot-Name, meldet dies, welcher von beiden es ist – dieselbe
+ * Prüfregel wie beim Anlegen von Hand (`bot.name.leer`), statt der technischen Stelle
+ * (`team.leitung.name` o. Ä.) aus `teams.entwurf.inhalt_ungueltig`. `undefined` für jeden anderen
+ * Fehler (z. B. eine zu lange Anweisung): Dafür bleibt die bisherige Meldung mit der Stelle.
+ */
+export function leererNameFehler(ergebnis: VorschauErgebnis): "team" | "bot" | undefined {
+  if (ergebnis.ok || ergebnis.code !== "leer" || !NAME_PFAD.test(ergebnis.stelle)) return undefined;
+  return ergebnis.stelle === "team.name" ? "team" : "bot";
 }
 
 /**

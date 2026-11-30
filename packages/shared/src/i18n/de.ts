@@ -2191,6 +2191,7 @@ export const de = {
   "teams.entwurf.vorlage_bots": "{anzahl} Bots",
   "teams.entwurf.inhalt_ungueltig":
     "Diese Änderung passt nicht ({stelle}). Setze den Wortlaut zurück oder kürze ihn.",
+  "teams.entwurf.team_name_leer": "Gib deinem Team einen Namen.",
   "teams.entwurf.name_vergeben": "Der Name „{name}“ ist schon vergeben.",
   "teams.entwurf.name_vergeben.ausweg": "Ändere den Namen und versuch es noch einmal.",
   "teams.entwurf.region": "Entwurf für das Team {name}",

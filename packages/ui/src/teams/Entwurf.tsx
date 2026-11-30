@@ -121,6 +121,10 @@ export function EntwurfVorschau(p: EntwurfVorschauProps) {
   const zeigeAbnahme =
     v.team.abnahme === "ich" ? t("teams.entwurf.abnahme_ich") : t("teams.entwurf.abnahme_leitung");
   const gesperrt = p.notAus || p.sendet === true;
+  // Dieselbe Prüfregel wie beim Anlegen von Hand: ein leerer Name sperrt den Knopf, statt dass der
+  // Server erst beim Anlegen mit einer Meldung ablehnt.
+  const einNameFehlt =
+    teamName.trim() === "" || v.bots.some((b) => gewaehlt.has(b.name) && namenVon(b).trim() === "");
   const vonPai = p.herkunft === "pai";
 
   return (
@@ -306,7 +310,7 @@ export function EntwurfVorschau(p: EntwurfVorschauProps) {
             <button
               type="button"
               className={`${styles.knopf} ${styles.haupt}`}
-              disabled={gesperrt || teamName.trim() === ""}
+              disabled={gesperrt || einNameFehlt}
               onClick={() => p.onAnlegen({ teamName, bots: auswahl() })}
             >
               <Sym name="haken" groesse={15} />
