@@ -107,7 +107,7 @@ export function TeamsAnsicht({ daten, start = "seitenleiste", startBot }: TeamsA
           status={entwurf}
           notAus={notAus}
           onAnlegen={(gewaehlte) => {
-            setNamen(new Set(gewaehlte.map((b) => b.name)));
+            setNamen(new Set(gewaehlte.bots.map((b) => b.name)));
             setEntwurf("angelegt");
           }}
           onRueckgaengig={() => setEntwurf("zurueck")}

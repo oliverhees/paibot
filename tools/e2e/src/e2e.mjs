@@ -1092,6 +1092,73 @@ async function main() {
     },
   );
 
+  // ---- Team aus Vorlage: zweimal dieselbe Vorlage – freie Namen, beide Teams bleiben ------------
+  await schritt(
+    "Team aus Vorlage: zweite Vorschau derselben Vorlage schlägt freie Namen vor",
+    seite,
+    async () => {
+      const vorher = await botNamen(seite, app);
+      await seite.goto(`${app}/team-entwurf`);
+      const wieder = seite.getByRole("button", { name: "Entwurf wieder öffnen", exact: true });
+      if ((await wieder.count()) > 0) await wieder.click();
+
+      // Erstes Team unverändert anlegen – trägt noch den Namen der Vorlage.
+      await seite.getByRole("button", { name: "Vorschau öffnen", exact: true }).first().click();
+      await seite.locator("[data-baustein='entwurf']").waitFor();
+      await seite.getByRole("button", { name: "Team anlegen", exact: true }).click();
+      await seite.locator("[data-baustein='entwurf-angelegt']").waitFor({ timeout: 60_000 });
+
+      // Zweite Vorschau derselben Vorlage: Team- und Leitungs-Name tragen schon die „2“ – der
+      // Entwurf, den der Server zurückgibt, trägt die vorgeschlagenen Namen bereits im Inhalt.
+      await seite.goto(`${app}/team-entwurf`);
+      await seite.getByRole("button", { name: "Vorschau öffnen", exact: true }).first().click();
+      const zweiteVorschau = seite.locator("[data-baustein='entwurf'][data-status='offen']");
+      await zweiteVorschau.waitFor();
+      const zweiterText = (await zweiteVorschau.textContent()) ?? "";
+      if (!zweiterText.includes(`Entwurf: Team ${VORLAGEN_TEAM} 2`)) {
+        throw new Error(
+          `Die zweite Vorschau schlägt keinen „${VORLAGEN_TEAM} 2“ vor: ${zweiterText}`,
+        );
+      }
+      if (!zweiterText.includes("Leitung: Redaktion 2")) {
+        throw new Error(
+          `Die Leitung der zweiten Vorschau heißt nicht „Redaktion 2“: ${zweiterText}`,
+        );
+      }
+
+      // Anlegen klappt trotz gleicher Vorlage: Beide Teams stehen danach in der Liste – als eigene
+      // Karten, nicht nur als Substring (die zweite Karte heißt „Content 2“ und enthielte sonst
+      // „Content“ auch).
+      await zweiteVorschau.getByRole("button", { name: "Team anlegen", exact: true }).click();
+      await seite.locator("[data-baustein='entwurf-angelegt']").waitFor({ timeout: 60_000 });
+      await seite.goto(`${app}/teams`);
+      const ersteKarte = seite
+        .getByRole("listitem")
+        .filter({ has: seite.getByText(VORLAGEN_TEAM, { exact: true }) });
+      const zweiteKarte = seite
+        .getByRole("listitem")
+        .filter({ has: seite.getByText(`${VORLAGEN_TEAM} 2`, { exact: true }) });
+      if ((await ersteKarte.count()) === 0) {
+        throw new Error(`Das erste Team „${VORLAGEN_TEAM}“ steht nicht in der Liste.`);
+      }
+      if ((await zweiteKarte.count()) === 0) {
+        throw new Error(`Das zweite Team „${VORLAGEN_TEAM} 2“ steht nicht in der Liste.`);
+      }
+
+      // Aufräumen: beide Teams über die Route zurücknehmen, wie bei den vorigen Schritten.
+      const entwuerfe =
+        (await (await seite.request.get(`${app}/api/team-entwuerfe`)).json()).daten?.entwuerfe ??
+        [];
+      for (const e of entwuerfe.filter((e) => e.status === "angelegt")) {
+        await rufOk(seite, "POST", `/api/team-entwuerfe/${e.id}/zuruecknehmen`);
+      }
+      const danach = await botNamen(seite, app);
+      if (JSON.stringify([...danach].sort()) !== JSON.stringify([...vorher].sort())) {
+        throw new Error(`Nach dem Aufräumen bleiben Bots übrig (${danach.join(", ")}).`);
+      }
+    },
+  );
+
   // ---- Mehrere Bots und Teams: anlegen, eigene Unterhaltung, pausieren, löschen ---------------
   await schritt(
     "Bots und Teams: zweiter Bot, eigene Unterhaltung, Pause, Löschen mit Rückfrage",

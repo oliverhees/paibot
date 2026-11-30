@@ -237,7 +237,12 @@ async function entwurfMitInhalt(
  */
 async function mitAbdruck(
   inhalt: TeamEntwurf,
-  abweichungen: { deselected?: string[]; instructions?: Record<string, string> } = {},
+  abweichungen: {
+    deselected?: string[];
+    instructions?: Record<string, string>;
+    teamName?: string;
+    names?: Record<string, string>;
+  } = {},
 ) {
   const geprueft = await pruefeEntwurf(inhalt);
   if (!geprueft.ok) throw new Error(`Inhalt ungültig: ${JSON.stringify(geprueft.fehler)}`);
@@ -370,6 +375,43 @@ describe("Vorlagen und Entwürfe lesen", () => {
     expect(zeile?.validUntil).toBeDefined();
     expect(await belegArten(s, ab)).toContain("team.entwurf_erstellen");
     expect((await lesen(s, entwurf.id)).status).toBe(200);
+  });
+
+  it("ein zweites Team aus derselben Vorlage bekommt freie Namen und lässt sich anlegen", async () => {
+    // Belegt die Ursache (PAIBOT-163): Ohne `freieNamenVorschlagen` in `teamEntwurfErstellen`
+    // schlägt die zweite Vorschau mit dem unveränderten Vorlagen-Namen fehl, weil „Content“ und
+    // „Redaktion“ dann schon vergeben sind (`ersterVergebenerName`, Tor-Vorbedingung V-29).
+    const s = await eingerichtet();
+    const erster = await offenerEntwurf(s);
+    expect((await anlegen(s, erster.id, await mitAbdruck(erster.inhalt))).status).toBe(201);
+
+    const zweiter = await offenerEntwurf(s);
+    expect(zweiter.inhalt.team.name).toBe("Content 2");
+    expect(zweiter.inhalt.team.leitung.name).toBe("Redaktion 2");
+    // Bot-Namen sind installationsweit eindeutig (`repo.bots.list`), nicht nur je Team: Darum
+    // bekommt hier nicht nur die Leitung, sondern jeder Bot der Vorlage die nächste freie Zahl –
+    // alle vier trägt schon das erste Team.
+    expect(zweiter.inhalt.bots.map((b) => b.name)).toEqual([
+      "Redaktion 2",
+      "Ideen 2",
+      "Entwurf 2",
+      "Lektorat 2",
+    ]);
+    // Die Leitung wandert mit um: Sie verweist auf einen Namen, den auch ein Bot trägt.
+    expect(zweiter.inhalt.bots.map((b) => b.name)).toContain(zweiter.inhalt.team.leitung.name);
+
+    const r = await anlegen(s, zweiter.id, await mitAbdruck(zweiter.inhalt));
+    expect(r.status).toBe(201);
+    const teamNamen = (await repo.teams.list(s.u.db)).map((t) => t.name);
+    expect(teamNamen).toContain("Content");
+    expect(teamNamen).toContain("Content 2");
+  });
+
+  it("Gegenprobe: ohne die Vorlage anzulegen, bleibt die zweite Vorschau beim Namen der Vorlage", async () => {
+    const s = await eingerichtet();
+    const entwurf = await offenerEntwurf(s);
+    expect(entwurf.inhalt.team.name).toBe("Content");
+    expect(entwurf.inhalt.team.leitung.name).toBe("Redaktion");
   });
 
   it("verwerfen schließt den Entwurf; ein zweites Mal wird abgelehnt", async () => {
@@ -715,19 +757,27 @@ describe("Anlegen", () => {
     expect(await stand(s)).toEqual(vorher);
   });
 
-  it("ein vergebener Team-Name wird vom Tor abgelehnt, nicht erst von der Transaktion", async () => {
+  it("ein vergebener Team-Name wird vor dem Tor abgelehnt und nennt den Namen", async () => {
+    // Seit der schnellen Vorab-Prüfung (`ersterVergebenerName`) kommt die Ablehnung nicht mehr vom
+    // Tor (V-29, `entwurf_name_vergeben`) – die kennt nur wahr/falsch –, sondern vorher, als
+    // `eingabe_ungueltig` mit dem Namen im Text. Das Tor lehnte denselben Fall vorher auch ab, nur
+    // ohne den Namen zu nennen (siehe `fassung-4.test.ts`); diese Vorbedingung bleibt die
+    // Rückfalloption bei einem Wettlauf.
     const s = await eingerichtet();
     const entwurf = await offenerEntwurf(s);
     await repo.teams.create(s.u.db, { name: entwurf.inhalt.team.name });
     const vorher = await stand(s);
     const r = await anlegen(s, entwurf.id, await mitAbdruck(entwurf.inhalt));
     expect(r.status).toBeGreaterThanOrEqual(400);
-    expect(fehlerCode(r.body)).toBe("entwurf_name_vergeben");
+    expect(fehlerCode(r.body)).toBe("eingabe_ungueltig");
+    expect((r.body as { fehler: { text?: string } }).fehler.text).toContain(
+      entwurf.inhalt.team.name,
+    );
     expect(await stand(s)).toEqual(vorher);
     expect((await repo.entwuerfe.get(s.u.db, entwurf.id))?.status).toBe("offen");
   });
 
-  it("ein vergebener Bot-Name wird abgelehnt und legt keinen der Bots an", async () => {
+  it("ein vergebener Bot-Name wird vor dem Tor abgelehnt, nennt den Namen und legt keinen der Bots an", async () => {
     const s = await eingerichtet();
     const entwurf = await offenerEntwurf(s);
     const erster = entwurf.inhalt.bots[0]?.name ?? "";
@@ -740,7 +790,8 @@ describe("Anlegen", () => {
     const vorher = await stand(s);
     const r = await anlegen(s, entwurf.id, await mitAbdruck(entwurf.inhalt));
     expect(r.status).toBeGreaterThanOrEqual(400);
-    expect(fehlerCode(r.body)).toBe("entwurf_name_vergeben");
+    expect(fehlerCode(r.body)).toBe("eingabe_ungueltig");
+    expect((r.body as { fehler: { text?: string } }).fehler.text).toContain(erster);
     expect(await stand(s)).toEqual(vorher);
   });
 
