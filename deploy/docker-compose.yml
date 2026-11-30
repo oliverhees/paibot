@@ -371,12 +371,13 @@ services:
         - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:4000/health/liveliness', timeout=3)"
       interval: 15s
       timeout: 5s
-      # Gemessen am 30.11.2026 mit LiteLLM 1.111.0: Der Proxy ist nach 21-26 s gesund
-      # (einzeln, 2 CPUs, Grenze 1024m oder mehr), auf einem GitHub-Runner neben dem
-      # ganzen paibot-Stack nach 41 s. Das Fenster von 180 s bleibt als Marge; die
-      # Datenschleuse budgetiert in ihrem eigenen Image-Smoke-Test denselben Wert
-      # (test/smoke-images.sh, wait_healthy "$P-proxy" 180). Wird der Proxy nicht gesund,
-      # ist fast immer der Speicher zu knapp (siehe mem_limit), nicht dieses Fenster.
+      # Gemessen am 30.11.2026 mit LiteLLM 1.111.0: Der Proxy ist nach 21-22 s gesund
+      # (einzeln, 2 CPUs, Grenze 1024m oder 1280m), auf einem GitHub-Runner neben dem
+      # ganzen paibot-Stack nach unter 25 bzw. unter 28 s. Das Fenster von 180 s bleibt
+      # als Marge; die Datenschleuse budgetiert in ihrem eigenen Image-Smoke-Test
+      # denselben Wert (test/smoke-images.sh, wait_healthy "$P-proxy" 180). Wird der
+      # Proxy nicht gesund, ist fast immer der Speicher zu knapp (siehe mem_limit),
+      # nicht dieses Fenster.
       start_period: 180s
       retries: 3
     # Kein veröffentlichter Port.

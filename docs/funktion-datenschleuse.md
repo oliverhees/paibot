@@ -75,7 +75,7 @@ Voraussetzung: PaiBot läuft schon mit Docker Compose (siehe [Installation](inst
    docker compose -f deploy/docker-compose.yml --env-file deploy/.env ps
    ```
 
-   Erwartet: `schleuse-config` ist mit Exit 0 beendet (im Log steht „Geschrieben: config.yaml, nlp-config.yml“), `datenschleuse` und `schleuse-analyzer` stehen auf `healthy`, ebenso `web` und `worker`. `datenschleuse` (LiteLLM 1.111.0) braucht beim ersten Start bis zu drei Minuten, bis es `healthy` wird — brich nicht vorzeitig ab, solange es noch auf `starting` steht.
+   Erwartet: `schleuse-config` ist mit Exit 0 beendet (im Log steht „Geschrieben: config.yaml, nlp-config.yml“), `datenschleuse` und `schleuse-analyzer` stehen auf `healthy`, ebenso `web` und `worker`. `datenschleuse` (LiteLLM 1.111.0) wird in der Regel in unter einer Minute `healthy`; bis zu drei Minuten sind die Obergrenze des Healthchecks — brich nicht vorzeitig ab, solange es noch auf `starting` steht.
 
 5. Prüfe, ob der Worker die Datenschleuse erreicht:
 
@@ -99,7 +99,7 @@ Voraussetzung: PaiBot läuft schon mit Docker Compose (siehe [Installation](inst
 
 **In PaiBot nachsehen und den Standard festlegen**
 
-7. Öffne in PaiBot über die Seitenleiste die Seite „Datenschleuse“. Unter „Zustand“ steht, was der Worker zuletzt geprüft hat: „bereit“, „nicht erreichbar“ oder „Schlüssel passt nicht“, jeweils mit dem, was du tun kannst, und der Zeit der Prüfung. Der Worker prüft die Datenschleuse gleich nach seinem Start und danach alle 30 Sekunden. Steht dort „nicht erreichbar“, läuft die Datenschleuse (noch) nicht: Kurz nach einem Start oder einem neuen Deploy ist das normal, sie braucht bis zu drei Minuten. Steht dort „nicht eingerichtet“, zeigt die Seite beide Wege zum Zuschalten — Coolify und Docker Compose — und einen Link auf diese Anleitung.
+7. Öffne in PaiBot über die Seitenleiste die Seite „Datenschleuse“. Unter „Zustand“ steht, was der Worker zuletzt geprüft hat: „bereit“, „nicht erreichbar“ oder „Schlüssel passt nicht“, jeweils mit dem, was du tun kannst, und der Zeit der Prüfung. Der Worker prüft die Datenschleuse gleich nach seinem Start und danach alle 30 Sekunden. Steht dort „nicht erreichbar“, läuft die Datenschleuse (noch) nicht: Kurz nach einem Start oder einem neuen Deploy ist das normal; in der Regel ist sie in unter einer Minute bereit. Steht dort „nicht eingerichtet“, zeigt die Seite beide Wege zum Zuschalten — Coolify und Docker Compose — und einen Link auf diese Anleitung.
 
    ![Seite „Datenschleuse“, Zustand „nicht eingerichtet“: die beiden Erzeugungsbefehle für die Schlüssel, darunter „Installation mit Coolify“ und „Installation mit Docker Compose“ mit je drei Schritten, der Link zur ausführlichen Anleitung und der gesperrte Schalter „Neue Unterhaltungen mit Datenschleuse“](assets/screenshots/datenschleuse-nicht-eingerichtet.png)
 
@@ -145,7 +145,7 @@ Alle Werte stehen in `deploy/.env` (mit Coolify: unter „Environment Variables�
 
 Speicher: Mit `de_core_news_md` brauchen beide Dienste zusammen im Betrieb rund 1,3 GB Arbeitsspeicher (gemessen: Datenschleuse 930 MiB, Erkennung 400 MiB), mit `de_core_news_lg` rund 0,6 GB mehr. Plane das bei einem kleinen Server ein.
 
-Startzeit und Grenze (gemessen am 30.11.2026 mit LiteLLM 1.111.0): Die Datenschleuse ist nach 21 bis 26 Sekunden gesund, neben einem vollen Stack auf einer schwachen Maschine nach etwa 40 Sekunden; der Healthcheck gibt ihr mit `start_period: 180s` reichlich Luft. Ihre Spitze beim Start liegt bei rund 930 MiB. Deshalb steht die Grenze auf `1280m`: Mit den früheren `768m` kam sie nur über Auslagern hoch (2323 Treffer am Limit, 170 MiB Swap, 64.156 Nachlade-Fehler) und blieb auf kleinen Maschinen minutenlang stumm, ohne gesund zu werden. Wer weniger Speicher hat, setzt `SCHLEUSE_SPEICHER` selbst herunter — dann kann der Start lange dauern.
+Startzeit und Grenze (gemessen am 30.11.2026 mit LiteLLM 1.111.0): Die Datenschleuse ist einzeln nach 21 bis 22 Sekunden gesund (2 CPUs, Grenze `1024m` oder `1280m`), auf einem GitHub-Runner neben dem ganzen paibot-Stack nach unter 25 bzw. unter 28 Sekunden (CI-Läufe 46502711851 und 46507235291); der Healthcheck gibt ihr mit `start_period: 180s` reichlich Luft. Ihre Spitze beim Start liegt bei rund 930 MiB. Deshalb steht die Grenze auf `1280m`: Mit den früheren `768m` kam sie nur über Auslagern hoch (2323 Treffer am Limit, 170 MiB Swap, 64.156 Nachlade-Fehler) und blieb auf kleinen Maschinen minutenlang stumm, ohne gesund zu werden. Wer weniger Speicher hat, setzt `SCHLEUSE_SPEICHER` selbst herunter — dann kann der Start lange dauern.
 
 ## So funktioniert es
 
