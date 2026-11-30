@@ -12,7 +12,7 @@
 "use client";
 
 import { t } from "@paibot/shared/texte";
-import { Button, Dialog, type TeamAenderung, TeamVerwaltung } from "@paibot/ui";
+import { Button, Dialog, ScrollBereich, type TeamAenderung, TeamVerwaltung } from "@paibot/ui";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { apiFetch } from "../../../../lib/api/client";
@@ -20,6 +20,7 @@ import { TEAMS_ADRESSE } from "../../../../lib/navigation";
 import { teamAendernKoerper } from "../../../../lib/teams/koerper";
 import { TEAM_PFADE } from "../../../../lib/teams/pfade";
 import type { TeamMitBots } from "../../../../lib/teams/seite";
+import styles from "./team.module.css";
 
 function fehlerText(fehler: { text: string; ausweg?: string }): string {
   return fehler.ausweg ? `${fehler.text} ${fehler.ausweg}` : fehler.text;
@@ -65,16 +66,30 @@ export function TeamSeite({ daten }: { daten: TeamMitBots & { ohneTagesbudget: b
 
   return (
     <>
-      <TeamVerwaltung
-        key={team.id}
-        team={team}
-        mitglieder={daten.mitglieder}
-        ohneTagesbudget={daten.ohneTagesbudget}
-        onSpeichern={speichern}
-        onLoeschen={() => setFrage(true)}
-        sendet={sendet}
-        {...(fehler === undefined ? {} : { fehler })}
-      />
+      {/* Der Rahmen der App schneidet ab (`.shell` ist 100dvh hoch, `main` setzt kein `overflow`).
+          Die Seite bringt ihren Scroll-Bereich deshalb selbst mit, wie `/belege` und
+          `/team-entwurf`. Ohne ihn liegt „Team löschen …“ bei einem Team mit vielen Mitgliedern
+          unter der Falz und ist mit dem Mausrad nicht erreichbar. */}
+      <ScrollBereich
+        className={styles.seite}
+        label={t("teams.verwaltung.bereich", { name: team.name })}
+      >
+        <div className={styles.inhalt}>
+          <TeamVerwaltung
+            key={team.id}
+            team={team}
+            mitglieder={daten.mitglieder}
+            ohneTagesbudget={daten.ohneTagesbudget}
+            onSpeichern={speichern}
+            onLoeschen={() => setFrage(true)}
+            sendet={sendet}
+            {...(fehler === undefined ? {} : { fehler })}
+          />
+        </div>
+      </ScrollBereich>
+      {/* Der Dialog steht bewusst außerhalb des Scroll-Bereichs: Er liegt fest im Fenster
+          (`position: fixed`) und darf weder mitscrollen noch vom weichen Rand ausgeblendet
+          werden. */}
       <Dialog
         offen={frage}
         rueckfrage

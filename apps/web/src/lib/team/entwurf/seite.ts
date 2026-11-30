@@ -10,6 +10,7 @@
  */
 
 import { type Database, repo } from "@paibot/db";
+import { isId } from "@paibot/shared/ids";
 import type { SchleuseMode } from "@paibot/shared/objekte";
 import type { EntwurfHerkunft, EntwurfStatus, Vorlage, VorlageBot } from "@paibot/ui";
 import type { TeamEntwurf } from "./format";
@@ -124,6 +125,10 @@ function eintrag(e: EntwurfAnsicht, teamId?: string): EntwurfSeiteEintrag {
 /**
  * Das Team, das dieser Entwurf angelegt hat. Nur für den Stand `angelegt` gefragt: Jeder andere
  * Stand hat kein Team, und ein Blick in `team_anlagen` je Zeile wäre eine Abfrage für nichts.
+ *
+ * `team_anlagen` hängt nur an (Trigger `team_anlagen_nur_anhaengen`): Löscht der Besitzer das
+ * Team später, bleibt die Zeile stehen. Deshalb wird hier nachgesehen, ob es das Team noch gibt.
+ * Ohne diese Prüfung zeigte „Zum Team“ auf eine Adresse, die mit 404 antwortet.
  */
 async function angelegtesTeam(
   db: Database,
@@ -131,7 +136,9 @@ async function angelegtesTeam(
 ): Promise<string | undefined> {
   if (zeile.status !== "angelegt") return undefined;
   const anlagen = await repo.entwuerfe.anlagen(db, zeile.id);
-  return anlagen.find((a) => a.objektArt === "team")?.objektId;
+  const id = anlagen.find((a) => a.objektArt === "team")?.objektId;
+  if (id === undefined || !isId("team", id)) return undefined;
+  return (await repo.teams.get(db, id)) === undefined ? undefined : id;
 }
 
 function vorlageEintrag(v: VorlageAnsicht) {

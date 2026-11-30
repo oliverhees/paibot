@@ -176,16 +176,43 @@ describe("Teams: Zugriffsfunktionen", () => {
   });
 
   // Gegenprobe: `conversations.team_id` mit `on delete cascade` → das Team und sein Faden sind weg (rot).
-  it("ein Team mit Fäden lässt sich nicht löschen: fester Satz, Team und Faden bleiben", async () => {
+  it("ein Team mit einem Faden lässt sich nicht löschen: Grund, Weg, Team und Faden bleiben", async () => {
     const team = await teams.create(db, { name: "Content" });
     const faden = await fadenAnlegen(db, team.id);
     await expect(teams.remove(db, team.id)).rejects.toMatchObject({
       code: "abgelehnt",
-      text: "Dieses Team hat Fäden und lässt sich nicht löschen.",
-      ausweg: "Lösche zuerst die Fäden des Teams.",
+      text: "Dieses Team hat noch einen Faden und lässt sich nicht löschen.",
+      ausweg:
+        "Such die Fäden über das Suchfeld in der Seitenleiste nach ihrem Titel, öffne jeden und lösche ihn dort unter „Weitere Aktionen“. Danach lässt sich das Team löschen.",
     });
     expect(await teams.get(db, team.id)).toBeDefined();
     expect(await conversations.get(db, faden)).toBeDefined();
+  });
+
+  // Gegenprobe: in `remove` die Zählung vor dem Löschen streichen und den Fehler der Datenbank
+  // übersetzen lassen → der Satz nennt keine Zahl mehr, dieser Fall wird rot.
+  it("die Ablehnung nennt die Zahl der Fäden", async () => {
+    const team = await teams.create(db, { name: "Content" });
+    await fadenAnlegen(db, team.id);
+    await fadenAnlegen(db, team.id);
+    await fadenAnlegen(db, team.id);
+    await expect(teams.remove(db, team.id)).rejects.toMatchObject({
+      code: "abgelehnt",
+      text: "Dieses Team hat noch 3 Fäden und lässt sich nicht löschen.",
+    });
+    expect(await teams.get(db, team.id)).toBeDefined();
+  });
+
+  // Der Faden zählt, der Direkt-Chat eines Bots aus dem Team zählt nicht: Er hängt am Bot, nicht
+  // am Team, und hält das Löschen nicht auf.
+  it("ein Direkt-Chat eines Mitglieds hält das Löschen nicht auf", async () => {
+    const team = await teams.create(db, { name: "Content" });
+    const mila = await neuerBot("Mila");
+    await bots.setTeam(db, mila.id, team.id);
+    await db
+      .insert(unterhaltungenTabelle)
+      .values({ id: newId("conversation"), kind: "direkt", botId: mila.id, title: "Hallo" });
+    expect(await teams.remove(db, team.id)).toBe(true);
   });
 
   it("setzt den Bot in ein Team und wieder heraus; ein unbekanntes Team ist nicht gefunden", async () => {

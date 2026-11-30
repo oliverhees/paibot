@@ -171,8 +171,11 @@ async function abstandUeberschrift(seite) {
   });
 }
 
-/** Liegt der Knopf ganz im Bild und ist er dort auch wirklich anklickbar (nichts liegt darüber)? */
-async function greifbar(seite, knopf, breite, hoehe) {
+/**
+ * Liegt der Knopf ganz im Bild und ist er dort auch wirklich anklickbar (nichts liegt darüber)?
+ * `text` ist der Anfang der Aufschrift, die unter dem Mittelpunkt stehen muss.
+ */
+async function greifbar(seite, knopf, breite, hoehe, text) {
   const k = await knopf.boundingBox();
   if (k === null) return { ok: false, detail: "kein Kasten" };
   const imBild = k.x >= 0 && k.y >= 0 && k.x + k.width <= breite + 1 && k.y + k.height <= hoehe + 1;
@@ -184,9 +187,33 @@ async function greifbar(seite, knopf, breite, hoehe) {
     { x: Math.round(k.x + k.width / 2), y: Math.round(k.y + k.height / 2) },
   );
   return {
-    ok: imBild && obenauf.includes("Team anlegen"),
+    ok: imBild && obenauf.includes(text),
     detail: `${JSON.stringify(k)} im Bild ${breite}x${hoehe}: ${imBild}; obenauf: ${obenauf}`,
   };
+}
+
+/**
+ * Ruft die Schnittstelle aus der Seite heraus auf, mit demselben Prüfzeichen wie `apiFetch`. Nur
+ * für das Herstellen eines Standes, den die Oberfläche (noch) nicht selbst herstellt – geprüft
+ * wird immer über die Oberfläche.
+ */
+async function api(seite, methode, pfad, koerper) {
+  return await seite.evaluate(
+    async ({ methode, pfad, koerper }) => {
+      const kopf = { accept: "application/json" };
+      const meta = document.querySelector('meta[name="pb-pruefzeichen"]');
+      if (meta?.content) kopf["X-Pb-Pruefzeichen"] = meta.content;
+      if (koerper !== undefined) kopf["content-type"] = "application/json";
+      const antwort = await fetch(pfad, {
+        method: methode,
+        headers: kopf,
+        credentials: "same-origin",
+        ...(koerper === undefined ? {} : { body: JSON.stringify(koerper) }),
+      });
+      return { status: antwort.status, koerper: await antwort.json() };
+    },
+    { methode, pfad, koerper },
+  );
 }
 
 /** Breiten der Seite: Gibt es einen waagerechten Balken? */
@@ -553,7 +580,7 @@ try {
       }
       const griff = scheitert
         ? { ok: false, detail: scheitert }
-        : await greifbar(seite, anlegenKnopf, breite, hoehe);
+        : await greifbar(seite, anlegenKnopf, breite, hoehe, "Team anlegen");
       pruefe(
         `Team aus Vorlage (${breite}x${hoehe}, ${name}): „Team anlegen“ ist nach dem Scrollen greifbar`,
         griff.ok,
@@ -590,10 +617,190 @@ try {
           (await seite.locator("[data-baustein='entwurf-fehler']").first().textContent()) ?? "keine"
         }`,
   );
-  // Aufräumen, damit die Installation so bleibt, wie der Lauf sie vorgefunden hat.
+  // 13. Ein Team löschen – über die Oberfläche, so wie ein Mensch es tut.
+  //
+  // Befund vom 29.11.2026: „Man kann Teams nicht löschen.“ Die Seite `/teams/[id]` brachte
+  // keinen eigenen Scroll-Bereich mit; bei einem Team aus der Vorlage (mehrere Mitglieder) lag
+  // „Team löschen …“ am schmalen Fenster unter der Falz und war mit dem Mausrad nicht erreichbar.
+  // Darum wird hier ausdrücklich **nicht** mit `click()` allein gearbeitet: Das ruft intern
+  // `scrollIntoViewIfNeeded` und verschiebt auch einen Bereich, den kein Mensch bewegen kann.
+  //
+  // Gegenprobe: in `apps/web/src/app/(app)/teams/[id]/TeamSeite.tsx` den `ScrollBereich` wieder
+  // durch ein blankes Fragment ersetzen (oder in `team.module.css` bei `.seite` `flex: 1;
+  // min-height: 0` streichen) → der Fall bei 390x844 wird rot.
+  //
+  // Das Team kommt aus der Vorlage und ist der harte Fall: Es hat Mitglieder, Zeilen in
+  // `team_anlagen` und einen Entwurf im Stand `angelegt`. „Rückgängig“ räumt hier nichts mehr auf –
+  // das Löschen selbst ist das Aufräumen.
+  await seite.setViewportSize({ width: 1440, height: 900 });
   await radBisAnsEnde(seite, 900);
-  await seite.getByRole("button", { name: "Rückgängig", exact: true }).click();
-  await seite.locator("[data-baustein='entwurf-zu']").waitFor({ timeout: 15_000 });
+  const zumTeam = seite.getByRole("link", { name: "Zum Team", exact: true });
+  pruefe("Team aus Vorlage: der Verweis „Zum Team“ steht da", (await zumTeam.count()) === 1);
+  await zumTeam.click();
+  await seite.waitForURL(/\/teams\/tea_/u, { timeout: 15_000 });
+  await seite.waitForSelector("main");
+  const vorlagenTeamAdresse = seite.url();
+  const loeschenKnopf = seite.getByRole("button", { name: "Team löschen …", exact: true });
+
+  // Erst der Stand, der die Ablehnung auslöst: ein Faden am Team. Die Oberfläche legt Fäden noch
+  // nicht selbst an, der Stand kommt deshalb über die Schnittstelle – geprüft wird über die Seite.
+  const FADEN_TITEL = "Probe-Faden aus dem Browser-Test";
+  const teamId = vorlagenTeamAdresse.split("/teams/")[1];
+  const faden = await api(seite, "POST", `/api/teams/${teamId}/faeden`, {
+    title: FADEN_TITEL,
+    ziel: "Etwas erledigen",
+    fertigWenn: ["Es ist erledigt"],
+  });
+  pruefe(
+    "Vorbereitung: ein Faden am Team ist angelegt",
+    faden.status === 201 || faden.status === 200,
+    `${faden.status} ${JSON.stringify(faden.koerper).slice(0, 200)}`,
+  );
+
+  // 13a. Der Knopf ist auf jeder Fenstergröße greifbar – auch am Handy.
+  for (const [breite, hoehe] of [
+    [1440, 900],
+    [1857, 1000],
+    [390, 844],
+  ]) {
+    await seite.setViewportSize({ width: breite, height: hoehe });
+    await seite.goto(vorlagenTeamAdresse, { waitUntil: "load" });
+    await seite.waitForSelector("main");
+    await seite.waitForTimeout(400);
+    await radBisAnsEnde(seite, hoehe);
+    const griff = await greifbar(seite, loeschenKnopf, breite, hoehe, "Team löschen");
+    pruefe(
+      `Team verwalten (${breite}x${hoehe}): „Team löschen …“ ist nach dem Scrollen greifbar`,
+      griff.ok,
+      griff.detail,
+    );
+  }
+
+  // 13b. Fachliche Ablehnung: Das Team hat einen Faden. Die Meldung muss den Grund nennen **und**
+  // den nächsten Schritt, der heute wirklich gangbar ist.
+  //
+  // Gegenprobe: `conversations.team_id` in `packages/db/src/schema/unterhaltungen.ts` auf
+  // `on delete cascade` stellen → das Team ist weg, und dieser Fall wird rot.
+  await seite.setViewportSize({ width: 1440, height: 900 });
+  await seite.goto(vorlagenTeamAdresse, { waitUntil: "load" });
+  await seite.waitForSelector("main");
+  await radBisAnsEnde(seite, 900);
+  await loeschenKnopf.click({ timeout: 5000 });
+  await seite.getByRole("alertdialog").waitFor({ state: "visible", timeout: 15_000 });
+  await seite.getByRole("button", { name: "Löschen", exact: true }).click();
+  const teamFehler = seite.locator("[data-baustein='team-fehler']");
+  await teamFehler.waitFor({ timeout: 15_000 });
+  const fehlerSatz = ((await teamFehler.textContent()) ?? "").replace(/\s+/gu, " ").trim();
+  pruefe(
+    "Team mit Faden: die Ablehnung nennt den Grund mit der Zahl der Fäden",
+    fehlerSatz.includes("noch einen Faden"),
+    fehlerSatz,
+  );
+  pruefe(
+    "Team mit Faden: die Ablehnung nennt den nächsten Schritt (Suche, dann „Weitere Aktionen“)",
+    fehlerSatz.includes("Suchfeld in der Seitenleiste") && fehlerSatz.includes("Weitere Aktionen"),
+    fehlerSatz,
+  );
+  pruefe(
+    "Team mit Faden: nichts wurde gelöscht, die Seite bleibt stehen",
+    seite.url() === vorlagenTeamAdresse,
+    seite.url(),
+  );
+
+  // 13c. Der genannte Weg wird wirklich gegangen: über die Suche in der Seitenleiste den Faden
+  // finden, öffnen und dort löschen. Kommt der Faden dort nicht vor, ist der Satz eine Lüge.
+  //
+  // Der Dialog ist hier schon zu: `TeamSeite.loeschen` schließt ihn in jedem Fall und schreibt die
+  // Ablehnung in den Hinweis der Seite (`[data-baustein='team-fehler']`), den 13b gelesen hat.
+  //
+  // `getByRole("alertdialog")`, nicht `[role='dialog']`: Die Rückfrage bekommt in
+  // `packages/ui/src/ueberlagerung/Dialog.tsx` wegen `rueckfrage` die Rolle `alertdialog`. Ein
+  // Wähler auf `[role='dialog']` findet sie nie und wäre hier ein stiller Blindgänger.
+  pruefe(
+    "Team mit Faden: die Rückfrage ist zu, die Ablehnung steht auf der Seite",
+    (await seite.getByRole("alertdialog").count()) === 0,
+  );
+  // Das Suchfeld der Seitenleiste heißt „Unterhaltungen durchsuchen“ (`suche.label`). Es braucht
+  // mindestens zwei Zeichen und fragt verzögert nach; darum wird auf den Treffer gewartet.
+  await seite.getByLabel("Unterhaltungen durchsuchen", { exact: true }).fill(FADEN_TITEL);
+  const treffer = seite.getByRole("link", { name: new RegExp(FADEN_TITEL, "u") }).first();
+  const gefunden = await treffer
+    .waitFor({ timeout: 15_000 })
+    .then(() => true)
+    .catch(() => false);
+  pruefe("Ausweg: die Suche in der Seitenleiste findet den Faden", gefunden);
+  if (gefunden) {
+    await treffer.click();
+    await seite.waitForURL(/\/chat\//u, { timeout: 15_000 });
+    await seite.waitForSelector("main");
+    const fadenAdresse = seite.url();
+    await seite.getByRole("button", { name: "Weitere Aktionen", exact: true }).first().click();
+    // Der Eintrag heißt „Unterhaltung löschen …“; `exact: false` vergleicht ohne Rücksicht auf
+    // Groß- und Kleinschreibung, trifft also genau diesen einen Eintrag.
+    await seite.getByRole("menuitem", { name: "Löschen", exact: false }).first().click();
+    await seite.getByRole("button", { name: "Löschen", exact: true }).click();
+    // Nach dem Löschen führt die Seite zurück auf den Haupt-Chat, und der Faden ist wirklich weg.
+    await seite.waitForURL(`${lauf.url}/`, { timeout: 15_000 });
+    const nachher = await api(
+      seite,
+      "GET",
+      `/api/unterhaltungen/${fadenAdresse.split("/chat/")[1]}`,
+    );
+    pruefe(
+      "Ausweg: der Faden lässt sich im Faden selbst löschen und ist danach weg",
+      nachher.status === 404,
+      `GET nach dem Löschen: ${nachher.status}`,
+    );
+  }
+
+  // 13d. Und jetzt geht das Löschen des Teams.
+  await seite.goto(vorlagenTeamAdresse, { waitUntil: "load" });
+  await seite.waitForSelector("main");
+  await radBisAnsEnde(seite, 900);
+  await loeschenKnopf.click({ timeout: 5000 });
+  // Siehe 13c: Die Rückfrage trägt `role="alertdialog"`.
+  const rueckfrage = seite.getByRole("alertdialog");
+  await rueckfrage.waitFor({ state: "visible", timeout: 15_000 });
+  pruefe(
+    "Löschen: der Dialog sagt vorher, was mit den Bots geschieht",
+    ((await rueckfrage.textContent()) ?? "").includes("Ohne Team"),
+  );
+  await seite.getByRole("button", { name: "Löschen", exact: true }).click();
+  await seite.waitForURL(`${lauf.url}/teams`, { timeout: 15_000 });
+  await seite.waitForSelector("main");
+  await seite.waitForTimeout(500);
+  const teamsInhalt = (await seite.locator("main").textContent()) ?? "";
+  // Beide Teams dieses Laufs sind jetzt weg: das von Hand angelegte (Schritt 12) und das aus der
+  // Vorlage. Also steht kein „Verwalten“ mehr da, und die Liste sagt, dass es kein Team gibt.
+  pruefe(
+    "Löschen: zurück auf „Bots und Teams“, kein Team mehr in der Liste",
+    (await seite.locator("main").getByRole("link", { name: "Verwalten" }).count()) === 0 &&
+      teamsInhalt.includes("Noch kein Team"),
+    teamsInhalt.slice(0, 300),
+  );
+  // Die Zusage des Dialogs: Die Bots bleiben. „Redaktion“ und „Lektorat“ kommen aus der Vorlage.
+  pruefe(
+    "Löschen: die Bots des Teams stehen noch da, jetzt ohne Team",
+    teamsInhalt.includes("Redaktion") && teamsInhalt.includes("Lektorat"),
+    teamsInhalt.slice(0, 400),
+  );
+
+  // 13e. Kein toter Verweis: Der Entwurf bleibt „angelegt“, aber „Zum Team“ führte sonst auf eine
+  // Adresse, die mit 404 antwortet (die Zeile in `team_anlagen` bleibt stehen).
+  //
+  // Gegenprobe: in `apps/web/src/lib/team/entwurf/seite.ts` die Prüfung mit `repo.teams.get` aus
+  // `angelegtesTeam` entfernen → der Verweis steht wieder da und dieser Fall wird rot.
+  await seite.goto(`${lauf.url}/team-entwurf`, { waitUntil: "load" });
+  await seite.waitForSelector("main");
+  await seite.waitForTimeout(400);
+  pruefe(
+    "Nach dem Löschen: „Zum Team“ steht nicht mehr da",
+    (await seite.getByRole("link", { name: "Zum Team", exact: true }).count()) === 0,
+  );
+  pruefe(
+    "Nach dem Löschen: auch „Rückgängig“ steht nicht mehr da (ohne Team ginge es nicht)",
+    (await seite.getByRole("button", { name: "Rückgängig", exact: true }).count()) === 0,
+  );
 
   pruefe("Seite: keine Fehler aus dem Skript", skriptFehler.length === 0, skriptFehler.join(" | "));
   pruefe(
