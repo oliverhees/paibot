@@ -537,6 +537,29 @@ async function mitWartenderAbnahme(): Promise<Stand & { unterhaltung: string }> 
   return s;
 }
 
+/**
+ * Ein Faden, dessen offener Baum sein Budget ausgeschöpft hat: Grenze je Baum auf das Kleinste
+ * (1 000 Token) und eine Antwort des Laufs mit 1 500 Token.
+ */
+async function mitAusgeschoepftemBudget(): Promise<Stand & { unterhaltung: string }> {
+  const s = await mitOffenemAuftrag();
+  const id = s.unterhaltung as ConversationId;
+  const lauf = await repo.runs.getActive(s.u.db, id);
+  if (lauf === undefined) throw new Error("kein Lauf");
+  await repo.messages.insert(s.u.db, {
+    conversationId: id,
+    role: "assistant",
+    content: "Erster Entwurf.",
+    status: "complete",
+    runId: lauf.id,
+    botId: lauf.botId,
+    tokensIn: 1000,
+    tokensOut: 500,
+  });
+  await s.client.exec("update public.settings set auftrag_max_tokens = 1000");
+  return s;
+}
+
 const APP_ADRESSE = "https://mcp.beispiel.de/mcp";
 
 /** Eingerichtet, mit einer verbundenen App (Ersatz für die Liste der Werkzeuge). */
@@ -723,6 +746,11 @@ const AKTIONS_FAELLE: Record<AktionsRoute, Fall> = {
   },
   fadenStoppen: {
     vorher: mitOffenemAuftrag,
+    aufruf: async (s) => ({ params: { id: s.unterhaltung ?? "" } }),
+  },
+  // „+10.000 Token“ gibt es nur bei ausgeschöpftem Budget; Fakten liest der Server selbst.
+  fadenBudgetErhoehen: {
+    vorher: mitAusgeschoepftemBudget,
     aufruf: async (s) => ({ params: { id: s.unterhaltung ?? "" } }),
   },
   fadenAbnehmen: {
@@ -956,6 +984,11 @@ const LESE_FAELLE: Record<LeseRoute, Fall | null> = {
   // Läufen, ob eine Antwort hängt – und schreibt dabei nichts.
   fadenKopf: {
     vorher: mitOffenemAuftrag,
+    aufruf: async (s) => ({ params: { id: s.unterhaltung ?? "" } }),
+  },
+  // Die ganze Ansicht eines Fadens mit offenem Baum: Antworten, Aufträge, Budget – nur gelesen.
+  fadenAnsicht: {
+    vorher: mitAusgeschoepftemBudget,
     aufruf: async (s) => ({ params: { id: s.unterhaltung ?? "" } }),
   },
   laufWerkzeuge: {

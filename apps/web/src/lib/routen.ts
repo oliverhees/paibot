@@ -372,6 +372,29 @@ export const API_ROUTEN = {
     antwort: "json",
     veraendernd: false,
   },
+  /**
+   * Die ganze Ansicht eines Fadens: Kopf, Bots, Antworten mit Autor, Aufträge des letzten Baums,
+   * Budget und Not-Aus. Liest nur – kein Tor, kein Beleg.
+   */
+  fadenAnsicht: {
+    methode: "GET",
+    pfad: "/api/unterhaltungen/:id/faden/ansicht",
+    zugang: "besitzer",
+    antwort: "json",
+    veraendernd: false,
+  },
+  /**
+   * Gibt dem offenen Auftragsbaum eines Fadens 10 000 Token mehr: nur bei ausgeschöpftem Budget,
+   * höchstens fünfmal je Baum. Das Tagesbudget bleibt, wie es ist.
+   */
+  fadenBudgetErhoehen: {
+    methode: "POST",
+    pfad: "/api/unterhaltungen/:id/budget",
+    zugang: "besitzer",
+    antwort: "json",
+    veraendernd: true,
+    aktion: "auftrag.budget_erhoehen",
+  },
 
   bot: {
     methode: "GET",
