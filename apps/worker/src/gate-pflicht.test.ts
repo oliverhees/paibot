@@ -191,7 +191,8 @@ const BOT_AKTIONEN: Record<BotAktion, "lauf" | "werkzeug" | "faden" | "ohne_weg"
   "werkzeug.aufrufen": "werkzeug",
   "werkzeug.ausfuehren": "werkzeug",
   "auftrag.uebergeben": "faden",
-  "auftrag.melden": "ohne_weg",
+  // `Fertig:` meldet über die erkannten Zeilen der Antwort, also auch erst im Faden.
+  "auftrag.melden": "faden",
 };
 
 /** Alle Quelldateien von Worker und Bot-Paket (ohne Tests), als Paare aus Pfad und Text. */
