@@ -395,6 +395,14 @@ export const API_ROUTEN = {
     veraendernd: true,
     aktion: "auftrag.budget_erhoehen",
   },
+  /** Was in allen Team-Chats auf dich wartet: offene Fragen der Bots und Abnahmen. Liest nur. */
+  posteingang: {
+    methode: "GET",
+    pfad: "/api/posteingang",
+    zugang: "besitzer",
+    antwort: "json",
+    veraendernd: false,
+  },
 
   bot: {
     methode: "GET",

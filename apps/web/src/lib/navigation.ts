@@ -27,6 +27,9 @@ export const BOT_ADRESSE = "/bot";
 /** Übersicht aller Teams. */
 export const TEAMS_ADRESSE = "/teams";
 
+/** Posteingang „Wartet auf dich“: offene Fragen und Abnahmen aus allen Team-Chats. */
+export const POSTEINGANG_ADRESSE = "/posteingang";
+
 /**
  * Seite „Team aus Vorlage“. Steht bewusst **nicht** unter `/teams/…`: Dort liegt die Seite eines
  * Teams unter seiner Kennung, und ein fester Name an dieser Stelle wäre eine Kennung, die niemand
@@ -63,12 +66,18 @@ export function neueUnterhaltungAdresse(botId?: string): string {
 }
 
 /**
- * Arbeits-Seiten in der Reihenfolge der Oberfläche: Bots und Teams, Belege, Regeln,
+ * Arbeits-Seiten in der Reihenfolge der Oberfläche: Bots und Teams, Wartet auf dich, Belege, Regeln,
  * Datenschleuse, Modell und Anbieter, Apps. Persönliches (Zugang, Einstellungen, Hilfe, Info,
  * Abmelden) steht im Menü „Du“.
  */
 export const NAVIGATION: readonly NavigationsEintrag[] = [
   { id: "teams", text: t("teams.seite.titel"), href: TEAMS_ADRESSE, icon: "person" },
+  {
+    id: "posteingang",
+    text: t("teamchat.posteingang.titel"),
+    href: POSTEINGANG_ADRESSE,
+    icon: "chat",
+  },
   { id: "belege", text: t("seite.belege"), href: "/belege", icon: "beleg" },
   { id: "regeln", text: t("seite.regeln"), href: "/regeln", icon: "regeln" },
   { id: "datenschleuse", text: t("seite.datenschleuse"), href: "/datenschleuse", icon: "schleuse" },

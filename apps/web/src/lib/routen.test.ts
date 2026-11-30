@@ -39,10 +39,12 @@ const OHNE_BEDIENUNG: readonly TeamActionType[] = ["einstellung.stabschef_setzen
  * im Tor und in der Datenbank. `auftrag.abbrechen` trägt „Faden stoppen“: Der Besitzer beendet
  * damit den ganzen Baum eines Fadens. `auftrag.abnehmen` und `auftrag.zurueckgeben` tragen die
  * Abnahme: Der Besitzer nimmt das Ergebnis eines Fadens ab oder gibt es mit Grund zurück.
+ * `auftrag.budget_erhoehen` trägt „+10.000 Token“ in der Grenzen-Karte eines Fadens.
  */
 const AUFTRAG_MIT_BEDIENUNG: readonly string[] = [
   "auftrag.abbrechen",
   "auftrag.abnehmen",
+  "auftrag.budget_erhoehen",
   "auftrag.zurueckgeben",
 ];
 

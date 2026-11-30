@@ -1,0 +1,108 @@
+/**
+ * PaiBot – Stile der Seite „Wartet auf dich“.
+ *
+ * @author    Oliver Hees
+ * @link      https://paibot.de
+ * @copyright 2026 Oliver Hees. Alle Urheberrechte liegen beim Autor.
+ * @license   PaiBot Fair-Code-Lizenz 1.1 – siehe Datei LICENSE im Projektstamm
+ * @since     2026-11-30
+ */
+
+.seite {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  overflow-y: auto;
+}
+
+.inhalt {
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 24px 16px 48px;
+  box-sizing: border-box;
+}
+
+@media (min-width: 720px) {
+  .inhalt {
+    padding: 28px 28px 56px;
+  }
+}
+
+.titel {
+  margin: 0 0 6px;
+  font-size: var(--schrift-xl);
+}
+
+.vorspann,
+.leer {
+  margin: 0 0 20px;
+  color: var(--ink-soft);
+}
+
+.halt {
+  margin: 0 0 20px;
+  padding: 10px 14px;
+  border: 1px solid var(--warn);
+  border-radius: 10px;
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.block {
+  margin-bottom: 24px;
+  padding: 18px;
+  border: 1px solid var(--line-mid);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.blockTitel {
+  margin: 0 0 12px;
+  font-size: var(--schrift-l);
+}
+
+.zahl {
+  color: var(--ink-soft);
+  font-weight: 400;
+}
+
+.liste {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.eintrag {
+  padding: 12px 14px;
+  border: 1px solid var(--line-mid);
+  border-radius: 10px;
+}
+
+.kopf {
+  margin: 0 0 6px;
+  font-weight: 600;
+}
+
+.team {
+  color: var(--ink-soft);
+  font-weight: 400;
+}
+
+.text {
+  margin: 0 0 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.fremd {
+  margin: 0 0 8px;
+  color: var(--warn);
+  font-size: var(--schrift-s);
+}
+
+.link {
+  color: var(--accent-text);
+  font-weight: 600;
+}

@@ -986,6 +986,11 @@ const LESE_FAELLE: Record<LeseRoute, Fall | null> = {
     vorher: mitOffenemAuftrag,
     aufruf: async (s) => ({ params: { id: s.unterhaltung ?? "" } }),
   },
+  // Der Posteingang mit einem Faden, dessen Abnahme wartet – nur gelesen.
+  posteingang: {
+    vorher: mitWartenderAbnahme,
+    aufruf: async () => ({}),
+  },
   // Die ganze Ansicht eines Fadens mit offenem Baum: Antworten, Aufträge, Budget – nur gelesen.
   fadenAnsicht: {
     vorher: mitAusgeschoepftemBudget,

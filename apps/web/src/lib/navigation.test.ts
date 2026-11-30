@@ -72,9 +72,10 @@ describe("Menü „Du“", () => {
 });
 
 describe("Navigation", () => {
-  it("zeigt die Arbeits-Seiten Bots und Teams, Belege, Regeln, Datenschleuse, Modell und Anbieter, Apps in dieser Reihenfolge", () => {
+  it("zeigt die Arbeits-Seiten Bots und Teams, Wartet auf dich, Belege, Regeln, Datenschleuse, Modell und Anbieter, Apps in dieser Reihenfolge", () => {
     expect(NAVIGATION.map((e) => e.href)).toEqual([
       "/teams",
+      "/posteingang",
       "/belege",
       "/regeln",
       "/datenschleuse",
@@ -106,6 +107,7 @@ describe("Navigation", () => {
       "/einstellungen/grenzen": t("seite.einstellungen"),
       "/info": t("seite.info"),
       "/modelle": t("seite.modelle"),
+      "/posteingang": t("teamchat.posteingang.titel"),
       "/regeln": t("seite.regeln"),
       "/team-entwurf": t("teams.entwurf.seite_titel"),
       "/teams": t("teams.seite.titel"),
