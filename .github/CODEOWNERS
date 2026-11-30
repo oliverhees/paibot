@@ -1,0 +1,16 @@
+# PaiBot – Besitzer für CI-Vertrauensstellung und sicherheitsrelevante Dateien.
+#
+# Ein Pull Request, auch aus einem Fork, kann eine eigene Fassung dieser Dateien mitbringen.
+# Deshalb ist für sie eine Freigabe von @oliverhees nötig, bevor sie zusammengeführt werden.
+# Hintergrund und die nötige GitHub-Einstellung stehen in docs/entwickler/README.md, Abschnitt
+# „Besitzer sicherheitsrelevanter Dateien“.
+#
+# Muster müssen zu einem vorhandenen Pfad passen (scripts/codeowners-check.mjs, `pnpm
+# codeowners:check`). Neue Muster nur mit vorhandenem Pfad hinzufügen.
+
+/.github/           @oliverhees
+/.gitleaks.toml     @oliverhees
+/.trivyignore*      @oliverhees
+/deploy/            @oliverhees
+/packages/gate/     @oliverhees
+/packages/shared/src/tor-fassung-*.ts  @oliverhees
