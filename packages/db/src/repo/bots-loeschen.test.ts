@@ -77,8 +77,11 @@ describe("Bot löschen", () => {
     expect(zeile).toMatchObject({ id: team, leadBotId: null });
   });
 
+  // Die Grenze der Datenbank als Netz: `repo.teams.remove` löscht die Fäden mit (ADR „Fäden gehen
+  // mit dem Team“), aber **unmittelbar an der Tabelle** lehnt Postgres weiter ab – kein anderer
+  // Weg nimmt still Unterhaltungen mit (fail-closed).
   // Gegenprobe: `conversations.team_id` mit `on delete cascade` → Team weg, Faden weg (rot).
-  it("ein Team mit Faden lässt sich nicht löschen, ohne Faden schon", async () => {
+  it("unmittelbar an der Tabelle hält ein Faden das Team fest, ohne Faden geht es", async () => {
     const team = newId("team");
     await db.insert(teams).values({ id: team, name: "Studio" });
     const faden = newId("conversation");

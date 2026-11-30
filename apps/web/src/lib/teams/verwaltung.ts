@@ -236,20 +236,50 @@ export const teamAendern: RoutenAktion<"teamAendern"> = async (k) => {
 };
 
 /**
- * `DELETE /api/teams/:id`: löscht ein Team. Seine Bots bleiben und stehen danach ohne Team da; ein
- * Team mit Fäden lehnt die Zugriffsschicht mit festem Satz ab.
+ * Hinweis für den Beleg: Was das Löschen mitnimmt und dass es endgültig ist. Er steht im Beleg
+ * „Entscheidung“ (`undo`, `packages/gate/src/gate.ts`), und damit steht die Zahl der Fäden im
+ * Beweisprotokoll. Der Beleg „Ergebnis“ trägt den Hinweis nicht; er sagt nur, ob es geklappt hat.
+ * Geschrieben wird die Entscheidung **vor** dem Löschen – genau darum muss die Zahl stimmen, und
+ * genau dafür geht sie unten als `erwarteteFaeden` mit (fail-closed).
+ *
+ * Warum `undo.hint` und kein Fakt: Die Fakten der Aktion `team.loeschen` sind in der Tor-Fassung 5
+ * eingefroren (`packages/shared/src/tor-fassung-4.ts#ACTIONS`); ein neuer Fakt wäre eine neue
+ * Fassung des Tors. `undo` gehört zur Hülle des Belegs, nicht zur Entscheidung, und wird heute
+ * schon so geschrieben (`apps/web/src/lib/team/entwurf/verwaltung.ts`).
+ */
+function loeschHinweis(faeden: number): string {
+  if (faeden === 0) return "Nicht rückgängig: Das Team ist gelöscht, es hatte keine Fäden";
+  if (faeden === 1) return "Nicht rückgängig: Das Team und sein Faden sind gelöscht";
+  return `Nicht rückgängig: Das Team und seine ${faeden} Fäden sind gelöscht`;
+}
+
+/**
+ * `DELETE /api/teams/:id`: löscht ein Team **samt seinen Fäden** (ADR „Fäden gehen mit dem Team“).
+ * Seine Bots bleiben und stehen danach ohne Team da; die Belege bleiben unverändert stehen.
+ *
+ * Die Zahl der Fäden liest der Server hier, kurz bevor das Tor entscheidet – nie der Browser. Sie
+ * geht zweimal weiter: in den Beleg „Entscheidung“ (`undo.hint`) und als `erwarteteFaeden` in die
+ * Zugriffsschicht. Löscht die Anweisung dort eine andere Zahl, lehnt sie ab und nimmt alles
+ * zurück; so steht im Beleg genau das, was auch geschehen ist (fail-closed).
+ *
+ * Die Belege selbst rührt das Löschen nicht an: `belege.conversation_id` ist eine Textspalte ohne
+ * Fremdschlüssel, keine Kaskade reicht dorthin, und die Kette läuft über den gelöschten Faden
+ * hinweg weiter.
  */
 export const teamLoeschen: RoutenAktion<"teamLoeschen"> = async (k) => {
   const teamId = teamsId(k.params);
   const vorhanden = await repo.teams.get(k.db, teamId);
+  const faeden = vorhanden === undefined ? 0 : await repo.teams.faedenAnzahl(k.db, teamId);
   await k.tor(
     k.nachweis,
     { type: "team.loeschen", target: { teamId } },
     { teamExists: vorhanden !== undefined },
     async () => {
-      if (!(await repo.teams.remove(k.db, teamId))) throw new PaiBotError("nicht_gefunden");
+      const weg = await repo.teams.remove(k.db, teamId, { erwarteteFaeden: faeden });
+      if (!weg.geloescht) throw new PaiBotError("nicht_gefunden");
       return { value: undefined, result: { status: "ok" } };
     },
+    { undo: { possible: false, hint: loeschHinweis(faeden) } },
   );
-  return { daten: { geloescht: teamId } };
+  return { daten: { geloescht: teamId, faeden } };
 };

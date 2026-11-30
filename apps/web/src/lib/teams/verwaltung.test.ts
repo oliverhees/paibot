@@ -2,7 +2,10 @@
  * PaiBot – Tests der Verwaltungs-Routen für Bots und Teams: ohne Sitzung 401, ohne Prüfzeichen
  * 403, jede Änderung mit Beleg und mit prüfbarer Kette, die Grenze „Bots insgesamt“, die
  * Vorbedingungen „Standard-Bot bleibt“, „Team vorhanden“ und „Leitung im Team“, und dass die
- * Belege eines gelöschten Bots bleiben.
+ * Belege eines gelöschten Bots bleiben. Dazu das Löschen eines Teams samt seinen Fäden (ADR
+ * „Fäden gehen mit dem Team“): Fäden, Nachrichten und Läufe sind weg, die Belege stehen
+ * unverändert und die Kette läuft weiter, der Beleg nennt die Zahl, und ein aktiver Lauf im Team
+ * hält das Löschen auf.
  *
  * @author    Oliver Hees
  * @link      https://paibot.de
@@ -13,7 +16,8 @@
 
 import { repo } from "@paibot/db";
 import { verifyChain } from "@paibot/receipts";
-import type { BotId, TeamId } from "@paibot/shared/ids";
+import type { BotId, ConversationId, MessageId, RunId, TeamId } from "@paibot/shared/ids";
+import { newId } from "@paibot/shared/ids";
 import { LIMITS } from "@paibot/shared/konstanten";
 import { describe, expect, it, vi } from "vitest";
 import type { RoutenAktion } from "../api/route";
@@ -136,6 +140,51 @@ async function mitTeam(s: Stand): Promise<{ teamId: TeamId; botId: BotId }> {
   return { teamId, botId };
 }
 
+/**
+ * Ein Faden des Teams, direkt über die Zugriffsschicht: Fäden anlegen geht über eine eigene Route
+ * mit eigener Aktion des Tors; hier zählt nur, dass die Zeilen stehen.
+ */
+async function fadenAnlegen(s: Stand, teamId: TeamId, titel: string): Promise<ConversationId> {
+  const id = newId("conversation");
+  await repo.faeden.anlegen(s.u.db, {
+    id,
+    teamId,
+    title: titel,
+    ziel: "Einen Beitrag über Wiesen schreiben.",
+    abnahme: "leitung",
+    herkunft: repo.faeden.HERKUNFT_PERSON,
+    actionId: newId("action"),
+  });
+  return id;
+}
+
+/**
+ * Eine Nachricht im Faden und ein Lauf dazu. `beenden` lässt den Lauf auf `succeeded` gehen; ohne
+ * das bleibt er `queued` und gilt damit als aktiv.
+ */
+async function nachrichtUndLauf(
+  s: Stand,
+  conversationId: ConversationId,
+  botId: BotId,
+  optionen: { beenden?: boolean } = {},
+): Promise<{ messageId: MessageId; runId: RunId }> {
+  const nachricht = await repo.messages.insert(s.u.db, {
+    conversationId,
+    role: "user",
+    content: "Leg los.",
+  });
+  const lauf = await repo.runs.create(s.u.db, {
+    conversationId,
+    triggerMessageId: nachricht.id,
+    botId,
+  });
+  if (optionen.beenden !== false) {
+    await repo.runs.markRunning(s.u.db, lauf.id);
+    await repo.runs.finish(s.u.db, lauf.id, { status: "succeeded", finishReason: "stop" });
+  }
+  return { messageId: nachricht.id, runId: lauf.id };
+}
+
 async function belegArten(s: Stand, abSeq: number): Promise<string[]> {
   const liste = await repo.belege.listFrom(s.u.db, { fromSeq: abSeq });
   return liste.map((e) =>
@@ -145,6 +194,14 @@ async function belegArten(s: Stand, abSeq: number): Promise<string[]> {
 
 async function naechsteSeq(s: Stand): Promise<number> {
   return ((await repo.belege.head(s.u.db))?.seq ?? 0) + 1;
+}
+
+/** Die Rücknahme-Hinweise der Belege ab `abSeq` – sie stehen nur am Beleg „Entscheidung“. */
+async function hinweise(s: Stand, abSeq: number): Promise<(string | undefined)[]> {
+  const liste = await repo.belege.listFrom(s.u.db, { fromSeq: abSeq });
+  return liste
+    .map((e) => (e.body as { undo?: { hint?: string } }).undo?.hint)
+    .filter((hinweis) => hinweis !== undefined);
 }
 
 describe("Bots verwalten", () => {
@@ -401,6 +458,106 @@ describe("Teams verwalten", () => {
     expect(r.status).toBe(200);
     expect(await repo.teams.get(s.u.db, teamId)).toBe(undefined);
     expect((await repo.bots.get(s.u.db, botId))?.teamId).toBe(undefined);
+  });
+
+  // ADR „Fäden gehen mit dem Team“. Gegenprobe: in `repo.teams.remove` das Löschen der
+  // Unterhaltungen streichen → `conversations.team_id` lehnt ab, und dieser Fall wird rot.
+  it("löscht ein Team samt seinen Fäden, Nachrichten und Läufen", async () => {
+    const s = await eingerichtet();
+    const { teamId, botId } = await mitTeam(s);
+    const erster = await fadenAnlegen(s, teamId, "Blogartikel");
+    const zweiter = await fadenAnlegen(s, teamId, "Newsletter");
+    const { messageId, runId } = await nachrichtUndLauf(s, erster, botId);
+
+    const r = await teamWeg(s, teamId);
+    expect(r.status).toBe(200);
+    expect((r.body.daten as { faeden: number }).faeden).toBe(2);
+    expect(await repo.teams.get(s.u.db, teamId)).toBe(undefined);
+    for (const faden of [erster, zweiter]) {
+      expect(await repo.conversations.get(s.u.db, faden)).toBe(undefined);
+      expect(await repo.faeden.get(s.u.db, faden)).toBe(undefined);
+    }
+    expect(await repo.messages.get(s.u.db, messageId)).toBe(undefined);
+    expect(await repo.runs.get(s.u.db, runId)).toBe(undefined);
+    // Der Bot bleibt, ohne Team – das sagt der Dialog zu.
+    expect((await repo.bots.get(s.u.db, botId))?.teamId).toBe(undefined);
+  });
+
+  // Das Beweisprotokoll ist unveränderlich: Keine Kaskade darf Belege erreichen
+  // (`belege.conversation_id` ist eine Textspalte ohne Fremdschlüssel). Gegenprobe: aus dieser
+  // Spalte einen Fremdschlüssel auf `conversations` mit `on delete cascade` machen → die Belege
+  // des Fadens wären weg und die Kette hätte eine Lücke; beide Erwartungen werden rot.
+  it("die Belege bleiben unverändert und die Kette läuft weiter", async () => {
+    const s = await eingerichtet();
+    const { teamId, botId } = await mitTeam(s);
+    const faden = await fadenAnlegen(s, teamId, "Blogartikel");
+    await nachrichtUndLauf(s, faden, botId);
+    const vorher = await repo.belege.listFrom(s.u.db);
+    const ab = await naechsteSeq(s);
+
+    expect((await teamWeg(s, teamId)).status).toBe(200);
+
+    const nachher = await repo.belege.listFrom(s.u.db);
+    // Jeder Beleg von vorher steht noch da, mit derselben Nummer und demselben Inhalt.
+    expect(nachher.slice(0, vorher.length)).toEqual(vorher);
+    expect(await belegArten(s, ab)).toEqual(["team.loeschen", "team.loeschen"]);
+    expect((await verifyChain(nachher)).ok).toBe(true);
+  });
+
+  // Gegenprobe: in `teamLoeschen` den Hinweis (`undo`) weglassen → die Zahl steht nirgends im
+  // Beweisprotokoll, und dieser Fall wird rot. `undo` trägt nur der Beleg „Entscheidung“
+  // (`packages/gate/src/gate.ts`), nicht der Beleg „Ergebnis“.
+  it("der Beleg nennt die Zahl der gelöschten Fäden", async () => {
+    const s = await eingerichtet();
+    const { teamId } = await mitTeam(s);
+    const ohne = await naechsteSeq(s);
+    expect((await teamWeg(s, teamId)).status).toBe(200);
+    expect(await hinweise(s, ohne)).toEqual([
+      "Nicht rückgängig: Das Team ist gelöscht, es hatte keine Fäden",
+    ]);
+
+    const zweites = (await teamNeu(s, { name: "Technik" })).body.daten as { team: { id: TeamId } };
+    await fadenAnlegen(s, zweites.team.id, "Erster");
+    const eins = await naechsteSeq(s);
+    expect((await teamWeg(s, zweites.team.id)).status).toBe(200);
+    expect(await hinweise(s, eins)).toEqual([
+      "Nicht rückgängig: Das Team und sein Faden sind gelöscht",
+    ]);
+
+    const drittes = (await teamNeu(s, { name: "Technik" })).body.daten as { team: { id: TeamId } };
+    await fadenAnlegen(s, drittes.team.id, "Erster");
+    await fadenAnlegen(s, drittes.team.id, "Zweiter");
+    const zwei = await naechsteSeq(s);
+    expect((await teamWeg(s, drittes.team.id)).status).toBe(200);
+    expect(await hinweise(s, zwei)).toEqual([
+      "Nicht rückgängig: Das Team und seine 2 Fäden sind gelöscht",
+    ]);
+  });
+
+  // Gegenprobe zur Grenze „kein aktiver Lauf“: in `repo.teams.remove` die Prüfung streichen → das
+  // Team wird gelöscht, dem laufenden Bot verschwindet die Zeile seines Laufs unter den Händen,
+  // und dieser Fall wird rot.
+  it("arbeitet im Team gerade ein Bot, wird das Löschen abgelehnt und nichts geändert", async () => {
+    const s = await eingerichtet();
+    const { teamId, botId } = await mitTeam(s);
+    const faden = await fadenAnlegen(s, teamId, "Blogartikel");
+    const { runId } = await nachrichtUndLauf(s, faden, botId, { beenden: false });
+
+    const r = await teamWeg(s, teamId);
+    expect(r.status).toBe(409);
+    expect(r.body.fehler).toMatchObject({
+      code: "lauf_aktiv",
+      text: "In diesem Team arbeitet gerade ein Bot.",
+    });
+    expect(await repo.teams.get(s.u.db, teamId)).toBeDefined();
+    expect(await repo.conversations.get(s.u.db, faden)).toBeDefined();
+    expect((await repo.runs.get(s.u.db, runId))?.status).toBe("queued");
+
+    // Ist der Lauf abgebrochen, geht das Löschen durch – der Weg, den die Meldung nennt, führt
+    // wirklich zum Ziel.
+    await repo.runs.finish(s.u.db, runId, { status: "cancelled" });
+    expect((await teamWeg(s, teamId)).status).toBe(200);
+    expect(await repo.conversations.get(s.u.db, faden)).toBe(undefined);
   });
 
   it("die Liste nennt jedes Team mit seinen Bots", async () => {

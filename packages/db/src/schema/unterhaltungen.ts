@@ -60,7 +60,12 @@ import {
  * ein Faden (`'faden'`) gehört einem Team und hat keinen Bot (`bot_id` ist leer). Die CHECK-Regel
  * `conversations_bot_oder_team` erzwingt das. `schleuse_mode` ist leer, wenn der Standard aus den
  * Einstellungen gilt. Löscht man einen Bot, gehen seine Direkt-Chats mit (aber nur, wenn er keine
- * Läufe hat: `runs.bot_id` verhindert das Löschen); ein Team mit Fäden lässt sich nicht löschen.
+ * Läufe hat: `runs.bot_id` verhindert das Löschen).
+ *
+ * `team_id` behält bewusst `on delete restrict`, obwohl die Fäden mit ihrem Team gehen (ADR
+ * „Fäden gehen mit dem Team“): Gelöscht werden sie ausdrücklich in einer Transaktion
+ * (`packages/db/src/repo/teams.ts#remove`), die Grenze bleibt als Netz stehen, damit kein
+ * anderer Weg ein Team samt Unterhaltungen und Nachrichten still verschwinden lässt.
  */
 export const conversations = pgTable(
   "conversations",

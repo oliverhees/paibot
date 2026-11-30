@@ -39,8 +39,12 @@ import {
 /**
  * Teams aus Bots. Die Leitung ist ein Bot des Teams oder leer (`lead_bot_id`, ohne Zwang auf
  * „gehört zum Team“: das prüft das Tor mit einer Vorbedingung, die Datenbank hält nur die
- * Fremdschlüssel). Wird die Leitung gelöscht, bleibt das Team ohne Leitung; ein Team lässt sich
- * nicht löschen, solange es Fäden hat.
+ * Fremdschlüssel). Wird die Leitung gelöscht, bleibt das Team ohne Leitung.
+ *
+ * Wird ein Team gelöscht, gehen seine Fäden mit (ADR „Fäden gehen mit dem Team“). Das tut
+ * `packages/db/src/repo/teams.ts#remove` ausdrücklich in einer Transaktion, **nicht** eine
+ * Kaskade: `conversations.team_id` behält `on delete restrict`, damit kein anderer Weg je still
+ * Unterhaltungen mitnimmt.
  */
 export const teams = pgTable(
   "teams",

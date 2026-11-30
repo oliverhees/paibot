@@ -470,7 +470,12 @@ export async function zuruecknehmen(
       if (!(await bots.remove(tx, botId))) throw new PaiBotError("nicht_gefunden");
     }
     for (const teamId of teamIds) {
-      if (!(await teams.remove(tx, teamId))) throw new PaiBotError("nicht_gefunden");
+      // `erwarteteFaeden: 0`: Ein zurückgenommener Entwurf ist unbenutzt (`stand.allUnused` oben),
+      // also hat sein Team keine Fäden. Hat doch einer einen angelegt, lehnt das Löschen ab,
+      // statt ihn mitzunehmen – „Rückgängig als Ganzes“ nimmt nur zurück, was niemand benutzt hat.
+      if (!(await teams.remove(tx, teamId, { erwarteteFaeden: 0 })).geloescht) {
+        throw new PaiBotError("nicht_gefunden");
+      }
     }
     await teams.entwurfStandSetzen(tx, entwurfId, "zurueckgenommen", actionId);
     return { bots: botIds, teams: teamIds };

@@ -34,6 +34,8 @@
 //     und der Knopf „Team anlegen“ liegt danach ganz im Bild, ist nicht verdeckt und lässt sich
 //     klicken, bei 1440x900, 1630x1000, 1857x1000 und 390x844
 //   - auf derselben Seite hat die Überschrift der Vorschau oben Abstand zur Kopfzeile
+//   - ein Team mit einem Faden lässt sich löschen: Der Dialog nennt den Faden in der Einzahl und
+//     sagt, dass es endgültig ist; danach sind Team und Faden weg, die Bots bleiben ohne Team
 //   - keine Seite antwortet mit einem Fehler-Status (Aufrufe von /api/ ausgenommen)
 //   - keine Fehler aus dem Skript der Seite, keine Meldung der Content-Security-Policy
 
@@ -254,7 +256,9 @@ try {
   // Eine Seite dieser App darf nie mit einem Fehler-Status antworten. Abgelehnte Aufrufe der
   // Schnittstelle (`/api/...`) gehören dagegen zum Spiel und bleiben hier draußen.
   const seitenFehler = [];
-  seite.on("pageerror", (e) => skriptFehler.push(String(e)));
+  // Mit der Adresse: Ein Fehler des Seiten-Skripts fällt erst ganz am Ende auf, und „Minified
+  // React error #418“ allein sagt nicht, auf welcher Seite er entstanden ist.
+  seite.on("pageerror", (e) => skriptFehler.push(`${new URL(seite.url()).pathname}: ${e}`));
   seite.on("response", (a) => {
     const pfad = new URL(a.url()).pathname;
     if (a.status() >= 400 && !pfad.startsWith("/api/")) {
@@ -642,8 +646,9 @@ try {
   const vorlagenTeamAdresse = seite.url();
   const loeschenKnopf = seite.getByRole("button", { name: "Team löschen …", exact: true });
 
-  // Erst der Stand, der die Ablehnung auslöst: ein Faden am Team. Die Oberfläche legt Fäden noch
-  // nicht selbst an, der Stand kommt deshalb über die Schnittstelle – geprüft wird über die Seite.
+  // Erst ein Faden am Team: Er geht mit dem Team mit (ADR „Fäden gehen mit dem Team“), und der
+  // Bestätigungs-Dialog muss ihn vorher nennen. Die Oberfläche legt Fäden noch nicht selbst an,
+  // der Stand kommt deshalb über die Schnittstelle – geprüft wird über die Seite.
   const FADEN_TITEL = "Probe-Faden aus dem Browser-Test";
   const teamId = vorlagenTeamAdresse.split("/teams/")[1];
   const faden = await api(seite, "POST", `/api/teams/${teamId}/faeden`, {
@@ -656,6 +661,8 @@ try {
     faden.status === 201 || faden.status === 200,
     `${faden.status} ${JSON.stringify(faden.koerper).slice(0, 200)}`,
   );
+  const fadenId = faden.koerper?.daten?.faden?.id;
+  pruefe("Vorbereitung: die Antwort nennt die Kennung des Fadens", typeof fadenId === "string");
 
   // 13a. Der Knopf ist auf jeder Fenstergröße greifbar – auch am Handy.
   for (const [breite, hoehe] of [
@@ -676,95 +683,43 @@ try {
     );
   }
 
-  // 13b. Fachliche Ablehnung: Das Team hat einen Faden. Die Meldung muss den Grund nennen **und**
-  // den nächsten Schritt, der heute wirklich gangbar ist.
+  // 13b. Der Bestätigungs-Dialog sagt vorher, was mitgeht: der Faden, mit seinen Nachrichten, und
+  // dass es endgültig ist. Die Zahl kommt vom Server (`lib/teams/seite.ts#teamSeite`).
   //
-  // Gegenprobe: `conversations.team_id` in `packages/db/src/schema/unterhaltungen.ts` auf
-  // `on delete cascade` stellen → das Team ist weg, und dieser Fall wird rot.
+  // `getByRole("alertdialog")`, nicht `[role='dialog']`: Die Rückfrage bekommt in
+  // `packages/ui/src/ueberlagerung/Dialog.tsx` wegen `rueckfrage` die Rolle `alertdialog`. Ein
+  // Wähler auf `[role='dialog']` findet sie nie und wäre hier ein stiller Blindgänger.
+  //
+  // Gegenprobe: in `TeamSeite.tsx` wieder fest `t("teams.verwaltung.loeschen_text")` zeigen → der
+  // Satz nennt den Faden nicht mehr, und dieser Fall wird rot.
   await seite.setViewportSize({ width: 1440, height: 900 });
   await seite.goto(vorlagenTeamAdresse, { waitUntil: "load" });
   await seite.waitForSelector("main");
   await radBisAnsEnde(seite, 900);
   await loeschenKnopf.click({ timeout: 5000 });
-  await seite.getByRole("alertdialog").waitFor({ state: "visible", timeout: 15_000 });
-  await seite.getByRole("button", { name: "Löschen", exact: true }).click();
-  const teamFehler = seite.locator("[data-baustein='team-fehler']");
-  await teamFehler.waitFor({ timeout: 15_000 });
-  const fehlerSatz = ((await teamFehler.textContent()) ?? "").replace(/\s+/gu, " ").trim();
-  pruefe(
-    "Team mit Faden: die Ablehnung nennt den Grund mit der Zahl der Fäden",
-    fehlerSatz.includes("noch einen Faden"),
-    fehlerSatz,
-  );
-  pruefe(
-    "Team mit Faden: die Ablehnung nennt den nächsten Schritt (Suche, dann „Weitere Aktionen“)",
-    fehlerSatz.includes("Suchfeld in der Seitenleiste") && fehlerSatz.includes("Weitere Aktionen"),
-    fehlerSatz,
-  );
-  pruefe(
-    "Team mit Faden: nichts wurde gelöscht, die Seite bleibt stehen",
-    seite.url() === vorlagenTeamAdresse,
-    seite.url(),
-  );
-
-  // 13c. Der genannte Weg wird wirklich gegangen: über die Suche in der Seitenleiste den Faden
-  // finden, öffnen und dort löschen. Kommt der Faden dort nicht vor, ist der Satz eine Lüge.
-  //
-  // Der Dialog ist hier schon zu: `TeamSeite.loeschen` schließt ihn in jedem Fall und schreibt die
-  // Ablehnung in den Hinweis der Seite (`[data-baustein='team-fehler']`), den 13b gelesen hat.
-  //
-  // `getByRole("alertdialog")`, nicht `[role='dialog']`: Die Rückfrage bekommt in
-  // `packages/ui/src/ueberlagerung/Dialog.tsx` wegen `rueckfrage` die Rolle `alertdialog`. Ein
-  // Wähler auf `[role='dialog']` findet sie nie und wäre hier ein stiller Blindgänger.
-  pruefe(
-    "Team mit Faden: die Rückfrage ist zu, die Ablehnung steht auf der Seite",
-    (await seite.getByRole("alertdialog").count()) === 0,
-  );
-  // Das Suchfeld der Seitenleiste heißt „Unterhaltungen durchsuchen“ (`suche.label`). Es braucht
-  // mindestens zwei Zeichen und fragt verzögert nach; darum wird auf den Treffer gewartet.
-  await seite.getByLabel("Unterhaltungen durchsuchen", { exact: true }).fill(FADEN_TITEL);
-  const treffer = seite.getByRole("link", { name: new RegExp(FADEN_TITEL, "u") }).first();
-  const gefunden = await treffer
-    .waitFor({ timeout: 15_000 })
-    .then(() => true)
-    .catch(() => false);
-  pruefe("Ausweg: die Suche in der Seitenleiste findet den Faden", gefunden);
-  if (gefunden) {
-    await treffer.click();
-    await seite.waitForURL(/\/chat\//u, { timeout: 15_000 });
-    await seite.waitForSelector("main");
-    const fadenAdresse = seite.url();
-    await seite.getByRole("button", { name: "Weitere Aktionen", exact: true }).first().click();
-    // Der Eintrag heißt „Unterhaltung löschen …“; `exact: false` vergleicht ohne Rücksicht auf
-    // Groß- und Kleinschreibung, trifft also genau diesen einen Eintrag.
-    await seite.getByRole("menuitem", { name: "Löschen", exact: false }).first().click();
-    await seite.getByRole("button", { name: "Löschen", exact: true }).click();
-    // Nach dem Löschen führt die Seite zurück auf den Haupt-Chat, und der Faden ist wirklich weg.
-    await seite.waitForURL(`${lauf.url}/`, { timeout: 15_000 });
-    const nachher = await api(
-      seite,
-      "GET",
-      `/api/unterhaltungen/${fadenAdresse.split("/chat/")[1]}`,
-    );
-    pruefe(
-      "Ausweg: der Faden lässt sich im Faden selbst löschen und ist danach weg",
-      nachher.status === 404,
-      `GET nach dem Löschen: ${nachher.status}`,
-    );
-  }
-
-  // 13d. Und jetzt geht das Löschen des Teams.
-  await seite.goto(vorlagenTeamAdresse, { waitUntil: "load" });
-  await seite.waitForSelector("main");
-  await radBisAnsEnde(seite, 900);
-  await loeschenKnopf.click({ timeout: 5000 });
-  // Siehe 13c: Die Rückfrage trägt `role="alertdialog"`.
   const rueckfrage = seite.getByRole("alertdialog");
   await rueckfrage.waitFor({ state: "visible", timeout: 15_000 });
+  const dialogSatz = ((await rueckfrage.textContent()) ?? "").replace(/\s+/gu, " ").trim();
+  pruefe(
+    "Löschen: der Dialog nennt den einen Faden in der Einzahl",
+    dialogSatz.includes("sein Faden") && !dialogSatz.includes("Fäden"),
+    dialogSatz,
+  );
+  pruefe(
+    "Löschen: der Dialog sagt, dass es sich nicht rückgängig machen lässt",
+    dialogSatz.includes("nicht rückgängig machen"),
+    dialogSatz,
+  );
   pruefe(
     "Löschen: der Dialog sagt vorher, was mit den Bots geschieht",
-    ((await rueckfrage.textContent()) ?? "").includes("Ohne Team"),
+    dialogSatz.includes("Ohne Team"),
+    dialogSatz,
   );
+
+  // 13c. Und jetzt geht das Löschen wirklich durch – samt dem Faden.
+  //
+  // Gegenprobe: in `packages/db/src/repo/teams.ts#remove` das `delete from conversations`
+  // streichen → `conversations.team_id` lehnt ab, die Seite bleibt stehen, dieser Fall wird rot.
   await seite.getByRole("button", { name: "Löschen", exact: true }).click();
   await seite.waitForURL(`${lauf.url}/teams`, { timeout: 15_000 });
   await seite.waitForSelector("main");
@@ -783,6 +738,22 @@ try {
     "Löschen: die Bots des Teams stehen noch da, jetzt ohne Team",
     teamsInhalt.includes("Redaktion") && teamsInhalt.includes("Lektorat"),
     teamsInhalt.slice(0, 400),
+  );
+  // 13d. Der Faden ist mitgegangen – zweimal nachgesehen: Die Schnittstelle antwortet mit 404,
+  // und die Suche in der Seitenleiste findet ihn nicht mehr.
+  const fadenNachher = await api(seite, "GET", `/api/unterhaltungen/${fadenId}`);
+  pruefe(
+    "Löschen: der Faden des Teams ist mitgegangen",
+    fadenNachher.status === 404,
+    `GET nach dem Löschen: ${fadenNachher.status}`,
+  );
+  // Das Suchfeld der Seitenleiste heißt „Unterhaltungen durchsuchen“ (`suche.label`). Es braucht
+  // mindestens zwei Zeichen und fragt verzögert nach; darum erst warten, dann zählen.
+  await seite.getByLabel("Unterhaltungen durchsuchen", { exact: true }).fill(FADEN_TITEL);
+  await seite.waitForTimeout(1500);
+  pruefe(
+    "Löschen: die Suche in der Seitenleiste findet den Faden nicht mehr",
+    (await seite.getByRole("link", { name: new RegExp(FADEN_TITEL, "u") }).count()) === 0,
   );
 
   // 13e. Kein toter Verweis: Der Entwurf bleibt „angelegt“, aber „Zum Team“ führte sonst auf eine

@@ -197,7 +197,7 @@ Die Seite „Regeln“ zeigt davon die Nummern rund um Bots und Teams: G-15, G-3
 
 Ein **Faden** ist eine Unterhaltung, die einem Team gehört und keinen eigenen Bot hat. In dieser Version nimmt ein Faden keine Nachricht an: Schreibst du in einen Faden, kommt der Hinweis „In einem Faden antwortet noch kein Bot.“, und es entsteht weder eine Nachricht noch eine Antwort.
 
-**Löschen:** Einen Bot, der schon gearbeitet hat, und deinen Standard-Bot kann die Datenbank nicht löschen; das Tor lehnt das Löschen außerdem ab, solange ein Bot gerade antwortet. Ein Team mit Fäden lässt sich ebenfalls nicht löschen. In der Oberfläche löschst du einen Bot auf seiner Seite („Löschen …“) und ein Team auf seiner Team-Seite („Team löschen …“); ein Team mit Fäden erst, wenn die Fäden weg sind ([Bots und Teams](funktion-bots-und-teams.md)).
+**Löschen:** Einen Bot, der schon gearbeitet hat, und deinen Standard-Bot kann die Datenbank nicht löschen; das Tor lehnt das Löschen außerdem ab, solange ein Bot gerade antwortet. Ein Team löschst du samt seinen Fäden: Die Rückfrage nennt vorher ihre Zahl, gelöscht wird alles zusammen oder gar nichts, und abgelehnt wird es, solange in einem Faden des Teams ein Bot arbeitet. Die Belege bleiben dabei unverändert stehen – das Beweisprotokoll hängt nicht an den Fäden, und der Beleg des Löschens nennt die Zahl der Fäden, die mitgegangen sind. In der Oberfläche löschst du einen Bot auf seiner Seite („Löschen …“) und ein Team auf seiner Team-Seite („Team löschen …“, [Bots und Teams](funktion-bots-und-teams.md)).
 
 ### Zusammenarbeit von Bots (Fassung 5)
 
