@@ -87,7 +87,7 @@ Die Datenschleuse (Profil `schleuse`) wird auch auf diesem Weg aus einem festen 
 
 ## Auf den Stand mit neuer Datenschleuse-Fassung
 
-Ab diesem Stand (LiteLLM 1.111.0) braucht die Datenschleuse (Profil `schleuse`) beim ersten Start nach dem Wechsel bis zu drei Minuten, bis sie „healthy“ wird: Der Proxy baut beim Start zusätzlich seine MCP-Typen auf, das dauert spürbar länger als bei der vorherigen Fassung. Brich `docker compose … up` deshalb nicht vorzeitig ab, auch wenn `datenschleuse` länger als gewohnt auf „starting“ steht.
+Ab LiteLLM 1.111.0 braucht die Datenschleuse (Profil `schleuse`) beim ersten Start nach dem Wechsel bis zu drei Minuten, bis sie „healthy“ wird: Der Proxy baut beim Start zusätzlich seine MCP-Typen auf, das dauert spürbar länger als bei der vorherigen Fassung. Brich `docker compose … up` deshalb nicht vorzeitig ab, auch wenn `datenschleuse` länger als gewohnt auf „starting“ steht.
 
 ## Auf den Stand mit eigener Worker-Rolle
 
