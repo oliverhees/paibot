@@ -326,6 +326,9 @@ describe("schleuse:config", () => {
       expect(env.SCHLEUSE_KEY).toBeUndefined();
       expect(env.SCHLEUSE_STATE_KEY).toBeUndefined();
       expect(env.SCHLEUSE_ANBIETER_SCHLUESSEL).toBeUndefined();
+      // Und ohne den Testschalter: Er hebt die https-Pflicht und die Sperre gegen Ziele im
+      // eigenen Netz auf; im Betrieb darf ihn niemand über eine Umgebungsvariable setzen.
+      expect(env.SCHLEUSE_ERLAUBE_HTTP).toBeUndefined();
       expect(pruefePflicht(env)).toBeUndefined();
       const ergebnis = erzeugeSchleuseKonfig(env);
       expect(ergebnis.werte).toEqual({

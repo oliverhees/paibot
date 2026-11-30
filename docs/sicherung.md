@@ -193,7 +193,7 @@ Darum: `PAIBOT_SECRET` immer mit aufbewahren, aber nie neben der Sicherung.
 - Zurückspielen geht nur in eine leere oder nie eingerichtete Installation, nie über eine benutzte hinweg.
 - Offene Aufträge der Warteschlange werden nicht zurückgespielt; Läufe, die beim Sichern aktiv waren, enden als „unterbrochen“.
 - Eine Sicherung von einer **neueren** Version lässt sich nicht in eine ältere zurückspielen (die ältere startet dann mit „Datenbank nicht auf Stand“ nicht).
-- Die Konfiguration der Datenschleuse und ihr Zwischenstand im Speicher gehören nicht zur Sicherung: Der Einmal-Dienst `schleuse-config` erzeugt die Konfiguration bei jedem Start neu aus den Umgebungsvariablen ([Datenschleuse](funktion-datenschleuse.md#so-benutzt-du-es)). Sichern musst du nur `SCHLEUSE_KEY` und `SCHLEUSE_STATE_KEY` wie deine übrigen Geheimnisse.
+- Die Konfiguration der Datenschleuse und ihr Zwischenstand im Speicher gehören nicht zur Sicherung: Der Einmal-Dienst `schleuse-config` erzeugt die Konfiguration bei jedem Start neu aus den Umgebungsvariablen ([Datenschleuse](funktion-datenschleuse.md#so-benutzt-du-es)), und der Zwischenstand liegt nur im Arbeitsspeicher. Auch `SCHLEUSE_KEY` und `SCHLEUSE_STATE_KEY` sind kein Teil der Sicherung: Sie stehen in `deploy/.env` (mit Coolify unter „Environment Variables“), das du wie oben beschrieben ohnehin getrennt sicher aufbewahrst — vor allem wegen `PAIBOT_SECRET`.
 - Kein Zeitplan eingebaut: Regelmäßig sichern geht z. B. mit `cron` auf dem Server. Alte Sicherungen räumt der Befehl nicht weg.
 - Mit Coolify noch nicht durchgespielt (siehe oben).
 

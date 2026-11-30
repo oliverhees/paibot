@@ -242,10 +242,12 @@ services:
       SCHLEUSE_SCHLUESSEL_WEG: ${SCHLEUSE_SCHLUESSEL_WEG:-anfrage}
       SCHLEUSE_SPRACHMODELL: ${SCHLEUSE_SPRACHMODELL:-de_core_news_md}
       SCHLEUSE_QI_STUFE: ${SCHLEUSE_QI_STUFE:-balanced}
-      SCHLEUSE_ERLAUBE_HTTP: ${SCHLEUSE_ERLAUBE_HTTP:-}
       # Bewusst ohne SCHLEUSE_KEY, SCHLEUSE_STATE_KEY und SCHLEUSE_ANBIETER_SCHLUESSEL: Die
       # erzeugten Dateien enthalten keine Geheimnisse, nur Verweise auf Umgebungsvariablen der
-      # Dienste. Diese drei Werte prüfen die Dienste selbst beim Start.
+      # Dienste. Diese drei Werte prüfen die Dienste selbst beim Start. Ebenso bewusst ohne
+      # SCHLEUSE_ERLAUBE_HTTP: Der Wert schaltet die https-Pflicht und die Sperre gegen Ziele im
+      # eigenen Netz ab und gehört allein in Tests (deploy/docker-compose.schleuse-test.yml
+      # setzt ihn dort selbst); im Betrieb soll ihn niemand aus Versehen setzen können.
     volumes:
       - schleuse-konfig:/schleuse-konfig
     networks:
