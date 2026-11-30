@@ -101,7 +101,7 @@ Voraussetzung: PaiBot läuft schon mit Docker Compose (siehe [Installation](inst
 
 7. Öffne in PaiBot über die Seitenleiste die Seite „Datenschleuse“. Unter „Zustand“ steht, was der Worker zuletzt geprüft hat: „bereit“, „nicht erreichbar“ oder „Schlüssel passt nicht“, jeweils mit dem, was du tun kannst, und der Zeit der Prüfung. Der Worker prüft die Datenschleuse gleich nach seinem Start und danach alle 30 Sekunden. Steht dort „nicht erreichbar“, läuft die Datenschleuse (noch) nicht: Kurz nach einem Start oder einem neuen Deploy ist das normal, sie braucht bis zu drei Minuten. Steht dort „nicht eingerichtet“, zeigt die Seite beide Wege zum Zuschalten — Coolify und Docker Compose — und einen Link auf diese Anleitung.
 
-   ![Seite „Datenschleuse“, Zustand „nicht eingerichtet“: vier Schritte zum Zuschalten, der Link zur ausführlichen Anleitung und der gesperrte Schalter „Neue Unterhaltungen mit Datenschleuse“](assets/screenshots/datenschleuse-nicht-eingerichtet.png)
+   ![Seite „Datenschleuse“, Zustand „nicht eingerichtet“: die beiden Erzeugungsbefehle für die Schlüssel, darunter „Installation mit Coolify“ und „Installation mit Docker Compose“ mit je drei Schritten, der Link zur ausführlichen Anleitung und der gesperrte Schalter „Neue Unterhaltungen mit Datenschleuse“](assets/screenshots/datenschleuse-nicht-eingerichtet.png)
 
    ![Zustand „bereit“: „Die Datenschleuse ist bereit.“ mit der Zeit der letzten Prüfung durch den Worker](assets/screenshots/datenschleuse-eingerichtet.png)
 
@@ -121,7 +121,7 @@ Die Bilder zu den Schritten in PaiBot stehen oben in der Anleitung (Schritte 7 b
 
 Am Handy, Zustand „nicht eingerichtet“:
 
-![Seite „Datenschleuse“ auf dem Handy, Zustand „nicht eingerichtet“ mit den Schritten zum Zuschalten](assets/screenshots/datenschleuse-handy.png)
+![Seite „Datenschleuse“ auf dem Handy, Zustand „nicht eingerichtet“: dieselben beiden Wege untereinander, Coolify zuerst](assets/screenshots/datenschleuse-handy.png)
 
 Im Chat zeigt die Zeile unter einer Antwort, ob sie über die Datenschleuse lief; Bilder dazu in [Chat](funktion-chat.md#so-sieht-es-aus).
 
@@ -208,6 +208,6 @@ Mit dem Rückfall `SCHLEUSE_SCHLUESSEL_WEG=umgebung` liegt er an zwei Stellen: v
 | Log der Datenschleuse: „Missing credentials“                                       | Weg `anfrage` in der Konfiguration, aber der Worker schickt keinen Schlüssel (`SCHLEUSE_SCHLUESSEL_WEG=umgebung` beim Worker, oder in PaiBot fehlt der Anbieter-Schlüssel) | `SCHLEUSE_SCHLUESSEL_WEG` überall gleich setzen; Schlüssel des Anbieters in PaiBot eintragen                                                            |
 | `schleuse-analyzer` wird nicht `healthy`                                           | Sprachmodell lädt noch, Speichergrenze zu klein oder Modell passt nicht zum Image                                                                                          | Log lesen; bei `de_core_news_lg` `SCHLEUSE_ANALYZER_SPEICHER=1536m`; nach Wechsel des Modells `up -d --build`                                           |
 | `datenschleuse` steht länger als drei Minuten auf `starting`                       | Proxy-Start (MCP-Typen-Aufbau) braucht auf einem schwachen oder stark ausgelasteten Server länger als üblich                                                               | `docker compose … logs datenschleuse` lesen; läuft dort noch etwas, abwarten; sonst `docker compose … restart datenschleuse`                            |
-| Die Konfiguration bricht ab (Dienst `schleuse-config` oder `pnpm schleuse:config`) | Wert unzulässig (z. B. http-Adresse, `de_core_news_sm`)                                                                                                                    | die Meldung nennt den Wert und die erlaubten Möglichkeiten                                                                                              |
+| Die Konfiguration bricht ab (Dienst `schleuse-config` oder `pnpm schleuse:config`) | Wert unzulässig (z. B. http-Adresse, `de_core_news_sm`)                                                                                                                    | die Meldung nennt den Wert (ab 16 Zeichen gekürzt) und die erlaubten Möglichkeiten                                                                      |
 | Worker bricht beim Start ab: „SCHLEUSE_KEY fehlt.“                                 | `SCHLEUSE_URL` gesetzt, Schlüssel nicht                                                                                                                                    | `SCHLEUSE_KEY` eintragen oder `SCHLEUSE_URL` wieder auskommentieren                                                                                     |
 | Antworten bleiben mit Datenschleuse aus                                            | Anfrage blockiert oder Datenschleuse nicht erreichbar; PaiBot geht dann nie direkt                                                                                         | `docker compose … logs datenschleuse` lesen; Schritt 5 und 6 wiederholen                                                                                |
