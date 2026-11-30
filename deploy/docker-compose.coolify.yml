@@ -384,7 +384,14 @@ services:
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
-    mem_limit: ${SCHLEUSE_SPEICHER:-768m}
+    # Gemessen am 30.11.2026 mit LiteLLM 1.111.0: Der Proxy braucht beim Start eine Spitze
+    # von ~930 MiB (cgroup memory.peak, stabil bei den Grenzen 1024m und 1280m). Mit der
+    # früheren Grenze 768m lief der Start nur über Auslagern: 2323 Treffer am Limit
+    # (memory.events max), 170 MiB Swap, 64.156 Major-Faults. Auf kleinen Maschinen dauert
+    # dieses Aufräumen so lange, dass der Proxy minutenlang keine Zeile schreibt und nicht
+    # gesund wird (CI-Job docker, zwei Fehlläufe am 30.11.2026). 1280m lässt Marge für die
+    # Arbeit an den Anfragen; wer weniger Speicher hat, setzt SCHLEUSE_SPEICHER selbst.
+    mem_limit: ${SCHLEUSE_SPEICHER:-1280m}
     depends_on:
       schleuse-analyzer:
         condition: service_healthy
@@ -403,12 +410,12 @@ services:
         - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:4000/health/liveliness', timeout=3)"
       interval: 15s
       timeout: 5s
-      # Ab LiteLLM 1.111.0 baut der Proxy beim Start zusätzlich die MCP-Typen aus (viele
-      # Pydantic-Modelle, ForwardRef-Auflösung) — das kostet spürbar mehr Zeit als bei
-      # 1.97.0. Die Datenschleuse selbst budgetiert dafür in ihrem eigenen
-      # Image-Smoke-Test 180s (test/smoke-images.sh, wait_healthy "$P-proxy" 180);
-      # unser Stack startet den Proxy zusätzlich NEBEN dem ganzen paibot-Stack
-      # (web/worker/migrate/postgres), nicht isoliert — deshalb hier mit Marge.
+      # Gemessen am 30.11.2026 mit LiteLLM 1.111.0: Der Proxy ist nach 21-26 s gesund
+      # (einzeln, 2 CPUs, Grenze 1024m oder mehr), auf einem GitHub-Runner neben dem
+      # ganzen paibot-Stack nach 41 s. Das Fenster von 180 s bleibt als Marge; die
+      # Datenschleuse budgetiert in ihrem eigenen Image-Smoke-Test denselben Wert
+      # (test/smoke-images.sh, wait_healthy "$P-proxy" 180). Wird der Proxy nicht gesund,
+      # ist fast immer der Speicher zu knapp (siehe mem_limit), nicht dieses Fenster.
       start_period: 180s
       retries: 3
     # Kein veröffentlichter Port.
