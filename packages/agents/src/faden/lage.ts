@@ -12,14 +12,20 @@
 
 import {
   type Auftrag,
-  type AuftragId,
   type Database,
+  type GespeicherteZeilen,
   repo,
   type TEAM_ZUSAMMENARBEIT,
 } from "@paibot/db";
 import type { RunTrigger } from "@paibot/shared/aktionen";
 import type { BotId, ConversationId, MessageId, RunId, TeamId } from "@paibot/shared/ids";
-import type { AbnahmeArt, AuftragsEintrag, GeberRolle, RaumBot } from "../raum";
+import {
+  type AbnahmeArt,
+  type AuftragsEintrag,
+  type GeberRolle,
+  type RaumBot,
+  tiefeImBaum,
+} from "../raum";
 import { laufAusloeser } from "../run/nahtstellen";
 
 /** Grenzen des Baums und der Zusammenarbeit, wie die Einstellungen sie setzen. */
@@ -31,6 +37,7 @@ export interface FadenGrenzen {
   maxBreite: number;
   auftraegeJeMitglied: number;
   bittenJeAuftrag: number;
+  rueckfragenJeFaden: number;
   stabschefErlaubt: boolean;
   killSwitch: boolean;
 }
@@ -57,7 +64,17 @@ export interface BeendeterLauf {
   auftrag: Auftrag;
   wurzel: Auftrag;
   /** End-Antwort des Laufs; fehlt, wenn der Lauf keine hinterlassen hat. */
-  antwort?: { id: string; content: string; status: string; untrusted: boolean };
+  antwort?: {
+    id: string;
+    content: string;
+    status: string;
+    untrusted: boolean;
+    /**
+     * Die festen Zeilen, die beim Abschluss der Antwort erkannt und mit ihr gespeichert wurden
+     * (`zeilenFuerAntwort`); `null` bei älteren Antworten. `fadenWeiter` erkennt nie neu.
+     */
+    zeilen: GespeicherteZeilen | null;
+  };
 }
 
 /** Alles, was `fadenWeiter` über den Faden wissen muss. */
@@ -103,18 +120,6 @@ export function zuEintrag(a: Auftrag): AuftragsEintrag {
     art: a.art,
     status: a.status,
   };
-}
-
-/** Tiefe eines Auftrags im Baum (Wurzel = 0); bricht bei einer fehlenden Kette ab. */
-function tiefeVon(baum: readonly Auftrag[], id: AuftragId): number {
-  const nach = new Map(baum.map((a) => [a.id, a]));
-  let tiefe = 0;
-  let aktuell = nach.get(id);
-  while (aktuell?.parentAuftragId != null && tiefe <= baum.length) {
-    aktuell = nach.get(aktuell.parentAuftragId);
-    tiefe += 1;
-  }
-  return tiefe;
 }
 
 /**
@@ -170,7 +175,7 @@ export async function ladeFadenLage(db: Database, runId: RunId): Promise<FadenLa
     laeuft: aktiv !== undefined && aktiv.id !== runId,
     baumTokens: await repo.auftraege.baumTokens(db, stand.auftragRootId),
     zuschlagTokens: zuschlag.tokens,
-    tiefe: tiefeVon(baumAuftraege, auftrag.id),
+    tiefe: tiefeImBaum(baumAuftraege, auftrag.id),
     grenzen: {
       maxTiefe: einstellungen.maxTiefe,
       maxAnzahl: einstellungen.maxAnzahl,
@@ -179,6 +184,7 @@ export async function ladeFadenLage(db: Database, runId: RunId): Promise<FadenLa
       maxBreite: einstellungen.maxBreite,
       auftraegeJeMitglied: einstellungen.auftraegeJeMitglied,
       bittenJeAuftrag: einstellungen.bittenJeAuftrag,
+      rueckfragenJeFaden: einstellungen.rueckfragenJeFaden,
       stabschefErlaubt: einstellungen.stabschefErlaubt,
       killSwitch: settings.killSwitch,
     },

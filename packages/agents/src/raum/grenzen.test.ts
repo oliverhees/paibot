@@ -14,6 +14,7 @@ import {
   type GrenzMessung,
   messeAuftragsGrenzen,
   STANDARD_AUFTRAGS_GRENZEN,
+  tiefeImBaum,
 } from "./grenzen";
 
 const OK: AuftragsFakten = { tiefe: 1, anzahl: 3, tokens: 1_000, alterSekunden: 60 };
@@ -102,5 +103,43 @@ describe("Messwerte zu den Grenzen je Auftrag", () => {
     ]) {
       expect(messeAuftragsGrenzen(OK, falsch).grenzenGueltig).toBe(false);
     }
+  });
+});
+
+describe("Tiefe im Auftragsbaum", () => {
+  const k = (id: string, eltern: string | null, art: string) => ({
+    id,
+    parentAuftragId: eltern,
+    art,
+  });
+  // Die Leitung arbeitet nach jeder Rückkehr auf ihrer eigenen Ebene weiter: Leitung und
+  // Mitglieder bilden einen Stern, Mitglieder liegen immer eine Ebene unter der Leitung.
+  const baum = [
+    k("w", null, "wurzel"),
+    k("u1", "w", "uebergabe"),
+    k("r1", "w", "rueckkehr"),
+    k("u2", "r1", "uebergabe"),
+    k("r2", "r1", "rueckkehr"),
+    k("u3", "r2", "uebergabe"),
+    k("r3", "r2", "rueckkehr"),
+    k("g1", "r3", "rueckgabe"),
+    k("b1", "u3", "bitte"),
+  ];
+
+  // Gegenprobe: `rueckkehr` wie jede andere Art zählen → rot (u3 hätte Tiefe 3, g1 Tiefe 4).
+  it("eine Rückkehr bleibt auf der Ebene ihres Gebers; alles andere ist eine Ebene tiefer", () => {
+    expect(tiefeImBaum(baum, "w")).toBe(0);
+    expect(tiefeImBaum(baum, "r3")).toBe(0);
+    expect(tiefeImBaum(baum, "u1")).toBe(1);
+    expect(tiefeImBaum(baum, "u3")).toBe(1);
+    expect(tiefeImBaum(baum, "g1")).toBe(1);
+    expect(tiefeImBaum(baum, "b1")).toBe(2);
+  });
+
+  it("bricht bei einer kaputten oder kreisförmigen Kette ab", () => {
+    expect(tiefeImBaum([k("a", "fehlt", "uebergabe")], "a")).toBe(1);
+    const kreis = [k("a", "b", "uebergabe"), k("b", "a", "uebergabe")];
+    expect(tiefeImBaum(kreis, "a")).toBeLessThanOrEqual(3);
+    expect(tiefeImBaum([], "x")).toBe(0);
   });
 });

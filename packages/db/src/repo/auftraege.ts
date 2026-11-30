@@ -19,7 +19,7 @@ import {
   newId,
   PaiBotError,
 } from "@paibot/shared";
-import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { Database } from "../client";
 import {
   AUFTRAG_END_STATUS,
@@ -184,6 +184,23 @@ export async function offeneWurzel(
   return row;
 }
 
+/**
+ * Die zuletzt angelegte Wurzel eines Fadens, gleich in welchem Stand. Gibst du ein Ergebnis zurück,
+ * ist das diese Wurzel – auch wenn sie schon `fertig` ist.
+ */
+export async function letzteWurzel(
+  db: Database,
+  conversationId: ConversationId,
+): Promise<Auftrag | undefined> {
+  const [row] = await db
+    .select()
+    .from(auftraege)
+    .where(and(eq(auftraege.conversationId, conversationId), eq(auftraege.art, "wurzel")))
+    .orderBy(desc(auftraege.createdAt), desc(auftraege.id))
+    .limit(1);
+  return row;
+}
+
 /** Alle Aufträge eines Baums, in der Reihenfolge ihres Anlegens. */
 export async function baum(db: Database, rootId: AuftragId): Promise<Auftrag[]> {
   return db
@@ -335,7 +352,8 @@ export async function auftraegeAnMitglied(
 /**
  * Bricht alle offenen Aufträge in einer Anweisung ab (Grund als fester Text). `bereich` schränkt
  * ein: ohne Angabe alle offenen Aufträge der Installation (zweite Transaktion des Not-Aus), mit
- * `rootId` nur den einen Baum (Stoppen je Faden, „du hast übernommen“). Liefert die Kennungen der
+ * `rootId` nur den einen Baum (Stoppen je Faden, „du hast übernommen“); mit `ohneWurzel` bleibt
+ * die Wurzel selbst stehen (Abnehmen und Zurückgeben setzen sie danach). Liefert die Kennungen der
  * Aufträge, die dadurch geendet haben – auch, wenn es keine gab.
  *
  * Das ist Aufräumarbeit, keine Sicherheit: Dass nach dem Not-Aus kein Lauf mehr startet, setzen
@@ -343,7 +361,7 @@ export async function auftraegeAnMitglied(
  */
 export async function offeneAbbrechen(
   db: Database,
-  input: { grund: string; rootId?: AuftragId; now?: Date },
+  input: { grund: string; rootId?: AuftragId; now?: Date; ohneWurzel?: boolean },
 ): Promise<AuftragId[]> {
   const now = input.now ?? new Date();
   const rows = await uebersetzen(
@@ -355,6 +373,7 @@ export async function offeneAbbrechen(
           and(
             inArray(auftraege.status, [...AUFTRAG_OFFENE_STATUS]),
             input.rootId === undefined ? sql`true` : eq(auftraege.rootId, input.rootId),
+            input.ohneWurzel === true ? ne(auftraege.art, "wurzel") : sql`true`,
           ),
         )
         .returning({ id: auftraege.id }),

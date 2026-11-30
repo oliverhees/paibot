@@ -654,6 +654,47 @@ describe("Nachrichten: Autor, Herkunft, Bezug, Inhalt", () => {
     await q("update messages set untrusted = true where id = $1", [strom]);
   });
 
+  // Gegenprobe: die Zeilen-Prüfung in `paibot_messages_unveraenderlich` (Migration 0022)
+  // entfernen → rot.
+  it("erkannte Zeilen entstehen nur mit dem Abschluss und bleiben danach gleich", async () => {
+    const zeilen = JSON.stringify({ fassung: 1, grund: null, unklar: false, wuensche: [] });
+    const strom = newId("message");
+    await q(
+      "insert into messages (id, conversation_id, role, content, status, bot_id) values ($1, $2, 'assistant', '', 'streaming', $3)",
+      [strom, chat, pai],
+    );
+    // Während des Streamens allein: nicht erlaubt.
+    expect(
+      await codeOf(q("update messages set zeilen = $2::jsonb where id = $1", [strom, zeilen])),
+    ).toBe(RESTRICT);
+    // Zusammen mit dem Abschluss: erlaubt.
+    await q(
+      "update messages set content = 'Fertig: gut', status = 'complete', zeilen = $2::jsonb where id = $1",
+      [strom, zeilen],
+    );
+    // Danach weder ändern noch löschen.
+    expect(
+      await codeOf(
+        q("update messages set zeilen = $2::jsonb where id = $1", [
+          strom,
+          JSON.stringify({ fassung: 1, grund: null, unklar: true, wuensche: [] }),
+        ]),
+      ),
+    ).toBe(RESTRICT);
+    expect(await codeOf(q("update messages set zeilen = null where id = $1", [strom]))).toBe(
+      RESTRICT,
+    );
+    // Nur an Antworten.
+    expect(
+      await codeOf(
+        q(
+          "insert into messages (id, conversation_id, role, content, zeilen) values ($1, $2, 'user', 'a', $3::jsonb)",
+          [newId("message"), chat, zeilen],
+        ),
+      ),
+    ).toBe(CHECK);
+  });
+
   // Gegenprobe: `bot_id`/`auftrag_id` aus der Liste der festen Spalten streichen → rot.
   it("Autor, Auftrag und Bezug bleiben nach dem Anlegen gleich", async () => {
     const m = newId("message");

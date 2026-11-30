@@ -155,6 +155,13 @@
       "when": 1795950713337,
       "tag": "0021_entwurf_von_pai",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1795978045737,
+      "tag": "0022_zeilen",
+      "breakpoints": true
     }
   ]
 }

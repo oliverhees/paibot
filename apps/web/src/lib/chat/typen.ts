@@ -157,6 +157,36 @@ export interface ChatVerlauf {
    * es welche gibt).
    */
   werkzeuge?: WerkzeugAnzeige[];
+  /**
+   * Erkannte Zeilen unter den Antworten eines Fadens, nach Kennung der Antwort (nur Antworten mit
+   * gespeicherten Zeilen; fehlt, wenn es keine gibt).
+   */
+  zeilen?: Record<string, ZeileAnzeige[]>;
+}
+
+/**
+ * Eine erkannte Zeile unter einer Antwort, wie sie der Server liest: aus den mit der Antwort
+ * gespeicherten Zeilen und dem Beleg der Entscheidung des Tors zu ihr. `stand`: `erlaubt`,
+ * `abgelehnt` (auch Rückfrage), `offen` (das Tor hat noch nicht entschieden), `spaeter` (Bitte eines
+ * Mitglieds und „Frage an dich:“ kommen mit der nächsten Stufe: kein Tor, kein Auftrag),
+ * `ohne_ziel` (kein Mitglied dieses Namens), `unklar` (feste Zeile „Unklare Anweisung“).
+ */
+export interface ZeileAnzeige {
+  art: "uebergabe" | "bitte" | "fertig" | "zurueck" | "frage" | "unklar";
+  stand: "erlaubt" | "abgelehnt" | "offen" | "spaeter" | "ohne_ziel" | "unklar";
+  /** Name des Ziels, wie er in der Zeile stand. */
+  an?: string;
+  /** Name des Bots, der die Zeile schrieb. */
+  von?: string;
+  /** Der erkannte Zettel als reiner Text (bereinigt). */
+  zettelText?: string;
+  fertigWenn?: string;
+  /** Grund des Tors bei Ablehnung. */
+  grund?: string;
+  /** Kennung des Wegs (Tabelle der Wege). */
+  weg?: string;
+  /** Beleg der Entscheidung des Tors zu dieser Zeile. */
+  beleg?: BelegKurz;
 }
 
 /** Ein Modell, mit dem der Bot antworten kann (für „neu erzeugen mit anderem Modell“). */

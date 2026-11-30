@@ -20,6 +20,7 @@ import {
   conversationRenameInput,
   conversationSearchQuery,
   fadenCreateInput,
+  fadenZurueckgebenInput,
   killSwitchInput,
   loginInput,
   managementKeyInput,
@@ -334,6 +335,31 @@ export const API_ROUTEN = {
     antwort: "json",
     veraendernd: true,
     aktion: "auftrag.abbrechen",
+  },
+  /**
+   * Du nimmst das Ergebnis des offenen Baums eines Fadens ab: Die Wurzel ist danach fertig, der
+   * Stab liegt bei dir.
+   */
+  fadenAbnehmen: {
+    methode: "POST",
+    pfad: "/api/unterhaltungen/:id/abnehmen",
+    zugang: "besitzer",
+    antwort: "json",
+    veraendernd: true,
+    aktion: "auftrag.abnehmen",
+  },
+  /**
+   * Du gibst das Ergebnis eines Fadens mit Grund zurück, auch ein schon abgenommenes: Der Bot der
+   * Wurzel arbeitet mit deinem Grund weiter.
+   */
+  fadenZurueckgeben: {
+    methode: "POST",
+    pfad: "/api/unterhaltungen/:id/zurueckgeben",
+    zugang: "besitzer",
+    antwort: "json",
+    veraendernd: true,
+    aktion: "auftrag.zurueckgeben",
+    eingabe: fadenZurueckgebenInput,
   },
   /**
    * Der Kopf eines Fadens: Stand, Staffelstab und ob eine Antwort unterwegs hängen geblieben ist.

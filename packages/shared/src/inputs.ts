@@ -131,6 +131,15 @@ export const sendMessageInput = z.strictObject({
 export type SendMessageInput = z.infer<typeof sendMessageInput>;
 
 /**
+ * `POST /api/unterhaltungen/:id/zurueckgeben`: dein Grund, warum das Ergebnis noch nicht passt.
+ * Er steht als deine Nachricht im Faden; Länge wie ein Zettel.
+ */
+export const fadenZurueckgebenInput = z.strictObject({
+  grund: z.string().trim().min(1).max(LIMITS.zettelChars),
+});
+export type FadenZurueckgebenInput = z.infer<typeof fadenZurueckgebenInput>;
+
+/**
  * Unterhaltung anlegen; ohne Titel vergibt PaiBot einen. Ohne `botId` nimmt sie den Standard-Bot
  * – der bleibt die Vorgabe, nicht die einzige Wahl.
  */
@@ -412,10 +421,15 @@ export const killSwitchInput = z
   });
 export type KillSwitchInput = z.infer<typeof killSwitchInput>;
 
-/** Abfrage der Beleg-Liste: Filter nach Aktion und Unterhaltung, blättern über `before` (seq). */
+/**
+ * Abfrage der Beleg-Liste: Filter nach Aktion, Unterhaltung, Auftrag (Ziel der Aktion) und Wurzel
+ * (alle Aufträge ihres Baums), blättern über `before` (seq).
+ */
 export const receiptListQuery = z.strictObject({
   action: actionTypeSchema.optional(),
   conversationId: idSchema("conversation").optional(),
+  auftragId: idSchema("auftrag").optional(),
+  wurzelId: idSchema("auftrag").optional(),
   before: z.coerce.number().int().min(1).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });

@@ -336,7 +336,7 @@ describe.skipIf(BASE_URL === undefined)(
           ),
           // Spalten späterer Migrationen (leer bei alten Zeilen) zählen nicht zum Vergleich.
           await sql.unsafe(
-            "select to_jsonb(m) - 'untrusted' - 'bot_id' - 'auftrag_id' - 'frage_bezug' as z from messages m order by id",
+            "select to_jsonb(m) - 'untrusted' - 'bot_id' - 'auftrag_id' - 'frage_bezug' - 'zeilen' as z from messages m order by id",
           ),
           await sql.unsafe(
             "select to_jsonb(r) - 'auftrag_id' - 'auftrag_root_id' - 'untrusted_input' - 'finish_reason' as z from runs r",
@@ -394,6 +394,11 @@ describe.skipIf(BASE_URL === undefined)(
       // Neue Spalten haben ihre Standardwerte.
       expect(
         (await sql.unsafe("select count(*)::int as n from messages where untrusted"))[0]?.n,
+      ).toBe(0);
+      // Ältere Antworten haben keine erkannten Zeilen: der Aufstieg setzt nichts nachträglich.
+      expect(
+        (await sql.unsafe("select count(*)::int as n from messages where zeilen is not null"))[0]
+          ?.n,
       ).toBe(0);
       await verbindung.sql.end({ timeout: 2 });
     }, 120_000);

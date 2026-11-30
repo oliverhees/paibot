@@ -263,7 +263,9 @@ const ERLAUBT: Record<string, { art: "aktion" } | { art: "betrieb"; nur: readonl
   "web/src/lib/team/entwurf/verwaltung.ts": { art: "aktion" },
   // Fäden: Schreiben nur in der Ausführung der Aktionen – einen Faden anlegen (`faden.anlegen`),
   // im Faden schreiben (`nachricht.senden`, mit Auftragsbaum, Lauf und Stand des Kopfes) und ihn
-  // stoppen (`auftrag.abbrechen`).
+  // stoppen (`auftrag.abbrechen`), sein Ergebnis abnehmen (`auftrag.abnehmen`) oder mit Grund
+  // zurückgeben (`auftrag.zurueckgeben`).
+  "web/src/lib/faden/abnahme.ts": { art: "aktion" },
   "web/src/lib/faden/anlegen.ts": { art: "aktion" },
   "web/src/lib/faden/senden.ts": { art: "aktion" },
   "web/src/lib/faden/stoppen.ts": { art: "aktion" },

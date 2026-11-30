@@ -26,6 +26,7 @@ import {
   testUmgebung,
   vorabDose,
 } from "../zugang/testing";
+import { fadenAbnehmen, fadenZurueckgeben } from "./abnahme";
 import { fadenAnlegen } from "./anlegen";
 import { fadenKopf } from "./kopf";
 import { fadenStoppen } from "./stoppen";
@@ -76,6 +77,10 @@ export interface Welt {
   neuerFaden: (titel: string) => Promise<ConversationId>;
   senden: (text: string, id?: ConversationId) => ReturnType<typeof anfrage>;
   stoppen: (id?: ConversationId) => ReturnType<typeof anfrage>;
+  /** Besitzer-Aktion „Abnehmen“. */
+  abnehmen: (id?: ConversationId) => ReturnType<typeof anfrage>;
+  /** Besitzer-Aktion „Zurückgeben“ mit Grund. */
+  zurueckgeben: (grund: string, id?: ConversationId) => ReturnType<typeof anfrage>;
   /** Liest den Kopf eines Fadens (`GET /api/unterhaltungen/:id/faden`). */
   kopf: (id?: ConversationId) => ReturnType<typeof anfrage>;
   /** Not-Aus ein- oder ausschalten; zum Aufheben gehört das Passwort. */
@@ -131,6 +136,8 @@ export async function welt(): Promise<Welt> {
     anlegen: u.handler("fadenAnlegen", fadenAnlegen),
     senden: u.handler("nachrichtSenden", nachrichtSenden(einreihen)),
     stoppen: u.handler("fadenStoppen", fadenStoppen),
+    abnehmen: u.handler("fadenAbnehmen", fadenAbnehmen),
+    zurueckgeben: u.handler("fadenZurueckgeben", fadenZurueckgeben(einreihen)),
     kopf: u.handler("fadenKopf", fadenKopf),
     notaus: u.handler("notausUmschalten", async (k) => ({ daten: await notAusUmschalten(k) })),
   };
@@ -166,6 +173,17 @@ export async function welt(): Promise<Welt> {
       anfrage(u, h.stoppen, "POST", `/api/unterhaltungen/${id}/stoppen`, {
         dose,
         params: { id },
+      }),
+    abnehmen: (id = faden) =>
+      anfrage(u, h.abnehmen, "POST", `/api/unterhaltungen/${id}/abnehmen`, {
+        dose,
+        params: { id },
+      }),
+    zurueckgeben: (grund, id = faden) =>
+      anfrage(u, h.zurueckgeben, "POST", `/api/unterhaltungen/${id}/zurueckgeben`, {
+        dose,
+        params: { id },
+        koerper: { grund },
       }),
     kopf: (id = faden) =>
       anfrage(u, h.kopf, "GET", `/api/unterhaltungen/${id}/faden`, { dose, params: { id } }),

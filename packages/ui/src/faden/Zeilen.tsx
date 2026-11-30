@@ -115,11 +115,13 @@ export function ErkannteZeileAnsicht({
   const unklar = zeile.art === "unklar";
   const stand = unklar
     ? null
-    : zeile.ergebnis === "erlaubt"
-      ? t("faden.zeile.erlaubt")
-      : zeile.grund
-        ? t("faden.zeile.abgelehnt", { grund: reinerText(zeile.grund, 80) })
-        : t("faden.zeile.abgelehnt_ohne");
+    : zeile.ergebnis === "offen"
+      ? (zeile.hinweis ?? null)
+      : zeile.ergebnis === "erlaubt"
+        ? t("faden.zeile.erlaubt")
+        : zeile.grund
+          ? t("faden.zeile.abgelehnt", { grund: reinerText(zeile.grund, 80) })
+          : t("faden.zeile.abgelehnt_ohne");
   return (
     <div className={styles.zeile} data-baustein="erkannte-zeile" data-art={zeile.art}>
       {/* biome-ignore lint/a11y/useSemanticElements: benannte Gruppe von Bedienelementen, fieldset passt hier nicht */}

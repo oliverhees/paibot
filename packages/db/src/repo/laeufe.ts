@@ -120,13 +120,15 @@ export async function create(db: Database, input: RunCreate): Promise<Run> {
  *
  * `von` ist `gefragt`, wenn der Auftrag neu ist. Beantwortest du eine Frage, wartet sein Auftrag
  * schon auf dich: dann `wartet_auf_dich` – derselbe Auftrag arbeitet weiter, es entsteht kein
- * zweiter, den der Baum als Übergabe zählen müsste.
+ * zweiter, den der Baum als Übergabe zählen müsste. Gibst du eine fertige Wurzel zurück, ist `von`
+ * `fertig`: Die Wurzel arbeitet danach wieder (nur für die Wurzel; das prüfen `statusSetzen` und
+ * der Trigger `runs_auftrag`).
  */
 export async function createFuerAuftrag(
   db: Database,
   input: RunCreate & {
     auftrag: NonNullable<RunCreate["auftrag"]>;
-    von?: "gefragt" | "wartet_auf_dich";
+    von?: "gefragt" | "wartet_auf_dich" | "fertig";
   },
 ): Promise<Run> {
   return withTransaction(db, async (tx) => {

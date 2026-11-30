@@ -98,6 +98,42 @@ export const conversations = pgTable(
 );
 
 /**
+ * Ein Wunsch aus einer festen Zeile, wie er mit der Antwort gespeichert wird. Er entscheidet
+ * nichts; ob er gilt, entscheidet das Tor danach. Rollen, Weg und Ziel stammen aus dem Stand beim
+ * Abschluss der Antwort, damit ein späterer Durchlauf (nach einem Absturz) genau dasselbe sieht.
+ */
+export interface GespeicherterWunsch {
+  readonly art: "uebergabe" | "bitte" | "team" | "rueckgabe" | "fertig" | "frage";
+  /** Zeilennummer in der Antwort, ab 1. */
+  readonly zeile: number;
+  readonly ziel: { readonly botId: BotId; readonly name: string } | null;
+  /** Der erkannte Zettel, bereinigt. */
+  readonly zettel: string;
+  readonly fertigWenn: string | null;
+  readonly weg: {
+    readonly code: string;
+    readonly inTabelle: boolean;
+    readonly geberRolle: "stabschef" | "leitung" | "mitglied";
+    readonly zielRolle: "leitung" | "mitglied" | "stabschef" | "selbst" | "team_fremd";
+    readonly art: "team" | "uebergabe" | "bitte" | "rueckgabe";
+    readonly auftragArt: string;
+    readonly sameTeam: boolean;
+    readonly zielHatAuftrag: boolean | null;
+  } | null;
+}
+
+/** Die erkannten Zeilen einer Antwort (Spalte `messages.zeilen`). */
+export interface GespeicherteZeilen {
+  /** Fassung dieser Form; heute immer 1. */
+  readonly fassung: 1;
+  /** Warum aus der Antwort keine Wünsche entstanden (`null`: gelesen). */
+  readonly grund: string | null;
+  /** Die feste Zeile „Unklare Anweisung, nichts übergeben“ gehört unter die Antwort. */
+  readonly unklar: boolean;
+  readonly wuensche: readonly GespeicherterWunsch[];
+}
+
+/**
  * Nachrichten einer Unterhaltung. Der Text steht nur hier und in den Ereignissen. `step` ist leer
  * bei Nachrichten der Person und bei der End-Antwort eines Laufs; ein Zwischentext eines Laufs mit
  * Werkzeugen trägt seinen Schritt. Je Lauf gibt es höchstens eine End-Antwort und je Schritt
@@ -153,6 +189,13 @@ export const messages = pgTable(
     frageBezug: text("frage_bezug")
       .$type<MessageId>()
       .references((): AnyPgColumn => messages.id),
+    /**
+     * Die festen Zeilen, die der Server in einer Antwort im Faden erkannt hat (ab Migration 0022).
+     * Gesetzt nur im Schreibvorgang, der die Antwort abschließt, danach unveränderlich (Trigger
+     * `messages_unveraenderlich`). Leer bei Nachrichten außerhalb eines Fadens und bei älteren
+     * Antworten.
+     */
+    zeilen: jsonb("zeilen").$type<GespeicherteZeilen>(),
   },
   (t) => [
     idCheck("messages_id_format", t.id, "message"),
@@ -190,6 +233,10 @@ export const messages = pgTable(
       sql`${t.errorCode} is null or ${matches(t.errorCode, PATTERNS.errorCode)}`,
     ),
     check("messages_step_nicht_negativ", sql`${t.step} is null or ${t.step} >= 0`),
+    check(
+      "messages_zeilen_nur_antwort",
+      sql`${t.zeilen} is null or (${t.role} = 'assistant' and jsonb_typeof(${t.zeilen}) = 'object')`,
+    ),
     inListCheck("messages_origin_werte", t.origin, NACHRICHT_HERKUENFTE),
     check("messages_fest_nur_bot", sql`${t.origin} <> 'fest' or ${t.role} = 'assistant'`),
     check(

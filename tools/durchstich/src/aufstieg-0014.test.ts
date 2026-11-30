@@ -182,7 +182,7 @@ const STAND_TEST_GEHEIMNIS = createHash("sha256")
 
 /** Neue Spalten der Migrationen 0014, 0017 und 0020 je Tabelle. */
 const NEUE_SPALTEN: Readonly<Record<string, readonly string[]>> = {
-  messages: ["step", "origin", "untrusted", "bot_id", "auftrag_id", "frage_bezug"],
+  messages: ["step", "origin", "untrusted", "bot_id", "auftrag_id", "frage_bezug", "zeilen"],
   runs: ["auftrag_id", "auftrag_root_id", "untrusted_input", "finish_reason"],
   faeden: ["stand", "stab_bei", "belastet"],
   bots: ["role", "paused", "team_id", "aus_entwurf_id"],

@@ -1,6 +1,6 @@
 /**
- * PaiBot – Filter der Beleg-Liste nach Aktion und Unterhaltung: Auswahl für die Seite (nur Server)
- * und Lesen aus der Adresse (`/belege?aktion=…&unterhaltung=…`).
+ * PaiBot – Filter der Beleg-Liste nach Aktion, Unterhaltung, Auftrag und Wurzel: Auswahl für die
+ * Seite (nur Server) und Lesen aus der Adresse (`/belege?aktion=…&unterhaltung=…&auftrag=…&wurzel=…`).
  *
  * @author    Oliver Hees
  * @link      https://paibot.de
@@ -12,7 +12,7 @@
 import { type Database, repo } from "@paibot/db";
 import { type ActionType, STORED_ACTION_TYPES } from "@paibot/shared/aktionen";
 import { receiptListQuery } from "@paibot/shared/eingaben";
-import type { ConversationId } from "@paibot/shared/ids";
+import type { ConversationId, Id } from "@paibot/shared/ids";
 import { isTextKey, t } from "@paibot/shared/texte";
 
 /** Eine Wahl im Filter: Wert für die Abfrage und Text für die Anzeige. */
@@ -25,6 +25,10 @@ export interface FilterWahl {
 export interface BelegFilter {
   aktion?: ActionType;
   unterhaltung?: ConversationId;
+  /** Nur Belege zu diesem Auftrag (Ziel der Aktion). */
+  auftrag?: Id<"auftrag">;
+  /** Nur Belege zu Aufträgen im Baum dieser Wurzel. */
+  wurzel?: Id<"auftrag">;
 }
 
 /** So viele Unterhaltungen bietet der Filter an (die zuletzt benutzten). */
@@ -63,6 +67,14 @@ export function filterAusAdresse(
   const unterhaltung = receiptListQuery.safeParse({ conversationId: abfrage.unterhaltung });
   if (unterhaltung.success && unterhaltung.data.conversationId !== undefined) {
     filter.unterhaltung = unterhaltung.data.conversationId;
+  }
+  const auftrag = receiptListQuery.safeParse({ auftragId: abfrage.auftrag });
+  if (auftrag.success && auftrag.data.auftragId !== undefined) {
+    filter.auftrag = auftrag.data.auftragId;
+  }
+  const wurzel = receiptListQuery.safeParse({ wurzelId: abfrage.wurzel });
+  if (wurzel.success && wurzel.data.wurzelId !== undefined) {
+    filter.wurzel = wurzel.data.wurzelId;
   }
   return filter;
 }
