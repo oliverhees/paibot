@@ -81,6 +81,11 @@ export interface FadenAnsichtProps {
   onTeamSelbst?: () => void;
   /** Gespeicherter Start: Kopf und Leiste nicht aus dem Browser lesen. */
   ohneMerken?: boolean;
+  /**
+   * In die App eingebettet: Die App zeigt ihre eigene Seitenleiste, die Ansicht dann keine zweite
+   * und keinen Menü-Knopf dafür.
+   */
+  eingebettet?: boolean;
 }
 
 function Baum({ pai }: { pai: FadenBot | undefined }) {
@@ -139,6 +144,7 @@ export function FadenAnsicht({
   onTeamAusVorlage,
   onTeamSelbst,
   ohneMerken = false,
+  eingebettet = false,
 }: FadenAnsichtProps) {
   const { kopf, leiste, bots } = szene;
   const ziele = kopf ? alleZiele(kopf.etappen).length : 0;
@@ -203,18 +209,21 @@ export function FadenAnsicht({
       data-baustein="ansicht"
       data-leiste={mitLeiste && leisteOffen ? "true" : "false"}
       data-menue={menue ? "true" : "false"}
+      data-eingebettet={eingebettet ? "true" : undefined}
     >
-      <div className={styles.seitenUmschlag}>
-        <FadenSeitenleiste
-          daten={szene.seitenleiste}
-          bots={bots}
-          {...(kopf ? { aktivFaden: kopf.id } : {})}
-          {...(onFortsetzen ? { onFortsetzen } : {})}
-          {...(onAnhalten ? { onNotAus: onAnhalten } : {})}
-          {...(onNeuesTeam ? { onNeuesTeam } : {})}
-        />
-      </div>
-      {menue && (
+      {!eingebettet && (
+        <div className={styles.seitenUmschlag}>
+          <FadenSeitenleiste
+            daten={szene.seitenleiste}
+            bots={bots}
+            {...(kopf ? { aktivFaden: kopf.id } : {})}
+            {...(onFortsetzen ? { onFortsetzen } : {})}
+            {...(onAnhalten ? { onNotAus: onAnhalten } : {})}
+            {...(onNeuesTeam ? { onNeuesTeam } : {})}
+          />
+        </div>
+      )}
+      {menue && !eingebettet && (
         <button
           type="button"
           className={styles.schleier}
@@ -226,15 +235,17 @@ export function FadenAnsicht({
 
       <div className={styles.haupt} data-baustein="haupt">
         <header className={styles.kopfleiste}>
-          <button
-            type="button"
-            className={styles.menue}
-            aria-label={t("faden.kopfzeile.menue")}
-            aria-expanded={menue}
-            onClick={() => setMenue(!menue)}
-          >
-            <Sym name="menue" groesse={20} />
-          </button>
+          {!eingebettet && (
+            <button
+              type="button"
+              className={styles.menue}
+              aria-label={t("faden.kopfzeile.menue")}
+              aria-expanded={menue}
+              onClick={() => setMenue(!menue)}
+            >
+              <Sym name="menue" groesse={20} />
+            </button>
+          )}
           {(hatFaden ? leitung : bots.pai) && (
             <BotAvatar
               farbe={(hatFaden ? leitung : bots.pai)?.farbe ?? "limette"}

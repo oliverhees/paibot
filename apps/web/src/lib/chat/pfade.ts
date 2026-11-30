@@ -19,6 +19,7 @@ export const CHAT_PFADE = {
   faden: (id: string) => `/api/unterhaltungen/${teil(id)}/faden`,
   fadenAnsicht: (id: string) => `/api/unterhaltungen/${teil(id)}/faden/ansicht`,
   budget: (id: string) => `/api/unterhaltungen/${teil(id)}/budget`,
+  stoppen: (id: string) => `/api/unterhaltungen/${teil(id)}/stoppen`,
   abnehmen: (id: string) => `/api/unterhaltungen/${teil(id)}/abnehmen`,
   zurueckgeben: (id: string) => `/api/unterhaltungen/${teil(id)}/zurueckgeben`,
   laufWerkzeuge: (id: string, laufId: string) =>

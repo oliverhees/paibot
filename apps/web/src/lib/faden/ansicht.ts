@@ -14,6 +14,7 @@
 import { type Database, repo } from "@paibot/db";
 import { PaiBotError } from "@paibot/shared/fehler";
 import { type ConversationId, isId } from "@paibot/shared/ids";
+import type { AvatarShape, BotColor } from "@paibot/shared/objekte";
 import { MAX_ZUSCHLAEGE } from "@paibot/shared/tor-fassung-5";
 import type { RoutenAktion } from "../api/route";
 import { belegKurz } from "../chat/laden";
@@ -47,8 +48,8 @@ export interface AnsichtBotRoh {
   id: string;
   name: string;
   rolle: string;
-  farbe: string;
-  form?: string;
+  farbe: BotColor;
+  form?: AvatarShape;
   pausiert: boolean;
 }
 
@@ -105,6 +106,10 @@ export interface FadenAnsichtDaten {
   laeuft?: { botId: string };
   notAus: boolean;
   zeilen: Record<string, ZeileAnzeige[]>;
+  /** Zeitzone der Instanz für Uhrzeiten im Verlauf. */
+  zeitzone: string;
+  /** Wurzel des letzten Auftragsbaums (für den Verweis auf seine Belege). */
+  wurzelId?: string;
 }
 
 function fadenId(params: Readonly<Record<string, string>>): ConversationId {
@@ -207,6 +212,8 @@ export async function ladeFadenAnsicht(
       ...(aktiv === undefined ? {} : { laeuft: { botId: aktiv.botId } }),
       notAus: settings?.killSwitch === true,
       zeilen,
+      zeitzone: settings?.timezone ?? "Europe/Berlin",
+      ...(wurzel === undefined ? {} : { wurzelId: wurzel.rootId }),
     };
   }, LESESTAND);
 }

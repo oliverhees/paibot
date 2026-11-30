@@ -16,10 +16,12 @@ import { notFound } from "next/navigation";
 import { ladeBereitschaftZurUnterhaltung, ladeVerlauf } from "../../../../lib/chat/laden";
 import { FASSUNG_COOKIE, fassungAus } from "../../../../lib/chat/startbereich";
 import { datenbank } from "../../../../lib/datenbank";
+import { ladeFadenAnsicht } from "../../../../lib/faden/ansicht";
 import { schleuseEingerichtet } from "../../../../lib/schleuse/schleuse";
 import { prozessDienste } from "../../../../lib/zugang/dienste";
 import { besitzerSeite } from "../../../../lib/zugang/seite";
 import { ChatSeite } from "../ChatSeite";
+import { FadenChat } from "../FadenChat";
 
 export const dynamic = "force-dynamic";
 
@@ -40,6 +42,13 @@ export default async function UnterhaltungSeite({
   const db = datenbank();
   const verlauf = await ladeVerlauf(db, id, { mitSchritten: true });
   if (verlauf === undefined) notFound();
+  // Ein Team-Chat (Faden) hat keinen eigenen Bot: Er zeigt Leitung und Bots in einem Verlauf.
+  if (verlauf.unterhaltung.botId === undefined) {
+    const faden = await ladeFadenAnsicht(db, id, prozessDienste().uhr.now());
+    if (faden !== undefined) {
+      return <FadenChat key={id} start={faden} schleuse={verlauf.unterhaltung.schleuse} />;
+    }
+  }
   // Die Bereitschaft gehört dem Bot **dieser** Unterhaltung: ein pausierter Bot bekommt seinen
   // Hinweis, und über der Eingabe steht sein Modell – nicht das des Standard-Bots.
   const bereitschaft = await ladeBereitschaftZurUnterhaltung(

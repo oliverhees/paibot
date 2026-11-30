@@ -349,3 +349,18 @@
     transition: none;
   }
 }
+
+/* Eingebettet in die App: Die App hat ihre eigene Seitenleiste, die Ansicht zeigt keine zweite. */
+.app[data-eingebettet="true"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.app[data-eingebettet="true"][data-leiste="true"] {
+  grid-template-columns: minmax(0, 1fr) var(--layout-flaeche);
+}
+
+@media (max-width: 1279px) {
+  .app[data-eingebettet="true"][data-leiste="true"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
