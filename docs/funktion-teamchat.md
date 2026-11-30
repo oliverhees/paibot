@@ -61,9 +61,9 @@ Damit die Leitung diese Form kennt, bekommt sie in ihrer Anweisung einen festen 
 
 - Gelesen wird nur die fertige, normal beendete Antwort. Bricht eine Antwort ab oder wird sie wegen ihrer Länge abgeschnitten, wird nichts übergeben.
 - Enthält die Antwort HTML, unsichtbare Steuerzeichen für die Schreibrichtung oder andere Zeilenenden als ein einfaches Zeilenende, wird nichts übergeben; unter der Antwort steht dann „Unklare Anweisung, nichts übergeben“. Ebenso, wenn zwei Zeilen einander widersprechen, etwa `@Name:` und `Fertig:` in einer Antwort.
-- Jede erkannte Zeile geht genau einmal durch das Tor und bekommt einen Beleg ([Das Tor und die Regeln](funktion-tor.md)). Das gilt auch für eine Zeile, die nicht erlaubt ist – etwa ein Mitglied, das `Zurück an` schreibt: Das Tor lehnt sie ab, und es geschieht nichts.
+- Jede Übergabe, Rückgabe und `Fertig:`-Zeile geht genau einmal durch das Tor und bekommt einen Beleg ([Das Tor und die Regeln](funktion-tor.md)). Das gilt auch für eine Zeile auf einem Weg, der nicht erlaubt ist – etwa ein Mitglied, das `Zurück an` schreibt: Das Tor lehnt sie ab, und es geschieht nichts.
 - Nennt ein Zettel Grenzen („Grenzen: …“), steht das unter der Antwort nur als „Vorschlag des Bots“. Es hat keine Wirkung; die Grenzen einer Runde setzt allein PaiBot.
-- Schreibt ein Mitglied `@Kollege: …` oder ein Bot `Frage an dich: …`, wird das erkannt, aber in diesem Stand noch nicht ausgeführt; unter der Antwort steht ein fester Hinweis dazu.
+- Ausgenommen sind zwei Zeilen, die in diesem Stand noch nicht ausgeführt werden: eine Bitte eines Mitglieds an einen Kollegen auf erlaubtem Weg (`@Kollege: …`, während es einen Auftrag der Leitung bearbeitet) und `Frage an dich: …`. Sie werden erkannt, gehen aber nicht durch das Tor, legen keinen Auftrag an und bekommen keinen Beleg; unter der Antwort steht nur ein fester Hinweis dazu. Ebenso ohne Tor und ohne Beleg bleibt eine Zeile, die im Faden kein Ziel hat, etwa `@Team …:` an ein ganzes Team („kein Mitglied dieses Namens, nichts übergeben“).
 
 **Was du siehst:** Unter jeder Antwort im Faden steht je erkannter Zeile eine feste Zeile, zum Beispiel „Übergabe an Ideen erkannt · vom Tor erlaubt“. Mit „Zettel zeigen“ klappst du den erkannten Zettel als reinen Text auf; der Verweis daneben öffnet den Beleg der Entscheidung.
 
