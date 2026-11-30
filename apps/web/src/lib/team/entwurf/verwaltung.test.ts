@@ -378,7 +378,7 @@ describe("Vorlagen und Entwürfe lesen", () => {
   });
 
   it("ein zweites Team aus derselben Vorlage bekommt freie Namen und lässt sich anlegen", async () => {
-    // Belegt die Ursache (PAIBOT-163): Ohne `freieNamenVorschlagen` in `teamEntwurfErstellen`
+    // Belegt die Ursache: Ohne `freieNamenVorschlagen` in `teamEntwurfErstellen`
     // schlägt die zweite Vorschau mit dem unveränderten Vorlagen-Namen fehl, weil „Content“ und
     // „Redaktion“ dann schon vergeben sind (`ersterVergebenerName`, Tor-Vorbedingung V-29).
     const s = await eingerichtet();
