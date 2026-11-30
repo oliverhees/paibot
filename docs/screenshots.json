@@ -5256,7 +5256,8 @@
         {
           "klick": {
             "rolle": "radio",
-            "name": "Leitung führt"
+            "name": "Leitung führt",
+            "genau": false
           }
         },
         {
@@ -5276,9 +5277,6 @@
             "rolle": "link",
             "name": "Verwalten"
           }
-        },
-        {
-          "warteAuf": "[data-faden-gruppe]"
         },
         {
           "klick": {
@@ -5311,16 +5309,13 @@
       "breite": 1440,
       "hoehe": 900,
       "name": "teamchat-faden",
-      "warteAuf": "[data-baustein='team-chat']",
+      "warteAuf": "main",
       "vorher": [
         {
           "klick": {
             "rolle": "link",
             "name": "Verwalten"
           }
-        },
-        {
-          "warteAuf": "[data-faden-gruppe]"
         },
         {
           "klick": {
@@ -5393,7 +5388,7 @@
       "breite": 1440,
       "hoehe": 900,
       "name": "teamchat-team-seite",
-      "warteAuf": "[data-faden-gruppe]",
+      "warteAuf": "main",
       "vorher": [
         {
           "klick": {
@@ -5414,7 +5409,7 @@
       "breite": 390,
       "hoehe": 844,
       "name": "teamchat-faden-handy",
-      "warteAuf": "[data-faden-gruppe]",
+      "warteAuf": "main",
       "vorher": [
         {
           "klick": {
