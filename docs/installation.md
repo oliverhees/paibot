@@ -277,7 +277,7 @@ Die Datenschleuse ersetzt Namen, Nummern und Adressen durch Platzhalter, bevor e
 
 1. In `deploy/.env` `COMPOSE_PROFILES=schleuse` und `SCHLEUSE_URL=http://datenschleuse:4000/v1` eintragen. `SCHLEUSE_KEY` und `SCHLEUSE_STATE_KEY` legt `deploy/env-erzeugen.sh` schon an. Den Schlüssel deines Anbieters trägst du hier nicht ein: PaiBot schickt ihn mit jeder Anfrage an die Datenschleuse mit; `SCHLEUSE_ANBIETER_SCHLUESSEL` bleibt leer.
 2. `pnpm schleuse:config --env-datei deploy/.env` ausführen.
-3. `docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build` – danach sind `datenschleuse` und `schleuse-analyzer` `healthy`.
+3. `docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build` – danach sind `datenschleuse` und `schleuse-analyzer` `healthy`. `datenschleuse` (LiteLLM 1.111.0) braucht nach dem Start bis zu drei Minuten, bis es `healthy` wird; nicht vorzeitig abbrechen, solange es auf `starting` steht (siehe [Datenschleuse, Schritt 5](funktion-datenschleuse.md#so-benutzt-du-es)).
 
 Sie braucht knapp 1 GB Arbeitsspeicher zusätzlich. Alles Weitere (prüfen, ausschalten, Einstellungen, Grenzen): [Datenschleuse](funktion-datenschleuse.md).
 
