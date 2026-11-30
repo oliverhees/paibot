@@ -209,6 +209,37 @@ describe("schleuse:config", () => {
     ).toContain("nicht erlaubt");
   });
 
+  it("abgelehnte Werte stehen nur gekürzt in der Meldung (das Log ist mitlesbar)", () => {
+    // Ein Schlüssel, der versehentlich in einer der Variablen landet, darf nicht über die
+    // Abbruch-Meldung ins Log des Dienstes `schleuse-config` wandern.
+    const geheim = `sk-or-v1-${"a1b2c3d4".repeat(6)}`;
+    expect(geheim.length).toBeGreaterThan(50);
+
+    const ohneForm = fehlerVon({ SCHLEUSE_ANBIETER: geheim });
+    expect(ohneForm).not.toContain(geheim);
+    expect(ohneForm).toContain("SCHLEUSE_ANBIETER");
+    expect(ohneForm).toContain("nicht die Form");
+    expect(ohneForm).toContain(`${geheim.length} Zeichen`);
+
+    const alsAdresse = fehlerVon({ SCHLEUSE_ANBIETER: `eurouter=${geheim}` });
+    expect(alsAdresse).not.toContain(geheim);
+    expect(alsAdresse).toContain("keine gültige URL");
+
+    // Vor dem `=` (Großbuchstaben sind als Anbieter-Schlüssel nicht erlaubt).
+    const alsSchluessel = fehlerVon({
+      SCHLEUSE_ANBIETER: `SK-${geheim}=https://api.example.org/v1`,
+    });
+    expect(alsSchluessel).not.toContain(geheim);
+    expect(alsSchluessel).toContain("kein gültiger Anbieter-Schlüssel");
+
+    const alsAuswahl = fehlerVon({ SCHLEUSE_SPRACHMODELL: geheim });
+    expect(alsAuswahl).not.toContain(geheim);
+    expect(alsAuswahl).toContain("de_core_news_md");
+
+    // Kurze Werte bleiben vollständig: ein Tippfehler muss ohne Rätselraten zu sehen sein.
+    expect(fehlerVon({ SCHLEUSE_SPRACHMODELL: "de_core_news_sm" })).toContain("de_core_news_sm");
+  });
+
   it("mehrere Anbieter gehen im Standard (Schlüssel je Anfrage), mit umgebung nicht", () => {
     const zwei = "a=https://a.example.org/v1,b=https://b.example.org/v1";
     expect(erzeugeSchleuseKonfig({ SCHLEUSE_ANBIETER: zwei }).werte.anbieter).toEqual(["a", "b"]);

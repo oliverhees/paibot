@@ -105,6 +105,19 @@ function wert(env, name, standard) {
   return getrimmt === "" ? standard : getrimmt;
 }
 
+/**
+ * Kürzt einen abgelehnten Wert für die Abbruch-Meldung. Die Meldung landet im Log des Dienstes
+ * `schleuse-config`, und in einer Umgebungsvariablen kann versehentlich ein Geheimnis stehen (ein
+ * Anbieter-Schlüssel in `SCHLEUSE_ANBIETER`). Deshalb stehen dort nur die ersten Zeichen und die
+ * Länge: ein Tippfehler bleibt erkennbar, ein Schlüssel nicht rekonstruierbar. Die Grenze liegt
+ * über den erlaubten Werten (`de_core_news_lg` hat 15 Zeichen), damit ein Tippfehler darin
+ * vollständig in der Meldung steht.
+ */
+export function kuerzeWert(roh, laenge = 16) {
+  const text = String(roh);
+  return text.length <= laenge ? text : `${text.slice(0, laenge)}… (${text.length} Zeichen)`;
+}
+
 function istLinkLokal(host) {
   if (/^169\.254\.\d{1,3}\.\d{1,3}$/.test(host)) return true;
   return /^fe[89ab][0-9a-f]:/i.test(host);
@@ -116,7 +129,7 @@ export function pruefeAnbieterUrl(roh, { erlaubeHttp = false } = {}) {
   try {
     url = new URL(roh);
   } catch {
-    throw new SchleuseKonfigFehler(`Die Adresse „${roh}“ ist keine gültige URL.`);
+    throw new SchleuseKonfigFehler(`Die Adresse „${kuerzeWert(roh)}“ ist keine gültige URL.`);
   }
   if (url.protocol !== "https:" && !(erlaubeHttp && url.protocol === "http:")) {
     throw new SchleuseKonfigFehler(
@@ -155,14 +168,14 @@ export function leseAnbieter(roh, optionen) {
     const gleich = eintrag.indexOf("=");
     if (gleich <= 0) {
       throw new SchleuseKonfigFehler(
-        `SCHLEUSE_ANBIETER: „${eintrag}“ hat nicht die Form <schlüssel>=<basis-url>.`,
+        `SCHLEUSE_ANBIETER: „${kuerzeWert(eintrag)}“ hat nicht die Form <schlüssel>=<basis-url>.`,
       );
     }
     const schluessel = eintrag.slice(0, gleich).trim();
     const url = eintrag.slice(gleich + 1).trim();
     if (!ANBIETER_SCHLUESSEL_MUSTER.test(schluessel)) {
       throw new SchleuseKonfigFehler(
-        `SCHLEUSE_ANBIETER: „${schluessel}“ ist kein gültiger Anbieter-Schlüssel (Kleinbuchstaben, Ziffern, - und _).`,
+        `SCHLEUSE_ANBIETER: „${kuerzeWert(schluessel)}“ ist kein gültiger Anbieter-Schlüssel (Kleinbuchstaben, Ziffern, - und _).`,
       );
     }
     if (gesehen.has(schluessel)) {
@@ -179,7 +192,7 @@ function auswahl(env, name, erlaubt, standard, hinweis = "") {
   const gewaehlt = wert(env, name, standard);
   if (!erlaubt.includes(gewaehlt)) {
     throw new SchleuseKonfigFehler(
-      `${name}: „${gewaehlt}“ ist nicht erlaubt. Möglich: ${erlaubt.join(", ")}.${hinweis}`,
+      `${name}: „${kuerzeWert(gewaehlt)}“ ist nicht erlaubt. Möglich: ${erlaubt.join(", ")}.${hinweis}`,
     );
   }
   return gewaehlt;
