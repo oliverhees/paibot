@@ -17,16 +17,26 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { apiFetch } from "../../../../lib/api/client";
 import { TEAMS_ADRESSE } from "../../../../lib/navigation";
+import type { FadenGruppen } from "../../../../lib/teams/faeden-leiste";
 import { teamAendernKoerper } from "../../../../lib/teams/koerper";
 import { TEAM_PFADE } from "../../../../lib/teams/pfade";
 import type { TeamMitBots } from "../../../../lib/teams/seite";
+import type { EinzelChat } from "../../../../lib/teams/team-chats";
+import { TeamChats } from "./TeamChats";
 import styles from "./team.module.css";
 
 function fehlerText(fehler: { text: string; ausweg?: string }): string {
   return fehler.ausweg ? `${fehler.text} ${fehler.ausweg}` : fehler.text;
 }
 
-export function TeamSeite({ daten }: { daten: TeamMitBots & { ohneTagesbudget: boolean } }) {
+export interface TeamSeiteProps {
+  daten: TeamMitBots & { ohneTagesbudget: boolean };
+  gruppen: FadenGruppen;
+  einzelChats: Readonly<Record<string, readonly EinzelChat[]>>;
+  zettelOffen: boolean;
+}
+
+export function TeamSeite({ daten, gruppen, einzelChats, zettelOffen }: TeamSeiteProps) {
   const router = useRouter();
   const [sendet, setSendet] = useState(false);
   const [fehler, setFehler] = useState<string | undefined>();
@@ -75,6 +85,15 @@ export function TeamSeite({ daten }: { daten: TeamMitBots & { ohneTagesbudget: b
         label={t("teams.verwaltung.bereich", { name: team.name })}
       >
         <div className={styles.inhalt}>
+          <h1 className={styles.seitenTitel}>{team.name}</h1>
+          <TeamChats
+            team={team}
+            mitglieder={daten.mitglieder}
+            gruppen={gruppen}
+            einzelChats={einzelChats}
+            zettelOffen={zettelOffen}
+          />
+          <h2 className={styles.einstellungenTitel}>{t("teamchat.seite.einstellungen")}</h2>
           <TeamVerwaltung
             key={team.id}
             team={team}

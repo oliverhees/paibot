@@ -18,6 +18,7 @@ export const TEAM_PFADE = {
   botTeam: (id: string) => `/api/bots/${teil(id)}/team`,
   teams: () => "/api/teams",
   team: (id: string) => `/api/teams/${teil(id)}`,
+  faeden: (id: string) => `/api/teams/${teil(id)}/faeden`,
   teamVorlagen: () => "/api/team-vorlagen",
   teamEntwuerfe: () => "/api/team-entwuerfe",
   teamEntwurfAusPai: () => "/api/team-entwuerfe/aus-pai",

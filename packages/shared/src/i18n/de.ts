@@ -2872,7 +2872,7 @@ export const de = {
   "teamchat.zettel.abnahme": "Abnahme",
   "teamchat.zettel.abnahme_leitung": "Die Leitung nimmt ab (Einstellung des Teams).",
   "teamchat.zettel.abnahme_besitzer": "Du nimmst ab (Einstellung des Teams).",
-  "teamchat.zettel.abnahme_ohne": "Ohne Abnahme (Einstellung des Teams).",
+  "teamchat.zettel.ziel_fehlt": "Schreib das Ziel auf: Was soll das Team erreichen?",
   "teamchat.zettel.anlegen": "Team-Chat starten",
   "teamchat.zettel.abbrechen": "Abbrechen",
   "teamchat.zettel.schliessen": "Zettel schließen",

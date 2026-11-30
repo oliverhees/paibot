@@ -37,3 +37,219 @@
     padding: 28px 28px 56px;
   }
 }
+
+/* Team-Chats und Bots oben auf der Seite; gleiche Breite wie die Verwaltung darunter. */
+.seitenTitel,
+.einstellungenTitel,
+.block {
+  max-width: 880px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.seitenTitel {
+  margin-top: 0;
+  margin-bottom: 20px;
+  font-size: var(--schrift-xl);
+}
+
+.einstellungenTitel {
+  margin-top: 40px;
+  margin-bottom: 0;
+  font-size: var(--schrift-l);
+  color: var(--ink-soft);
+}
+
+.block {
+  margin-bottom: 28px;
+  padding: 18px;
+  border: 1px solid var(--line-mid);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.blockKopf {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.blockTitel {
+  margin: 0 0 12px;
+  font-size: var(--schrift-l);
+}
+
+.blockKopf .blockTitel {
+  margin: 0;
+}
+
+.vorspann,
+.leer {
+  margin: 4px 0 12px;
+  color: var(--ink-soft);
+}
+
+.gruppen {
+  display: grid;
+  gap: 16px;
+  margin-top: 14px;
+}
+
+@media (min-width: 900px) {
+  .gruppen {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.gruppenTitel {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+  font-size: var(--schrift-s);
+  font-weight: 600;
+}
+
+.zahl {
+  color: var(--ink-soft);
+  font-weight: 400;
+}
+
+.fadenGruppe[data-faden-gruppe="wartet"] .gruppenTitel {
+  color: var(--warn);
+}
+
+.fadenListe,
+.botListe,
+.einzelListe {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fadenZeile {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.fadenZeile:hover,
+.fadenZeile:focus-visible {
+  background: var(--surface-raised);
+}
+
+.fadenTitel {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fadenZeichen {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--line-strong);
+}
+
+.fadenZeichen[data-art="laufend"] {
+  background: var(--accent);
+}
+
+.fadenZeichen[data-art="wartet"] {
+  width: 10px;
+  height: 10px;
+  background: var(--warn);
+  box-shadow: 0 0 0 3px var(--warn-soft);
+}
+
+.fadenZeichen[data-art="angehalten"] {
+  border-radius: 2px;
+  background: var(--ink-soft);
+}
+
+.fadenStand {
+  flex: none;
+  font-size: var(--schrift-xs);
+  color: var(--ink-soft);
+}
+
+.fadenStand[data-art="wartet"] {
+  font-weight: 600;
+  color: var(--warn);
+}
+
+.botListe {
+  display: grid;
+  gap: 10px;
+}
+
+.bot {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+
+.botText {
+  flex: 1;
+  min-width: 0;
+}
+
+.botName {
+  margin: 0;
+  font-weight: 600;
+}
+
+.marke {
+  margin-left: 8px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: var(--schrift-xs);
+  font-weight: 500;
+  background: var(--accent-soft);
+}
+
+.botRolle {
+  margin: 2px 0 0;
+  color: var(--ink-soft);
+}
+
+.einzelListe {
+  margin-top: 6px;
+  font-size: var(--schrift-s);
+}
+
+.einzelLink {
+  flex: none;
+  font-size: var(--schrift-s);
+}
+
+.zettel {
+  display: grid;
+  gap: 12px;
+}
+
+.hinweis {
+  margin: 0;
+  color: var(--warn);
+}
+
+.abnahme {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.fehler {
+  margin: 0;
+  color: var(--danger);
+}
