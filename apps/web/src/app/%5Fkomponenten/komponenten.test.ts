@@ -16,6 +16,7 @@ import {
   ErrorState,
   Footer,
   Markdown,
+  type NavBot,
   PruefErgebnis,
   StatusChip,
   Switch,
@@ -185,5 +186,29 @@ describe("Komponenten", () => {
     for (const w of nav.werkzeuge) expect(aus).toContain(w.text);
     expect(aus).toContain("HR CodeLabs");
     expect(aus).toContain("<main");
+  });
+
+  // Gegenprobe zur Mehrzahl: Ein Team mit genau einem Bot sagt in der Seitenleiste „1 Bot“,
+  // nicht „1 Bots“.
+  it("AppShell sagt in der Seitenleiste „1 Bot“ bei einem Mitglied, „2 Bots“ bei zweien", () => {
+    const einBot: NavBot = {
+      id: "b1",
+      name: "Mila",
+      rolle: "Schreibt",
+      farbe: "blau",
+      unterhaltungen: [],
+    };
+    const zweiBots: NavBot[] = [einBot, { ...einBot, id: "b2", name: "Noa" }];
+    const nav = {
+      ...navigation("u1"),
+      teams: [
+        { id: "t1", name: "Social Media", href: "#t1", bots: [einBot] },
+        { id: "t2", name: "Content", href: "#t2", bots: zweiBots },
+      ],
+    };
+    const aus = html(mitKindern(AppShell, { navigation: nav, texte: SHELL_TEXTE }, "Inhalt"));
+    expect(aus).toContain("1 Bot<");
+    expect(aus).not.toContain("1 Bots");
+    expect(aus).toContain("2 Bots");
   });
 });

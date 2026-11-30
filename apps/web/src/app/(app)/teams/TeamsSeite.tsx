@@ -13,7 +13,7 @@
 
 import { LIMITS } from "@paibot/shared/konstanten";
 import { t } from "@paibot/shared/texte";
-import { Button, TextField } from "@paibot/ui";
+import { Button, SeitenSpalte, TextField } from "@paibot/ui";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
@@ -60,16 +60,14 @@ export function TeamsSeite({ daten }: { daten: TeamsSeiteDaten }) {
   }
 
   return (
-    <div className={styles.seite}>
-      <h1 className={styles.titel}>{t("teams.seite.titel")}</h1>
-      <p className={styles.vorspann}>{t("teams.seite.vorspann")}</p>
+    <SeitenSpalte titel={t("teams.seite.titel")} einleitung={t("teams.seite.vorspann")}>
       {fehler !== undefined && (
         <p className={styles.fehler} role="alert">
           {fehler}
         </p>
       )}
 
-      <section aria-labelledby="teams-liste">
+      <section className={styles.bereich} aria-labelledby="teams-liste">
         <h2 id="teams-liste" className={styles.abschnitt}>
           {t("teams.seite.teams")}
         </h2>
@@ -84,7 +82,10 @@ export function TeamsSeite({ daten }: { daten: TeamsSeiteDaten }) {
                   <div>
                     <b>{team.name}</b>
                     <p className={styles.leise}>
-                      {t("teams.seite.mitglieder", { anzahl: String(mitglieder.length) })} ·{" "}
+                      {mitglieder.length === 1
+                        ? t("teams.seite.mitglied")
+                        : t("teams.seite.mitglieder", { anzahl: String(mitglieder.length) })}{" "}
+                      ·{" "}
                       {leitung
                         ? t("teams.entwurf.leitung", { name: leitung.name })
                         : t("teams.seite.ohne_leitung")}
@@ -120,7 +121,7 @@ export function TeamsSeite({ daten }: { daten: TeamsSeiteDaten }) {
         </p>
       </section>
 
-      <section aria-labelledby="bots-liste">
+      <section className={styles.bereich} aria-labelledby="bots-liste">
         <h2 id="bots-liste" className={styles.abschnitt}>
           {t("teams.seite.bots")}
         </h2>
@@ -176,6 +177,6 @@ export function TeamsSeite({ daten }: { daten: TeamsSeiteDaten }) {
           </Button>
         </form>
       </section>
-    </div>
+    </SeitenSpalte>
   );
 }
