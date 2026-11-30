@@ -60,6 +60,56 @@ async function waitFor(condition: () => boolean | Promise<boolean>, ms = 15_000)
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/**
+ * Reiht Aufträge der Reihe nach ein und wartet nach jedem, bis die Uhr der Datenbank hinter
+ * dessen `created_on` steht. Nur so ist die Reihenfolge je Unterhaltung überhaupt festgelegt:
+ *
+ * `key_strict_fifo` wählt den nächsten Auftrag einer Unterhaltung in pg-boss 12.38.2 mit
+ * `ORDER BY singleton_key, state DESC, created_on, id`. Bei gleichem `created_on` entscheidet
+ * also die Auftrags-ID — und die ist ein SHA-256 über die Lauf-ID (`jobIdForRun`), hat mit der
+ * Einreih-Reihenfolge nichts zu tun. PGlite hat nur Millisekunden-Auflösung, zwei `enqueueRun`
+ * liegen aber oft weniger als eine Millisekunde auseinander; dann ist die Reihenfolge zufällig.
+ * (Echtes Postgres vergibt jeder Anweisung einen eigenen `now()` in Mikrosekunden.)
+ *
+ * Gewartet wird auf eine Bedingung der Datenbank, nicht auf eine feste Zeit.
+ */
+async function enqueueInOrder(
+  env: Pick<Env, "pg" | "queue">,
+  jobs: readonly RunJob[],
+): Promise<void> {
+  for (const job of jobs) {
+    await env.queue.enqueueRun(job);
+    const id = jobIdForRun(job.runId);
+    await waitFor(async () => {
+      const { rows } = await env.pg.query<{ weiter: boolean | null }>(
+        `SELECT clock_timestamp() > created_on AS weiter FROM ${QUEUE_SCHEMA}.job WHERE id = $1`,
+        [id],
+      );
+      return rows[0]?.weiter === true;
+    });
+  }
+}
+
+/**
+ * `created_on` der Aufträge in Einreih-Reihenfolge, als Mikrosekunden seit der Epoche. Als Zahl,
+ * damit der Vergleich nicht an der Textform des Zeitstempels hängt.
+ */
+async function createdOn(pg: PGlite, jobs: readonly RunJob[]): Promise<number[]> {
+  const stamps: number[] = [];
+  for (const job of jobs) {
+    const id = jobIdForRun(job.runId);
+    const { rows } = await pg.query<{ mikro: string }>(
+      `SELECT (extract(epoch FROM created_on) * 1000000)::bigint::text AS mikro
+       FROM ${QUEUE_SCHEMA}.job WHERE id = $1`,
+      [id],
+    );
+    const mikro = rows[0]?.mikro;
+    if (mikro === undefined) throw new Error(`Auftrag ${id} nicht gefunden`);
+    stamps.push(Number(mikro));
+  }
+  return stamps;
+}
+
 async function states(pg: PGlite): Promise<string[]> {
   const result = await pg.query<{ state: string }>(
     `SELECT state FROM ${QUEUE_SCHEMA}.job WHERE name = $1 ORDER BY created_on`,
@@ -194,7 +244,7 @@ describe("Einreihen", () => {
 
 describe("Bearbeiten", () => {
   it("hält die Reihenfolge je Unterhaltung ein und lässt nie zwei Läufe einer Unterhaltung zugleich laufen", async () => {
-    const { queue } = setup();
+    const { pg, queue } = setup();
     const convA = newId("conversation");
     const convB = newId("conversation");
     const jobsA = Array.from({ length: 5 }, () => makeJob(convA));
@@ -208,8 +258,8 @@ describe("Bearbeiten", () => {
     let overlap = false;
 
     await queue.start();
-    for (const job of jobsA) await queue.enqueueRun(job);
-    for (const job of jobsB) await queue.enqueueRun(job);
+    await enqueueInOrder({ pg, queue }, jobsA);
+    await enqueueInOrder({ pg, queue }, jobsB);
 
     await queue.startRunWorker(
       async (job) => {
@@ -228,6 +278,13 @@ describe("Bearbeiten", () => {
     expect(order.get(convA)).toEqual(jobsA.map((job) => job.runId));
     expect(order.get(convB)).toEqual(jobsB.map((job) => job.runId));
     expect(overlap).toBe(false);
+    // Macht die Voraussetzung sichtbar: ohne streng steigendes `created_on` entscheidet die
+    // Auftrags-ID über die Reihenfolge, und der Test oben wäre wieder vom Zufall abhängig.
+    for (const jobs of [jobsA, jobsB]) {
+      const stamps = await createdOn(pg, jobs);
+      expect(new Set(stamps).size).toBe(jobs.length);
+      expect([...stamps].sort((a, b) => a - b)).toEqual(stamps);
+    }
   });
 
   it("zwei Unterhaltungen laufen parallel", async () => {
@@ -301,9 +358,7 @@ describe("Fehler", () => {
     const other = makeJob();
     const calls: string[] = [];
 
-    await queue.enqueueRun(failing);
-    await queue.enqueueRun(next);
-    await queue.enqueueRun(other);
+    await enqueueInOrder({ pg, queue }, [failing, next, other]);
     await queue.startRunWorker(
       async (job) => {
         calls.push(job.runId);
@@ -379,9 +434,7 @@ describe("Herzschlag", () => {
     const calls: string[] = [];
     const done: string[] = [];
 
-    await queue.enqueueRun(orphan);
-    await queue.enqueueRun(next);
-    await queue.enqueueRun(long);
+    await enqueueInOrder({ pg, queue }, [orphan, next, long]);
 
     // Ein zweiter Prozess holt den ersten Auftrag und stürzt ab: kein Herzschlag, kein Abschluss.
     const crashed = new PgBoss({ db: fromPglite(pg), backend: "pglite", schema: QUEUE_SCHEMA });
