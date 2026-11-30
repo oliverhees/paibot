@@ -34,9 +34,6 @@ const NETWORK_CODES = new Set([
 const BLOCK_PATTERN = /datenschleuse[\s_-]?blocked|schleuse[\s_-]?blockiert/i;
 const MAX_DEPTH = 5;
 
-/** Wie die Datenschleuse eine blockierte Anfrage im Text ihrer Fehlermeldung beschreibt. */
-const SCHLEUSE_BLOCK_TEXT =
-  /blockiert|fail[\s_-]?closed|nicht an die cloud|datenschleuse[\s_-]?blocked/i;
 /** Längster Antwort-Körper, den die Abbildung für die Datenschleuse überhaupt ansieht. */
 export const SCHLEUSE_ERROR_BODY_LIMIT = 64 * 1024;
 
@@ -158,25 +155,30 @@ export interface ProviderErrorContext {
 
 /**
  * Code für eine Fehlerantwort der Datenschleuse, nur aus Status und Kennungen im Körper:
- * HTTP 500 mit `error.type` `None` und einer Meldung, die einen Block beschreibt →
- * `schleuse_blockiert`; HTTP 400 mit `error.type` `no_db_connection` (falscher Zugangsschlüssel bei
- * einer Datenschleuse ohne eigene Datenbank) → `schluessel_ungueltig`; alles andere nach dem Status
- * wie bei einem Anbieter. Der Körper wird nur geprüft, nie zurückgegeben oder aufbewahrt.
+ * `error.provider_specific_fields.datenschleuse.code` `datenschleuse_blocked` (die feste,
+ * versionsunabhängige Kennung aus dem Block-Vertrag, siehe Datenschleuse
+ * `docs/foundation/security-baseline.md`, Abschnitt „Block-Antwort“) → `schleuse_blockiert`;
+ * HTTP 400 mit `error.type` `no_db_connection` (falscher Zugangsschlüssel bei einer Datenschleuse
+ * ohne eigene Datenbank) → `schluessel_ungueltig`; alles andere nach dem Status wie bei einem
+ * Anbieter. `error.type` selbst ist NICHT Teil des Vertrags und seit LiteLLM 1.111.0
+ * versionsabhängig (früher immer `"None"`) — deshalb zählt dafür nur die eigene Kennung der
+ * Datenschleuse, nie der Typ oder der Meldungstext. Der Körper wird nur geprüft, nie
+ * zurückgegeben oder aufbewahrt.
  */
 export function schleuseFailureCode(status: number, body: string | undefined): MotorErrorCode {
   const error = schleuseErrorOf(body);
   if (error !== undefined) {
-    if (status === 500 && error.type === "None" && SCHLEUSE_BLOCK_TEXT.test(error.message)) {
-      return "schleuse_blockiert";
-    }
+    if (error.blockiert) return "schleuse_blockiert";
     if (status === 400 && error.type === "no_db_connection") return "schluessel_ungueltig";
   }
   if (status >= 200 && status < 300) return "intern";
   return mapStatus(status);
 }
 
-/** Liest `error.type` und `error.message` aus einem Körper im OpenAI-Format; sonst `undefined`. */
-function schleuseErrorOf(body: string | undefined): { type: string; message: string } | undefined {
+/** Liest `error.type`, `error.message` und die Block-Kennung aus einem Körper im OpenAI-Format; sonst `undefined`. */
+function schleuseErrorOf(
+  body: string | undefined,
+): { type: string; message: string; blockiert: boolean } | undefined {
   if (body === undefined || body === "" || body.length > SCHLEUSE_ERROR_BODY_LIMIT)
     return undefined;
   let parsed: unknown;
@@ -188,10 +190,19 @@ function schleuseErrorOf(body: string | undefined): { type: string; message: str
   if (parsed === null || typeof parsed !== "object") return undefined;
   const error = (parsed as Record<string, unknown>).error;
   if (error === null || typeof error !== "object") return undefined;
-  const { type, message } = error as Record<string, unknown>;
+  const { type, message, provider_specific_fields } = error as Record<string, unknown>;
+  const datenschleuse =
+    provider_specific_fields !== null && typeof provider_specific_fields === "object"
+      ? (provider_specific_fields as Record<string, unknown>).datenschleuse
+      : undefined;
+  const blockiert =
+    datenschleuse !== null &&
+    typeof datenschleuse === "object" &&
+    (datenschleuse as Record<string, unknown>).code === "datenschleuse_blocked";
   return {
     type: typeof type === "string" ? type : "",
     message: typeof message === "string" ? message : "",
+    blockiert,
   };
 }
 

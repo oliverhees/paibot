@@ -85,6 +85,10 @@ Die Sicherung enthält deine Unterhaltungen lesbar. Behandle sie wie ein Passwor
 
 Die Datenschleuse (Profil `schleuse`) wird auch auf diesem Weg aus einem festen Commit gebaut, weil es von ihr noch kein fertiges Image gibt.
 
+## Auf den Stand mit neuer Datenschleuse-Fassung
+
+Ab LiteLLM 1.111.0 braucht die Datenschleuse (Profil `schleuse`) beim ersten Start nach dem Wechsel bis zu drei Minuten, bis sie „healthy“ wird: Der Proxy baut beim Start zusätzlich seine MCP-Typen auf, das dauert spürbar länger als bei der vorherigen Fassung. Brich `docker compose … up` deshalb nicht vorzeitig ab, auch wenn `datenschleuse` länger als gewohnt auf „starting“ steht.
+
 ## Auf den Stand mit eigener Worker-Rolle
 
 Ab diesem Stand arbeitet der Worker mit einer eigenen Rolle der Datenbank (`paibot_worker`, siehe [Installation, Abschnitt „Rollen der Datenbank“](installation.md#rollen-der-datenbank)). Sie bekommt ein eigenes Passwort. Die Daten bleiben, wie sie sind.

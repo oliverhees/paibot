@@ -219,15 +219,15 @@ services:
   # pnpm schleuse:config --env-datei deploy/.env und neu starten (docs/funktion-datenschleuse.md).
   datenschleuse:
     profiles: [schleuse]
-    image: paibot-datenschleuse:e98a5f7
+    image: paibot-datenschleuse:7dd4a6e
     build:
-      context: https://github.com/oliverhees/datenschleuse.git#e98a5f7b225ef0984600fda104ddb062b1c22c8d
+      context: https://github.com/oliverhees/datenschleuse.git#7dd4a6ed32c101a12cef02ff097ad8da0e398c3a
       dockerfile_inline: |
-        FROM ghcr.io/berriai/litellm:v1.97.0@sha256:468c25f35f3e5ec4e414974f00deab93337b1b4d9953cabcfd3722e59415f834
+        FROM ghcr.io/berriai/litellm:v1.111.0@sha256:ce00096d012719d58c52cecfa373f7c6256dd1b0ff08f6fa607e10e9628f1f46
         WORKDIR /app
-        COPY litellm/requirements-guardrail.txt /app/requirements-guardrail.txt
-        RUN python -m ensurepip --upgrade \
-            && python -m pip install --no-cache-dir -r /app/requirements-guardrail.txt
+        COPY litellm/runtime-pins.txt /opt/datenschleuse/runtime-pins.txt
+        COPY litellm/check_runtime_pins.py /opt/datenschleuse/check_runtime_pins.py
+        RUN python -I /opt/datenschleuse/check_runtime_pins.py /opt/datenschleuse/runtime-pins.txt
         COPY litellm/datenschleuse_guardrail.py litellm/qi_generalization.py litellm/qi_state.py \
              litellm/sensitivity_classifier.py litellm/custom_rules.py litellm/de_stopwords.py /app/
         COPY presidio/sensitivity-keywords.yml presidio/de-stopwords.yml \
@@ -268,6 +268,10 @@ services:
       DATENSCHLEUSE_STATE_DB: /app/state/qi_state.db
       DATENSCHLEUSE_STATE_TTL_SECONDS: "86400"
       DATENSCHLEUSE_IMAGE_POLICY: block
+      # Ab LiteLLM 1.111.0 fängt init_guardrails_v2 eine fehlgeschlagene Start-Prüfung
+      # (z. B. Master-Key) selbst ab und startet sonst OHNE Guardrail weiter; das offizielle
+      # Datenschleuse-Image setzt den Schalter per ENV, dieser eigene Bau muss ihn nachziehen.
+      DATENSCHLEUSE_FAIL_CLOSED_HARD_EXIT: "true"
       SENSITIVITY_KEYWORDS_PATH: /app/config/sensitivity-keywords.yml
       DATENSCHLEUSE_STOPWORDS_PATH: /app/config/de-stopwords.yml
       DATENSCHLEUSE_RECOGNIZERS_PATH: /app/config/recognizers-config.yml
@@ -305,15 +309,21 @@ services:
         - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:4000/health/liveliness', timeout=3)"
       interval: 15s
       timeout: 5s
-      start_period: 60s
+      # Ab LiteLLM 1.111.0 baut der Proxy beim Start zusätzlich die MCP-Typen aus (viele
+      # Pydantic-Modelle, ForwardRef-Auflösung) — das kostet spürbar mehr Zeit als bei
+      # 1.97.0. Die Datenschleuse selbst budgetiert dafür in ihrem eigenen
+      # Image-Smoke-Test 180s (test/smoke-images.sh, wait_healthy "$P-proxy" 180);
+      # unser Stack startet den Proxy zusätzlich NEBEN dem ganzen paibot-Stack
+      # (web/worker/migrate/postgres), nicht isoliert — deshalb hier mit Marge.
+      start_period: 180s
       retries: 3
     # Kein veröffentlichter Port.
 
   schleuse-analyzer:
     profiles: [schleuse]
-    image: paibot-schleuse-analyzer:e98a5f7-${SCHLEUSE_SPRACHMODELL:-de_core_news_md}
+    image: paibot-schleuse-analyzer:7dd4a6e-${SCHLEUSE_SPRACHMODELL:-de_core_news_md}
     build:
-      context: https://github.com/oliverhees/datenschleuse.git#e98a5f7b225ef0984600fda104ddb062b1c22c8d
+      context: https://github.com/oliverhees/datenschleuse.git#7dd4a6ed32c101a12cef02ff097ad8da0e398c3a
       args:
         SPRACHMODELL: ${SCHLEUSE_SPRACHMODELL:-de_core_news_md}
       dockerfile_inline: |
@@ -322,6 +332,20 @@ services:
         RUN DEBIAN_FRONTEND=noninteractive apt-get update \
             && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \
             && apt-get clean && rm -rf /var/lib/apt/lists/*
+        # Python-Pakete mit behebbaren HIGH/CRITICAL-Trivy-Funden: Das Basis-Image bringt
+        # neben presidio_analyzer/spacy auch Paket-Werkzeuge mit, die Microsoft fuer den
+        # eigenen Image-Bau installiert und nie entfernt hat (poetry und seine Dependency-
+        # Kette). Gleiche Behebung wie in der Datenschleuse selbst (presidio/Dockerfile.analyzer,
+        # Begruendung dort): ungenutzte Werkzeuge entfernen, die drei tatsaechlich gebrauchten
+        # (requests-Abhaengigkeiten certifi/filelock/urllib3) per Hash aus dem Build-Kontext
+        # (presidio/analyzer-pins.txt der Datenschleuse) pinnen.
+        RUN pip uninstall -y --no-input \
+              poetry dulwich virtualenv build keyring cleo installer CacheControl \
+              msgpack SecretStorage cryptography httpx httpcore anyio python-discovery \
+            && pip check
+        COPY presidio/analyzer-pins.txt /tmp/analyzer-pins.txt
+        RUN pip install --no-cache-dir --no-deps --require-hashes -r /tmp/analyzer-pins.txt \
+            && rm -f /tmp/analyzer-pins.txt
         ARG SPRACHMODELL
         RUN set -e; case "$$SPRACHMODELL" in \
               de_core_news_md) h=b903f59220f1e76dd672acdaa7fa454d6703fe056c5ccd6457820e70874116d0 ;; \

@@ -165,8 +165,8 @@ Die Datenschleuse ist standardmäßig aus. So schaltest du sie in Coolify zu (Hi
 2. Umgebungsvariablen in Coolify setzen: `COMPOSE_PROFILES=schleuse`, `SCHLEUSE_URL=http://datenschleuse:4000/v1`, `SCHLEUSE_KEY` und `SCHLEUSE_STATE_KEY`. Den Schlüssel deines Anbieters setzt du nicht: PaiBot schickt ihn mit jeder Anfrage an die Datenschleuse mit.
 3. Die Konfiguration erzeugen, auf deinem Rechner im Ordner von PaiBot: `pnpm schleuse:config --zeigen`. Die Ausgabe enthält zwei Dateien, `config.yaml` und `nlp-config.yml`, ohne Geheimnisse.
 4. In Coolify bei den Diensten `datenschleuse` und `schleuse-analyzer` die eingebundenen Dateien `deploy/schleuse/config.yaml` bzw. `deploy/schleuse/nlp-config.yml` mit diesem Inhalt füllen (Bereich für gespeicherte Dateien des Dienstes).
-5. Neu deployen. Die Dienste `datenschleuse` und `schleuse-analyzer` bekommen **keine** Domain. Beim ersten Mal werden zwei Images gebaut; das dauert einige Minuten.
-6. Prüfen: Beide Dienste stehen auf „healthy“; im Terminal des Dienstes `worker` gibt `wget -qO- http://datenschleuse:4000/health/liveliness` `"I'm alive!"` aus.
+5. Neu deployen. Die Dienste `datenschleuse` und `schleuse-analyzer` bekommen **keine** Domain. Beim ersten Mal werden zwei Images gebaut; das dauert einige Minuten. `datenschleuse` (LiteLLM 1.111.0) braucht nach dem Start bis zu drei Minuten, bis es „healthy“ wird; nicht vorzeitig abbrechen, solange es auf „starting“ steht.
+6. Prüfen: Beide Dienste stehen auf „healthy“ (bei `datenschleuse` ggf. erst nach einigen Minuten, siehe Schritt 5); im Terminal des Dienstes `worker` gibt `wget -qO- http://datenschleuse:4000/health/liveliness` `"I'm alive!"` aus.
 
 Dieser Weg ist auf Coolify noch nicht vollständig durchgespielt. Fehlt in deiner Coolify-Version die Möglichkeit, den Inhalt eingebundener Dateien einzutragen, betreibe die Datenschleuse mit Docker Compose wie in der [Anleitung](funktion-datenschleuse.md#so-benutzt-du-es). Ausschalten: `COMPOSE_PROFILES` und `SCHLEUSE_URL` entfernen und neu deployen.
 

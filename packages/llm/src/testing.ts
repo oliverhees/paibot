@@ -22,8 +22,10 @@ export function schleuseLivenessReply(res: ServerResponse): void {
 }
 
 /**
- * Antwort bei einem Block (gemessen: HTTP 500, Typ `"None"`). `reason` steht in der Meldung, wie
- * bei der echten Datenschleuse die Begründung – PaiBot darf davon nichts weitergeben.
+ * Antwort bei einem Block (gemessen gegen Datenschleuse `docs/foundation/security-baseline.md`,
+ * Abschnitt „Block-Antwort“, Modus `compat`: HTTP 500, Typ `"None"`, plus die versionsunabhängige
+ * Vertragskennung `provider_specific_fields.datenschleuse.code`). `reason` steht in der Meldung,
+ * wie bei der echten Datenschleuse die Begründung – PaiBot darf davon nichts weitergeben.
  */
 export function schleuseBlockedReply(res: ServerResponse, reason = ""): void {
   json(res, 500, {
@@ -32,6 +34,9 @@ export function schleuseBlockedReply(res: ServerResponse, reason = ""): void {
       type: "None",
       param: "None",
       code: "500",
+      provider_specific_fields: {
+        datenschleuse: { code: "datenschleuse_blocked", reason: "request_rejected" },
+      },
     },
   });
 }
