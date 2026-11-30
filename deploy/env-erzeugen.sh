@@ -55,8 +55,9 @@ WEB_PORT=3000
 # PAIBOT_WORKER_SPEICHER=512m
 # PAIBOT_MIGRATE_SPEICHER=384m
 
-# Datenschleuse (Standard: aus). Zum Einschalten die zwei Zeilen ohne # übernehmen,
-# danach: pnpm schleuse:config --env-datei deploy/.env (siehe docs/funktion-datenschleuse.md).
+# Datenschleuse (Standard: aus). Zum Einschalten die zwei Zeilen ohne # übernehmen und neu
+# starten; die Konfiguration erzeugt der Dienst schleuse-config selbst
+# (siehe docs/funktion-datenschleuse.md).
 # COMPOSE_PROFILES=schleuse
 # SCHLEUSE_URL=http://datenschleuse:4000/v1
 SCHLEUSE_KEY=sk-$(zufall_hex)

@@ -6,9 +6,10 @@
 # Lizenz:    PaiBot Fair-Code-Lizenz 1.1 – siehe Datei LICENSE im Projektstamm
 # Seit:      2026-11-07
 
-# Baut das PaiBot-Image mit drei Rollen: Web-App (Next.js), Worker (ein gebündeltes Skript) und
-# migrate (Einmal-Schritt: Migrationen und App-Rolle einrichten, danach Ende mit Exit 0).
-# Die Rolle wählt PAIBOT_ROLE: web (Standard), worker oder migrate.
+# Baut das PaiBot-Image mit vier Rollen: Web-App (Next.js), Worker (ein gebündeltes Skript),
+# migrate (Einmal-Schritt: Migrationen und App-Rolle einrichten, danach Ende mit Exit 0) und
+# schleuse-config (Einmal-Schritt: Konfiguration der Datenschleuse aus den Umgebungsvariablen).
+# Die Rolle wählt PAIBOT_ROLE: web (Standard), worker, migrate oder schleuse-config.
 # Build-Kontext ist das Repo-Wurzelverzeichnis: docker build -f apps/web/Dockerfile .
 # Basis-Images sind per Digest fest; der Tag steht zur Lesbarkeit davor.
 FROM node:26-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS build
@@ -34,7 +35,8 @@ ENV NODE_ENV=production \
     PAIBOT_ROLE=web \
     PAIBOT_DOKU_INDEX=/app/doku-index/doku-index.json \
     PAIBOT_TEAM_VORLAGEN=/app/vorlagen/teams \
-    PAIBOT_WORKER_HEALTH_FILE=/tmp/paibot-worker.herzschlag
+    PAIBOT_WORKER_HEALTH_FILE=/tmp/paibot-worker.herzschlag \
+    PAIBOT_SCHLEUSE_KONFIG=/schleuse-konfig
 WORKDIR /app
 RUN addgroup -S paibot && adduser -S paibot -G paibot
 # npm und npx brauchen Web und Worker zur Laufzeit nicht. Das mitgelieferte npm bringt eigene Pakete
@@ -56,6 +58,15 @@ COPY --from=build --chown=root:root --chmod=0444 /app/doku-index/doku-index.json
 # angelegt, sonst bekäme er die Rechte der Dateien und wäre für die App nicht zu betreten.
 RUN mkdir -p /app/vorlagen/teams && chmod 0555 /app/vorlagen /app/vorlagen/teams
 COPY --from=build --chown=root:root --chmod=0444 /app/vorlagen/teams/*.json ./vorlagen/teams/
+# Rolle schleuse-config: erzeugt config.yaml und nlp-config.yml der Datenschleuse aus den
+# Umgebungsvariablen (dasselbe Skript wie `pnpm schleuse:config`, keine weiteren Pakete).
+# Der Ordner wird zuerst mit 0555 angelegt, sonst erbt er von COPY --chmod=0444 das fehlende
+# Betreten-Recht und niemand käme an die Datei darin.
+RUN mkdir -p /app/scripts && chmod 0555 /app/scripts
+COPY --from=build --chown=root:root --chmod=0444 /app/scripts/schleuse-config.mjs ./scripts/schleuse-config.mjs
+# Ausgabeordner der Rolle. Er gehört paibot: Ein frisches benanntes Volume übernimmt die Rechte
+# dieses Ordners aus dem Image, sonst könnte der Dienst als Nicht-Root nicht hineinschreiben.
+RUN mkdir -p /schleuse-konfig && chown paibot:paibot /schleuse-konfig && chmod 0755 /schleuse-konfig
 USER paibot
 # Läuft als Nicht-Root und verträgt ein schreibgeschütztes Dateisystem (read_only im Compose);
 # beschreibbar sind nur /tmp und der Cache von Next.js (tmpfs).
@@ -69,4 +80,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
 # exec ersetzt die Shell, damit SIGTERM direkt bei Node ankommt.
 # migrate nutzt denselben Einstieg wie web; der Start-Schritt beendet den Prozess, bevor der
 # Server Anfragen annimmt.
-CMD ["sh", "-c", "case \"$PAIBOT_ROLE\" in web|migrate) exec node apps/web/server.js ;; worker) exec node apps/worker/dist/worker.mjs ;; *) echo \"[paibot] PAIBOT_ROLE muss web, worker oder migrate sein.\" >&2; exit 64 ;; esac"]
+CMD ["sh", "-c", "case \"$PAIBOT_ROLE\" in web|migrate) exec node apps/web/server.js ;; worker) exec node apps/worker/dist/worker.mjs ;; schleuse-config) exec node scripts/schleuse-config.mjs --pflicht --ausgabe \"$PAIBOT_SCHLEUSE_KONFIG\" ;; *) echo \"[paibot] PAIBOT_ROLE muss web, worker, migrate oder schleuse-config sein.\" >&2; exit 64 ;; esac"]

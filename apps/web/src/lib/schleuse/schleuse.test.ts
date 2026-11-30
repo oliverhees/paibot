@@ -216,7 +216,9 @@ describe("Zustand vom Worker", () => {
     expect(a("bereit")).toMatchObject({ art: "ok", marke: "bereit" });
     expect(a("bereit").ausweg).toBeUndefined();
     expect(a("nicht_erreichbar")).toMatchObject({ art: "fehler" });
-    expect(a("nicht_erreichbar").ausweg).toContain("docker compose ps");
+    // Der Ausweg nennt den Anlauf (bis zu drei Minuten) und gilt für jede Installationsart.
+    expect(a("nicht_erreichbar").ausweg).toContain("drei Minuten");
+    expect(a("nicht_erreichbar").ausweg).toContain("schleuse-analyzer");
     expect(a("schluessel_falsch").ausweg).toContain("SCHLEUSE_KEY");
     expect(a("bereit", true)).toMatchObject({ art: "warn", marke: "Worker meldet sich nicht" });
     expect(a("bereit", true).text).toContain(zeit);

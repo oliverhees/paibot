@@ -1,5 +1,6 @@
 /**
- * PaiBot – Test, dass `pnpm schleuse:config` eine gültige, geheimnisfreie Konfiguration erzeugt.
+ * PaiBot – Test, dass `pnpm schleuse:config` eine gültige, geheimnisfreie Konfiguration erzeugt,
+ * auch als Einmal-Dienst `schleuse-config` mit genau den Umgebungsvariablen aus Coolify.
  *
  * @author    Oliver Hees
  * @link      https://paibot.de
@@ -10,7 +11,7 @@
 
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -26,9 +27,42 @@ interface Ergebnis {
 const modul = (await import(pathToFileURL(SCRIPT).href)) as {
   erzeugeSchleuseKonfig: (env: Record<string, string | undefined>) => Ergebnis;
   leseEnvText: (text: string) => Record<string, string>;
+  pruefePflicht: (env: Record<string, string | undefined>) => void;
   SchleuseKonfigFehler: new (message: string) => Error;
 };
-const { erzeugeSchleuseKonfig, leseEnvText, SchleuseKonfigFehler } = modul;
+const { erzeugeSchleuseKonfig, leseEnvText, pruefePflicht, SchleuseKonfigFehler } = modul;
+
+/** Abschnitt `environment:` eines Dienstes, Variablen eingesetzt wie von Docker Compose. */
+function dienstUmgebung(
+  datei: string,
+  dienst: string,
+  werte: Record<string, string>,
+): Record<string, string> {
+  const zeilen = readFileSync(path.join(ROOT, "deploy", datei), "utf8").split("\n");
+  const start = zeilen.indexOf(`  ${dienst}:`);
+  expect(start).toBeGreaterThan(-1);
+  const env: Record<string, string> = {};
+  let imEnv = false;
+  for (const zeile of zeilen.slice(start + 1)) {
+    if (/^ {2}\S/.test(zeile)) break;
+    if (/^ {4}\S/.test(zeile)) {
+      imEnv = zeile === "    environment:";
+      continue;
+    }
+    const treffer = imEnv ? /^ {6}([A-Z0-9_]+): (.*)$/.exec(zeile) : null;
+    const name = treffer?.[1];
+    if (name === undefined || treffer?.[2] === undefined) continue;
+    env[name] = treffer[2].replace(
+      /\$\{([A-Z0-9_]+)(?::-([^}]*))?\}/g,
+      (_, variable: string, standard?: string) => {
+        const wert = werte[variable];
+        if (standard !== undefined) return wert === undefined || wert === "" ? standard : wert;
+        return wert ?? "";
+      },
+    );
+  }
+  return env;
+}
 
 const ordner: string[] = [];
 afterEach(() => {
@@ -237,8 +271,75 @@ describe("schleuse:config", () => {
   it("Befehl: Fehler enden mit Exit-Code 1 bzw. 2 und einer Meldung", () => {
     const falsch = befehl(["--zeigen"], { SCHLEUSE_SPRACHMODELL: "de_core_news_sm" });
     expect(falsch.code).toBe(1);
-    expect(falsch.ausgabe).toContain("Abbruch: SCHLEUSE_SPRACHMODELL");
+    expect(falsch.ausgabe).toContain("Start abgebrochen: SCHLEUSE_SPRACHMODELL");
     expect(befehl(["--unbekannt"]).code).toBe(2);
     expect(befehl(["--env-datei", path.join(tempOrdner(), "fehlt.env")]).code).toBe(2);
+  });
+
+  it("--pflicht: ohne SCHLEUSE_URL bricht der Start ab, die Meldung nennt beide Wege", () => {
+    for (const env of [{}, { SCHLEUSE_URL: "" }, { SCHLEUSE_URL: "   " }]) {
+      let meldung = "";
+      try {
+        pruefePflicht(env);
+      } catch (error) {
+        expect(error).toBeInstanceOf(SchleuseKonfigFehler);
+        meldung = (error as Error).message;
+      }
+      expect(meldung).toContain("SCHLEUSE_URL fehlt");
+      expect(meldung).toContain("http://datenschleuse:4000/v1");
+      expect(meldung).toContain("Coolify");
+      expect(meldung).toContain("deploy/.env");
+    }
+    // Gegenprobe: Mit Adresse läuft es durch.
+    expect(pruefePflicht({ SCHLEUSE_URL: "http://datenschleuse:4000/v1" })).toBeUndefined();
+  });
+
+  it("Befehl: --pflicht schreibt nichts, wenn SCHLEUSE_URL fehlt (fail-closed)", () => {
+    const ziel = path.join(tempOrdner(), "schleuse");
+    const ohne = befehl(["--pflicht", "--ausgabe", ziel]);
+    expect(ohne.code).toBe(1);
+    expect(ohne.ausgabe).toContain("Start abgebrochen: SCHLEUSE_URL fehlt");
+    expect(existsSync(path.join(ziel, "config.yaml"))).toBe(false);
+
+    const mit = befehl(["--pflicht", "--ausgabe", ziel], {
+      SCHLEUSE_URL: "http://datenschleuse:4000/v1",
+    });
+    expect(mit.code).toBe(0);
+    expect(readFileSync(path.join(ziel, "config.yaml"), "utf8")).toContain("api.eurouter.ai");
+    expect(readFileSync(path.join(ziel, "nlp-config.yml"), "utf8")).toContain("de_core_news_md");
+  });
+
+  it("Dienst schleuse-config: die vier Werte aus Coolify genügen, ohne Konfig-Datei", () => {
+    for (const datei of [
+      "docker-compose.yml",
+      "docker-compose.image.yml",
+      "docker-compose.coolify.yml",
+    ]) {
+      const env = dienstUmgebung(datei, "schleuse-config", {
+        COMPOSE_PROFILES: "schleuse",
+        SCHLEUSE_URL: "http://datenschleuse:4000/v1",
+        SCHLEUSE_KEY: `sk-${randomBytes(32).toString("hex")}`,
+        SCHLEUSE_STATE_KEY: randomBytes(32).toString("base64"),
+      });
+      expect(env.PAIBOT_ROLE).toBe("schleuse-config");
+      // Geheimnisse kommen nicht in diesen Dienst.
+      expect(env.SCHLEUSE_KEY).toBeUndefined();
+      expect(env.SCHLEUSE_STATE_KEY).toBeUndefined();
+      expect(env.SCHLEUSE_ANBIETER_SCHLUESSEL).toBeUndefined();
+      expect(pruefePflicht(env)).toBeUndefined();
+      const ergebnis = erzeugeSchleuseKonfig(env);
+      expect(ergebnis.werte).toEqual({
+        anbieter: ["eurouter"],
+        weg: "anfrage",
+        sprachmodell: "de_core_news_md",
+        qiStufe: "balanced",
+      });
+      expect(ergebnis.dateien["config.yaml"]).toContain("https://api.eurouter.ai/v1");
+      expect(ergebnis.dateien["nlp-config.yml"]).toContain("de_core_news_md");
+
+      // Gegenprobe: ohne SCHLEUSE_URL bricht derselbe Dienst ab.
+      const leer = dienstUmgebung(datei, "schleuse-config", {});
+      expect(() => pruefePflicht(leer)).toThrow(SchleuseKonfigFehler);
+    }
   });
 });

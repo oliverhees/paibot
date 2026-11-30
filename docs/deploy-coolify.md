@@ -16,6 +16,8 @@ PaiBot ist ein Docker-Compose-Stack. Für Coolify gibt es eine eigene Compose-Da
 
 **Was auf Coolify ausprobiert ist (Stand 21.11.2026):** Mit `deploy/docker-compose.yml` und von Hand eingetragenen Werten (Weg B) läuft PaiBot auf Coolify: Bau rund 2 Minuten, Domain von Coolify am Dienst `web` mit gültigem Zertifikat, Einrichtung erreichbar, Verbindung zum Anbieter steht. Der Weg A mit `deploy/docker-compose.coolify.yml` und von Coolify erzeugten Werten folgt der Doku und dem Quelltext von Coolify, ist auf einem echten Server aber **noch nicht durchgespielt**.
 
+**Datenschleuse (Stand 30.11.2026):** Das Zuschalten allein über Umgebungsvariablen (Abschnitt „Datenschleuse zuschalten“) ist von Anfang bis Ende durchgespielt — allerdings nicht auf einer Coolify-Instanz, sondern mit Docker Compose und genau den vier Werten, die Coolify setzt, ohne jede eingebundene Konfigurations-Datei: alle Dienste „healthy“, Seite „Datenschleuse“ eingerichtet und bereit, Standard einschaltbar, eine Anfrage maskiert beim Anbieter angekommen; ohne `SCHLEUSE_URL` bricht der Start ab und die Datenschleuse startet gar nicht. Ein Durchlauf auf einer echten Coolify-Instanz fehlt noch.
+
 ## 1. Server und Coolify
 
 Du brauchst einen Server bei einem Hoster mit Rechenzentrum in der EU (Ubuntu LTS, mindestens 2 vCPU und 4 GB RAM) mit Coolify.
@@ -153,22 +155,31 @@ Steht beim Router schon eine Zeile `…middlewares=…`, häng `,paibot-groesse,
 
 ## Datenschleuse zuschalten
 
-Die Datenschleuse ist standardmäßig aus. So schaltest du sie in Coolify zu (Hintergrund und Grenzen: [Datenschleuse](funktion-datenschleuse.md)):
+Die Datenschleuse ist standardmäßig aus. Zuschalten heißt in Coolify: vier Umgebungsvariablen setzen und neu deployen. Konfigurations-Dateien trägst du nirgends ein — der Einmal-Dienst `schleuse-config` erzeugt sie bei jedem Start aus genau diesen Werten (Hintergrund und Grenzen: [Datenschleuse](funktion-datenschleuse.md)).
 
-1. Werte auf deinem eigenen Rechner erzeugen:
+1. Die beiden Schlüssel einmal erzeugen, auf deinem eigenen Rechner:
 
    ```bash
    echo "sk-$(openssl rand -hex 32)"           # für SCHLEUSE_KEY
    openssl rand -base64 32 | tr '+/' '-_'      # für SCHLEUSE_STATE_KEY
    ```
 
-2. Umgebungsvariablen in Coolify setzen: `COMPOSE_PROFILES=schleuse`, `SCHLEUSE_URL=http://datenschleuse:4000/v1`, `SCHLEUSE_KEY` und `SCHLEUSE_STATE_KEY`. Den Schlüssel deines Anbieters setzt du nicht: PaiBot schickt ihn mit jeder Anfrage an die Datenschleuse mit.
-3. Die Konfiguration erzeugen, auf deinem Rechner im Ordner von PaiBot: `pnpm schleuse:config --zeigen`. Die Ausgabe enthält zwei Dateien, `config.yaml` und `nlp-config.yml`, ohne Geheimnisse.
-4. In Coolify bei den Diensten `datenschleuse` und `schleuse-analyzer` die eingebundenen Dateien `deploy/schleuse/config.yaml` bzw. `deploy/schleuse/nlp-config.yml` mit diesem Inhalt füllen (Bereich für gespeicherte Dateien des Dienstes).
-5. Neu deployen. Die Dienste `datenschleuse` und `schleuse-analyzer` bekommen **keine** Domain. Beim ersten Mal werden zwei Images gebaut; das dauert einige Minuten. `datenschleuse` (LiteLLM 1.111.0) braucht nach dem Start bis zu drei Minuten, bis es „healthy“ wird; nicht vorzeitig abbrechen, solange es auf „starting“ steht.
-6. Prüfen: Beide Dienste stehen auf „healthy“ (bei `datenschleuse` ggf. erst nach einigen Minuten, siehe Schritt 5); im Terminal des Dienstes `worker` gibt `wget -qO- http://datenschleuse:4000/health/liveliness` `"I'm alive!"` aus.
+2. Diese vier Umgebungsvariablen in Coolify setzen (unter „Environment Variables“ der Anwendung):
 
-Dieser Weg ist auf Coolify noch nicht vollständig durchgespielt. Fehlt in deiner Coolify-Version die Möglichkeit, den Inhalt eingebundener Dateien einzutragen, betreibe die Datenschleuse mit Docker Compose wie in der [Anleitung](funktion-datenschleuse.md#so-benutzt-du-es). Ausschalten: `COMPOSE_PROFILES` und `SCHLEUSE_URL` entfernen und neu deployen.
+   | Variable             | Wert                           | Woher                     |
+   | -------------------- | ------------------------------ | ------------------------- |
+   | `COMPOSE_PROFILES`   | `schleuse`                     | fest                      |
+   | `SCHLEUSE_URL`       | `http://datenschleuse:4000/v1` | fest                      |
+   | `SCHLEUSE_KEY`       | `sk-…`                         | Schritt 1, erster Befehl  |
+   | `SCHLEUSE_STATE_KEY` | zufällige Zeichenfolge         | Schritt 1, zweiter Befehl |
+
+   Den Schlüssel deines Anbieters setzt du nicht: PaiBot schickt ihn mit jeder Anfrage an die Datenschleuse mit. Für beide Schlüssel gilt wie für `PAIBOT_SECRET`: unter Advanced „Build time“ auf „Not available during build“ stellen (Abschnitt „Geheimnisse nicht im Image“).
+3. Neu deployen. Die Dienste `datenschleuse` und `schleuse-analyzer` bekommen **keine** Domain. Beim ersten Mal werden zwei Images gebaut; das dauert einige Minuten. `datenschleuse` (LiteLLM 1.111.0) braucht nach dem Start bis zu drei Minuten, bis es „healthy“ wird; nicht vorzeitig abbrechen, solange es auf „starting“ steht.
+4. Prüfen: `schleuse-config` ist mit Exit 0 beendet („Geschrieben: config.yaml, nlp-config.yml“ im Log), `datenschleuse` und `schleuse-analyzer` stehen auf „healthy“ (bei `datenschleuse` ggf. erst nach einigen Minuten, siehe Schritt 3); im Terminal des Dienstes `worker` gibt `wget -qO- http://datenschleuse:4000/health/liveliness` `"I'm alive!"` aus. In PaiBot ist die Datenschleuse auf der Seite „Datenschleuse“ dann eingerichtet; sobald der Worker sie erreicht, steht dort „bereit“.
+
+Fehlt ein Wert, bricht der Start ab, statt halb eingerichtet weiterzulaufen: Im Log von `schleuse-config` steht dann „Start abgebrochen: SCHLEUSE_URL fehlt …“, im Log von `datenschleuse` „Start abgebrochen: SCHLEUSE_KEY …“ bzw. „… SCHLEUSE_STATE_KEY …“. Die beiden Dienste starten erst, wenn `schleuse-config` durchgelaufen ist.
+
+Hast du die Datenschleuse früher schon mit eingebundenen Dateien betrieben, bleibt das so: Eine eigene Datei an `/app/config.yaml` geht weiter vor. Ausschalten: `COMPOSE_PROFILES` und `SCHLEUSE_URL` entfernen und neu deployen.
 
 ## 4. Prüfen
 

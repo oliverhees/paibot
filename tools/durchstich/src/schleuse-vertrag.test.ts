@@ -20,9 +20,10 @@
 //                                           SCHLEUSE_ANBIETER_SCHLUESSEL liest
 //   PAIBOT_TEST_SCHLEUSE_OHNE_ANALYZER_URL  optional: zweite Datenschleuse, deren Erkennung nicht läuft
 //
-// Die Datenschleuse muss mit `pnpm schleuse:config` für den Test-Anbieter konfiguriert sein
-// (SCHLEUSE_ANBIETER=eurouter=<url des Test-Anbieters>/v1, SCHLEUSE_ERLAUBE_HTTP=1): Der Test-Anbieter
-// steht dort an der Stelle der Vorlage `eurouter`.
+// Die Datenschleuse muss für den Test-Anbieter konfiguriert sein: SCHLEUSE_ANBIETER=eurouter=<url
+// des Test-Anbieters>/v1 und SCHLEUSE_ERLAUBE_HTTP=1 in deploy/.env, aus denen der Dienst
+// schleuse-config die Konfiguration beim Start erzeugt. Der Test-Anbieter steht dort an der Stelle
+// der Vorlage `eurouter`.
 
 import { randomBytes } from "node:crypto";
 import { inspect } from "node:util";

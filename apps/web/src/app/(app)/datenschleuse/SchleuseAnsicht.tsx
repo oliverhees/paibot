@@ -115,11 +115,26 @@ export function SchleuseAnsicht(props: SchleuseAnsichtProps) {
               <strong>{t("datenschleuse.anleitung.titel")}</strong>
             </p>
             <p className={styles.text}>{t("datenschleuse.anleitung.text")}</p>
-            <ol className={styles.schritte}>
-              {tList("datenschleuse.anleitung.schritte").map((schritt) => (
-                <li key={schritt}>{schritt}</li>
-              ))}
-            </ol>
+            <p className={styles.leise}>{t("datenschleuse.anleitung.schluessel")}</p>
+            {/* Beide Wege stehen da: Auf Coolify gibt es deploy/.env nicht, mit Docker Compose
+                keine Oberfläche für Umgebungsvariablen. */}
+            {(
+              [
+                ["coolify", "datenschleuse.anleitung.coolify"],
+                ["compose", "datenschleuse.anleitung.compose"],
+              ] as const
+            ).map(([weg, schluessel]) => (
+              <div key={weg} className={styles.weg}>
+                <p className={styles.text}>
+                  <strong>{t(`${schluessel}.titel`)}</strong>
+                </p>
+                <ol className={styles.schritte}>
+                  {tList(`${schluessel}.schritte`).map((schritt) => (
+                    <li key={schritt}>{schritt}</li>
+                  ))}
+                </ol>
+              </div>
+            ))}
             <a className={styles.link} href={dokuUrl} target="_blank" rel="noopener noreferrer">
               {t("datenschleuse.anleitung.doku")}
               <Icon name="extern" />

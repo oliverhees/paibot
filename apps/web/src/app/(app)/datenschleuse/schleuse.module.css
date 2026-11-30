@@ -21,6 +21,13 @@
   line-height: 1.5;
 }
 
+/* Ein Weg zum Zuschalten (Coolify oder Docker Compose): Überschrift und seine Schritte. */
+.weg {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .schritte {
   display: flex;
   flex-direction: column;

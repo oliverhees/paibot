@@ -18,6 +18,12 @@
 //   pnpm schleuse:config --ausgabe <ordner>           schreibt in einen anderen Ordner
 //   pnpm schleuse:config --zeigen                     gibt beide Dateien nur aus (nichts schreiben)
 //   pnpm schleuse:config --pruefen                    Exit-Code 1, wenn die Dateien nicht aktuell sind
+//   pnpm schleuse:config --pflicht                    bricht vorher ab, wenn SCHLEUSE_URL fehlt
+//
+// Im Stack läuft derselbe Befehl als Einmal-Dienst `schleuse-config` (Profil `schleuse`, Rolle
+// PAIBOT_ROLE=schleuse-config) und schreibt beide Dateien in das Volume `schleuse-konfig`, aus dem
+// die Datenschleuse und die Erkennung sie nur lesen. Deshalb braucht niemand auf dem Server oder
+// in Coolify eine Konfig-Datei von Hand: Umgebungsvariablen setzen und neu starten genügt.
 //
 // Werte (Umgebung vor Datei, wie bei Docker Compose):
 //   SCHLEUSE_ANBIETER         <schlüssel>=<basis-url>, mehrere mit Komma getrennt
@@ -190,6 +196,22 @@ const KOPF = [
 ];
 
 /**
+ * Werte, ohne die der Stack die Datenschleuse nicht betreiben kann. Fehlt einer, bricht der Start
+ * ab, statt mit halber Einrichtung weiterzulaufen (`--pflicht`, im Stack der Dienst
+ * `schleuse-config`). `SCHLEUSE_KEY` und `SCHLEUSE_STATE_KEY` prüft die Datenschleuse selbst beim
+ * Start; sie kommen bewusst nicht in diesen Dienst, der keine Geheimnisse braucht.
+ */
+export function pruefePflicht(env = {}) {
+  if (wert(env, "SCHLEUSE_URL", "") === "") {
+    throw new SchleuseKonfigFehler(
+      "SCHLEUSE_URL fehlt. Setze SCHLEUSE_URL=http://datenschleuse:4000/v1 " +
+        "(Coolify: unter „Environment Variables“, dann neu deployen; " +
+        "Docker Compose: in deploy/.env das # vor der Zeile entfernen).",
+    );
+  }
+}
+
+/**
  * Baut beide Dateien aus den Werten der Umgebung. Rein und deterministisch.
  * Fehler: `SchleuseKonfigFehler` mit einer Meldung ohne geheime Werte.
  */
@@ -272,10 +294,12 @@ function main(args) {
   let ausgabe = STANDARD_AUSGABE;
   let zeigen = false;
   let pruefen = false;
+  let pflicht = false;
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
     if (arg === "--zeigen") zeigen = true;
     else if (arg === "--pruefen") pruefen = true;
+    else if (arg === "--pflicht") pflicht = true;
     else if (arg === "--env-datei" || arg === "--ausgabe") {
       const naechstes = args[i + 1];
       if (!naechstes) abbruch(`Nach ${arg} fehlt der Pfad.`, 2);
@@ -301,9 +325,10 @@ function main(args) {
 
   let ergebnis;
   try {
+    if (pflicht) pruefePflicht(env);
     ergebnis = erzeugeSchleuseKonfig(env);
   } catch (error) {
-    if (error instanceof SchleuseKonfigFehler) abbruch(`Abbruch: ${error.message}`);
+    if (error instanceof SchleuseKonfigFehler) abbruch(`Start abgebrochen: ${error.message}`);
     throw error;
   }
 

@@ -45,7 +45,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-const PAIBOT_DIENSTE = ["migrate", "web", "worker"];
+const PAIBOT_DIENSTE = ["migrate", "schleuse-config", "web", "worker"];
 const IMAGE_ZEILE = /^ {4}image: ghcr\.io\/oliverhees\/paibot:\$\{PAIBOT_VERSION:\?[^}]+\}$/;
 const LOKAL_ZEILE = /^ {4}image: paibot:lokal$/;
 

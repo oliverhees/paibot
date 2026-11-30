@@ -80,6 +80,7 @@ function aufstellung(art: "bau" | "image", extra: Partial<Record<string, string[
     ...(extra.postgres ?? []),
     "",
     ...dienst("migrate"),
+    ...dienst("schleuse-config"),
     ...dienst("web"),
     ...dienst("worker"),
     "volumes:",
