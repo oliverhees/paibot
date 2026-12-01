@@ -87,7 +87,7 @@ Die Datenschleuse (Profil `schleuse`) wird auch auf diesem Weg aus einem festen 
 
 ## Auf den Stand mit neuer Datenschleuse-Fassung
 
-Ab LiteLLM 1.111.0 braucht die Datenschleuse (Profil `schleuse`) beim ersten Start nach dem Wechsel bis zu drei Minuten, bis sie „healthy“ wird: Der Proxy baut beim Start zusätzlich seine MCP-Typen auf, das dauert spürbar länger als bei der vorherigen Fassung. Brich `docker compose … up` deshalb nicht vorzeitig ab, auch wenn `datenschleuse` länger als gewohnt auf „starting“ steht.
+Ab LiteLLM 1.111.0 braucht die Datenschleuse (Profil `schleuse`) mehr Arbeitsspeicher: Ihre Spitze beim Start liegt bei rund 930 MiB, deshalb ist der Standard von `SCHLEUSE_SPEICHER` seit diesem Stand `1280m` statt `768m`. Gesund ist sie dann in etwa 20 bis 30 Sekunden. Zieht es sich deutlich länger und bleibt das Log leer, ist die Speichergrenze zu klein: siehe [Datenschleuse, Fehlerbehebung](funktion-datenschleuse.md#fehlerbehebung). Brich `docker compose … up` nicht vorzeitig ab, solange `datenschleuse` auf „starting“ steht; der Healthcheck gibt ihr bis zu drei Minuten.
 
 ## Auf den Stand mit eigener Worker-Rolle
 
