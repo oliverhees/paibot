@@ -17,7 +17,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { BotSeiteDaten, TeamsSeiteDaten } from "../../../lib/teams/seite";
 import { BotSteckbrief } from "../bot/[id]/BotSteckbrief";
-import { TeamSeite } from "./[id]/TeamSeite";
+import { loeschenText, TeamSeite } from "./[id]/TeamSeite";
 import { TeamsSeite } from "./TeamsSeite";
 
 vi.mock("next/navigation", () => ({
@@ -113,17 +113,36 @@ describe("Seite eines Teams", () => {
   // Gegenprobe zur Pflicht: Gibt `TeamSeite` `ohneTagesbudget` nicht weiter, wird dieser Test rot.
   it("ohne Tagesgrenze steht der Hinweis am Schalter „Zusammenarbeit“, mit Grenze nicht", () => {
     const zeige = (ohneTagesbudget: boolean) =>
-      renderToStaticMarkup(h(TeamSeite, { daten: { team, mitglieder: [mila], ohneTagesbudget } }));
+      renderToStaticMarkup(
+        h(TeamSeite, { daten: { team, mitglieder: [mila], ohneTagesbudget, faeden: 0 } }),
+      );
     expect(zeige(true)).toContain('data-baustein="zusammenarbeit-hinweis"');
     expect(zeige(false)).not.toContain('data-baustein="zusammenarbeit-hinweis"');
   });
 
   it("hat einen Knopf zum Löschen des Teams", () => {
     const aus = renderToStaticMarkup(
-      h(TeamSeite, { daten: { team, mitglieder: [mila], ohneTagesbudget: false } }),
+      h(TeamSeite, { daten: { team, mitglieder: [mila], ohneTagesbudget: false, faeden: 0 } }),
     );
     expect(aus).toContain("Content");
     expect(aus).toContain("Team löschen …");
+  });
+
+  // Der Bestätigungs-Dialog sagt vorher, was mitgeht (ADR „Fäden gehen mit dem Team“). Der Dialog
+  // selbst rendert erst nach dem Klick (`Dialog` gibt `null` zurück, solange er zu ist), darum
+  // prüft der Test den Satz, den er zeigt.
+  it("der Satz im Dialog nennt die Zahl der Fäden, mit Mehrzahl", () => {
+    expect(loeschenText(0)).toBe(
+      "Das Team wird entfernt. Seine Bots bleiben und stehen danach unter „Ohne Team“.",
+    );
+    expect(loeschenText(1)).toContain("sein Faden");
+    expect(loeschenText(1)).not.toContain("Fäden");
+    expect(loeschenText(3)).toContain("seine 3 Fäden");
+    // Gegenprobe zur Mehrzahl: Bei drei Fäden darf nicht der Satz für einen stehen.
+    expect(loeschenText(3)).not.toContain("sein Faden");
+    // Mit Fäden sagt der Dialog, dass es endgültig ist; ohne Fäden steht das nicht da.
+    expect(loeschenText(2)).toContain("nicht rückgängig");
+    expect(loeschenText(0)).not.toContain("nicht rückgängig");
   });
 });
 

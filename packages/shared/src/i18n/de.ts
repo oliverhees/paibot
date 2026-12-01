@@ -2118,18 +2118,17 @@ export const de = {
   "teams.fehler.name_belegt": "Diesen Namen trägt schon ein Bot oder er sieht einem zu ähnlich.",
   "teams.fehler.name_belegt.ausweg":
     "Nimm einen Namen, der klar von den anderen zu unterscheiden ist.",
-  // Ein Team mit Fäden lässt sich nicht löschen (`conversations.team_id` ohne Kaskade). Die Zahl
-  // der Fäden liest `repo.teams.remove` vor dem Löschen; steht sie nicht fest (ein Faden kam
-  // genau dazwischen), bleibt es beim Satz ohne Zahl.
-  "teams.fehler.hat_faeden": "Dieses Team hat Fäden und lässt sich nicht löschen.",
-  "teams.fehler.hat_faeden_eins": "Dieses Team hat noch einen Faden und lässt sich nicht löschen.",
-  "teams.fehler.hat_faeden_zahl":
-    "Dieses Team hat noch {anzahl} Fäden und lässt sich nicht löschen.",
-  // Der nächste Schritt muss heute gangbar sein: Die Team-Seite führt (noch) nicht zu den Fäden,
-  // die Suche in der Seitenleiste findet sie aber über ihren Titel, und im Faden selbst steht
-  // „Weitere Aktionen“ mit „Löschen“. Der Satz passt auf einen Faden wie auf mehrere.
-  "teams.fehler.hat_faeden.ausweg":
-    "Such die Fäden über das Suchfeld in der Seitenleiste nach ihrem Titel, öffne jeden und lösche ihn dort unter „Weitere Aktionen“. Danach lässt sich das Team löschen.",
+  // Die Fäden gehen mit dem Team (ADR „Fäden gehen mit dem Team“). Zwei Grenzen bleiben, und
+  // beide sperren im Zweifel (`repo.teams.remove`): ein Bot, der gerade in einem Faden des Teams
+  // arbeitet, und ein Faden, der zwischen Zählen und Löschen dazukommt oder weggeht.
+  "teams.fehler.team_laeuft": "In diesem Team arbeitet gerade ein Bot.",
+  // Warten ist immer gangbar: Ein Lauf endet von selbst. Wer nicht warten will, öffnet den Faden
+  // über das Suchfeld der Seitenleiste und stoppt ihn dort.
+  "teams.fehler.team_laeuft.ausweg":
+    "Warte, bis er fertig ist, oder stopp den Faden; danach lässt sich das Team löschen.",
+  "teams.fehler.faeden_geaendert": "An den Fäden dieses Teams hat sich gerade etwas geändert.",
+  "teams.fehler.faeden_geaendert.ausweg":
+    "Lade die Seite neu; dann steht wieder, wie viele Fäden mit dem Team gelöscht werden.",
   "teams.fehler.leitung_fremd": "Dieser Bot gehört nicht mehr zu diesem Team.",
   "teams.fehler.leitung_fremd.ausweg":
     "Lade die Seite neu und wähle eine Leitung aus den Mitgliedern des Teams.",
@@ -2179,8 +2178,15 @@ export const de = {
   "teams.verwaltung.leitung_keine": "Keine Leitung",
   "teams.verwaltung.loeschen": "Team löschen …",
   "teams.verwaltung.loeschen_titel": "Team {name} löschen?",
+  // Drei Sätze für den Bestätigungs-Dialog, je nach Zahl der Fäden. Ohne Fäden bleibt der
+  // bisherige Satz; mit Fäden sagt der Dialog **vorher**, was mitgeht und dass es endgültig ist.
+  // Die Zahl kommt vom Server (`apps/web/src/lib/teams/seite.ts#teamSeite`), nicht vom Browser.
   "teams.verwaltung.loeschen_text":
     "Das Team wird entfernt. Seine Bots bleiben und stehen danach unter „Ohne Team“.",
+  "teams.verwaltung.loeschen_text_eins":
+    "Das Team und sein Faden werden gelöscht, mit allen Nachrichten darin. Das lässt sich nicht rückgängig machen. Seine Bots bleiben und stehen danach unter „Ohne Team“.",
+  "teams.verwaltung.loeschen_text_zahl":
+    "Das Team und seine {anzahl} Fäden werden gelöscht, mit allen Nachrichten darin. Das lässt sich nicht rückgängig machen. Seine Bots bleiben und stehen danach unter „Ohne Team“.",
   "teams.verwaltung.vorschau_gespeichert": "Nur Vorschau: es wurde nichts gespeichert.",
   "teams.seite.titel": "Bots und Teams",
   "teams.seite.vorspann":

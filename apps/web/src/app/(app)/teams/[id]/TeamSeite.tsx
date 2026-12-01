@@ -19,14 +19,24 @@ import { apiFetch } from "../../../../lib/api/client";
 import { TEAMS_ADRESSE } from "../../../../lib/navigation";
 import { teamAendernKoerper } from "../../../../lib/teams/koerper";
 import { TEAM_PFADE } from "../../../../lib/teams/pfade";
-import type { TeamMitBots } from "../../../../lib/teams/seite";
+import type { TeamSeiteDaten } from "../../../../lib/teams/seite";
 import styles from "./team.module.css";
 
 function fehlerText(fehler: { text: string; ausweg?: string }): string {
   return fehler.ausweg ? `${fehler.text} ${fehler.ausweg}` : fehler.text;
 }
 
-export function TeamSeite({ daten }: { daten: TeamMitBots & { ohneTagesbudget: boolean } }) {
+/**
+ * Was der Bestätigungs-Dialog sagt. Ohne Fäden bleibt es beim bisherigen Satz; mit Fäden nennt er
+ * ihre Zahl in der Mehrzahl und sagt, dass es endgültig ist (ADR „Fäden gehen mit dem Team“).
+ */
+export function loeschenText(faeden: number): string {
+  if (faeden <= 0) return t("teams.verwaltung.loeschen_text");
+  if (faeden === 1) return t("teams.verwaltung.loeschen_text_eins");
+  return t("teams.verwaltung.loeschen_text_zahl", { anzahl: faeden });
+}
+
+export function TeamSeite({ daten }: { daten: TeamSeiteDaten }) {
   const router = useRouter();
   const [sendet, setSendet] = useState(false);
   const [fehler, setFehler] = useState<string | undefined>();
@@ -107,7 +117,7 @@ export function TeamSeite({ daten }: { daten: TeamMitBots & { ohneTagesbudget: b
           </>
         }
       >
-        <p>{t("teams.verwaltung.loeschen_text")}</p>
+        <p>{loeschenText(daten.faeden)}</p>
       </Dialog>
     </>
   );

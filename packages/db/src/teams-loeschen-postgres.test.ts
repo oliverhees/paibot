@@ -5,7 +5,9 @@
  * `bots.team_id → null` (`on delete set null`) mit den spaltenweise geschnittenen Rechten
  * durchgeht. Geprüft werden die drei Wege, auf denen ein Team entsteht: von Hand, aus einer
  * Vorlage und von Pai (beide letzteren über einen Entwurf, also mit Zeilen in `team_anlagen`),
- * dazu ein Team mit einem Faden samt dem Weg, den die Ablehnung nennt.
+ * dazu ein Team mit Fäden: Die gehen mit (ADR „Fäden gehen mit dem Team“), und nur hier ist zu
+ * sehen, dass die Kaskaden auf `messages`, `runs` und `faeden` greifen, obwohl die App-Rolle an
+ * diesen Tabellen gar nicht löschen darf.
  *
  * @author    Oliver Hees
  * @link      https://paibot.de
@@ -26,9 +28,9 @@ import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createDb, type Database } from "./client";
 import { runMigrations } from "./migrate";
-import { bots, conversations, entwuerfe, settings, teams } from "./repo";
+import { bots, conversations, entwuerfe, faeden, messages, runs, settings, teams } from "./repo";
 import type { EntwurfHerkunft } from "./repo/entwuerfe";
-import { teamAnlagen, teams as teamsTabelle, conversations as unterhaltungen } from "./schema";
+import { teamAnlagen, teams as teamsTabelle } from "./schema";
 import {
   createPostgresTestDatabase,
   MIGRATIONS_FOLDER,
@@ -138,10 +140,21 @@ describe.skipIf(BASE_URL === undefined)("Ein Team löschen (Postgres, echte App-
     };
   }
 
-  /** Ein Faden des Teams. Die Zeile genügt: `conversations.team_id` hält das Löschen. */
+  /**
+   * Ein Faden des Teams, mit seinem Kopf: So hängt an der Unterhaltung auch eine Zeile in
+   * `faeden`, an der die App-Rolle kein Löschrecht hat – genau der Fall, der die Kaskade prüft.
+   */
   async function fadenAnlegen(teamId: TeamId, titel: string) {
     const id = newId("conversation");
-    await app.insert(unterhaltungen).values({ id, kind: "faden", teamId, title: titel });
+    await faeden.anlegen(app, {
+      id,
+      teamId,
+      title: titel,
+      ziel: "Einen Beitrag über Wiesen schreiben.",
+      abnahme: "leitung",
+      herkunft: faeden.HERKUNFT_PERSON,
+      actionId: newId("action") as ActionId,
+    });
     return id;
   }
 
@@ -157,13 +170,13 @@ describe.skipIf(BASE_URL === undefined)("Ein Team löschen (Postgres, echte App-
     });
     await teams.update(app, team.id, { leadBotId: mila.id });
 
-    expect(await teams.remove(app, team.id)).toBe(true);
+    expect(await teams.remove(app, team.id)).toEqual({ geloescht: true, faeden: 0 });
     expect(await teams.get(app, team.id)).toBeUndefined();
     // Die Folgeaktion `on delete set null` läuft mit den Rechten der App-Rolle: Der Bot bleibt und
     // steht ohne Team da – genau das sagt der Bestätigungs-Dialog zu.
     expect((await bots.get(app, mila.id))?.teamId).toBeUndefined();
     // Ein zweites Löschen findet nichts mehr, meldet aber keinen Fehler.
-    expect(await teams.remove(app, team.id)).toBe(false);
+    expect(await teams.remove(app, team.id)).toEqual({ geloescht: false, faeden: 0 });
   });
 
   // Gegenprobe: `team_anlagen` mit einem Fremdschlüssel auf `teams` versehen → das Löschen wird
@@ -184,7 +197,7 @@ describe.skipIf(BASE_URL === undefined)("Ein Team löschen (Postgres, echte App-
         await codeOf(app.delete(teamAnlagen).where(eq(teamAnlagen.entwurfId, entwurfId))),
       ).toBe(RECHTE);
 
-      expect(await teams.remove(app, teamId)).toBe(true);
+      expect(await teams.remove(app, teamId)).toEqual({ geloescht: true, faeden: 0 });
       expect(await teams.get(app, teamId)).toBeUndefined();
       for (const botId of botIds) {
         expect(
@@ -199,47 +212,112 @@ describe.skipIf(BASE_URL === undefined)("Ein Team löschen (Postgres, echte App-
     },
   );
 
-  // Gegenprobe: `conversations.team_id` mit `on delete cascade` statt `restrict` → das Team und
-  // sein Faden sind weg, und die erste Erwartung dieses Falls wird rot.
-  it("ein Team mit Fäden wird abgelehnt; der genannte Weg führt wirklich zum Ziel", async () => {
-    const team = await teams.create(app, { name: "Mit Faden" });
+  // ADR „Fäden gehen mit dem Team“. Das ist der Fall, der nur hier zu sehen ist: Die App-Rolle
+  // darf an `messages`, `runs` und `faeden` **nicht** löschen (`APP_TABLE_RIGHTS`) – die Zeilen
+  // gehen über die Kaskaden der Datenbank, und die laufen mit den Rechten des Tabellen-Besitzers.
+  // Gegenprobe: in `rollen.ts` bei `conversations` das Recht `delete` streichen → 42501.
+  it("ein Team mit Fäden löscht die App-Rolle samt Nachrichten und Läufen", async () => {
+    const team = await teams.create(app, { name: "Mit Fäden" });
+    const bot = await bots.create(app, {
+      name: "Mila am Faden",
+      avatarShape: "blatt",
+      color: "blau",
+      teamId: team.id,
+    });
+    const erster = await fadenAnlegen(team.id, "Erster");
+    const zweiter = await fadenAnlegen(team.id, "Zweiter");
+    const nachricht = await messages.insert(app, {
+      conversationId: erster,
+      role: "user",
+      content: "Leg los.",
+    });
+    const lauf = await runs.create(app, {
+      conversationId: erster,
+      triggerMessageId: nachricht.id,
+      botId: bot.id,
+    });
+    await runs.markRunning(app, lauf.id);
+    await runs.finish(app, lauf.id, { status: "succeeded", finishReason: "stop" });
+
+    expect(await teams.remove(app, team.id)).toEqual({ geloescht: true, faeden: 2 });
+
+    expect(await teams.get(app, team.id)).toBeUndefined();
+    expect(await conversations.get(app, erster)).toBeUndefined();
+    expect(await conversations.get(app, zweiter)).toBeUndefined();
+    expect(await messages.get(app, nachricht.id)).toBeUndefined();
+    expect(await runs.get(app, lauf.id)).toBeUndefined();
+    // Der Kopf des Fadens hängt an der Unterhaltung und geht mit; die App-Rolle darf an `faeden`
+    // gar nicht löschen – das erledigt die Kaskade.
+    const koepfe = await besitzer`select count(*)::int as anzahl from faeden
+      where conversation_id in (${erster}, ${zweiter})`;
+    expect(koepfe[0]?.anzahl).toBe(0);
+    // Der Bot bleibt und steht ohne Team da.
+    expect((await bots.get(app, bot.id))?.teamId).toBeUndefined();
+  });
+
+  // Die Grenze der Datenbank bleibt als Netz stehen: Wer ein Team unmittelbar an der Tabelle
+  // löscht, statt über `teams.remove` zu gehen, prallt an `conversations.team_id` ab (fail-closed).
+  // Gegenprobe: `on delete cascade` statt `restrict` → der Aufruf gelingt, und dieser Fall wird rot.
+  it("unmittelbar an der Tabelle lehnt Postgres ein Team mit Fäden weiter ab", async () => {
+    const team = await teams.create(app, { name: "Netz" });
     const faden = await fadenAnlegen(team.id, "Probe-Faden");
 
-    await expect(teams.remove(app, team.id)).rejects.toMatchObject({
+    expect(await codeOf(app.delete(teamsTabelle).where(eq(teamsTabelle.id, team.id)))).toBe(
+      FREMDSCHLUESSEL,
+    );
+    expect(await teams.get(app, team.id)).toBeDefined();
+    expect(await conversations.get(app, faden)).toBeDefined();
+  });
+
+  // Stimmt die Zahl aus dem Dialog und dem Beleg nicht mehr, wird abgelehnt und die Transaktion
+  // nimmt alles zurück – auch den schon gelöschten Faden. Nur mit echtem Postgres ist zu sehen,
+  // dass die Rücknahme über die Kaskaden hinweg wirklich greift. Gegenprobe: `erwarteteFaeden` in
+  // `remove` nicht prüfen → der Faden wäre weg, und die Zählung unten wird rot.
+  it("eine falsche erwartete Zahl lehnt ab und nimmt die ganze Transaktion zurück", async () => {
+    const team = await teams.create(app, { name: "Dazwischen" });
+    await fadenAnlegen(team.id, "Erster");
+    await fadenAnlegen(team.id, "Zweiter");
+
+    await expect(teams.remove(app, team.id, { erwarteteFaeden: 1 })).rejects.toMatchObject({
       code: "abgelehnt",
-      text: "Dieses Team hat noch einen Faden und lässt sich nicht löschen.",
-      ausweg:
-        "Such die Fäden über das Suchfeld in der Seitenleiste nach ihrem Titel, öffne jeden und lösche ihn dort unter „Weitere Aktionen“. Danach lässt sich das Team löschen.",
+      text: "An den Fäden dieses Teams hat sich gerade etwas geändert.",
+    });
+    expect(await teams.get(app, team.id)).toBeDefined();
+    const zeilen = await besitzer`select count(*)::int as anzahl from conversations
+      where team_id = ${team.id}`;
+    expect(zeilen[0]?.anzahl).toBe(2);
+  });
+
+  // Gegenprobe zur Grenze „kein aktiver Lauf“: in `remove` die Prüfung streichen → das Team wird
+  // gelöscht und die Zeile des Laufs verschwindet unter dem Worker weg; dieser Fall wird rot.
+  it("ein aktiver Lauf im Team hält das Löschen auf, bis er abgebrochen ist", async () => {
+    const team = await teams.create(app, { name: "Arbeitet" });
+    const bot = await bots.create(app, {
+      name: "Mila arbeitet",
+      avatarShape: "blatt",
+      color: "blau",
+      teamId: team.id,
+    });
+    const faden = await fadenAnlegen(team.id, "Läuft");
+    const nachricht = await messages.insert(app, {
+      conversationId: faden,
+      role: "user",
+      content: "Leg los.",
+    });
+    const lauf = await runs.create(app, {
+      conversationId: faden,
+      triggerMessageId: nachricht.id,
+      botId: bot.id,
+    });
+
+    await expect(teams.remove(app, team.id)).rejects.toMatchObject({
+      code: "lauf_aktiv",
+      text: "In diesem Team arbeitet gerade ein Bot.",
     });
     expect(await teams.get(app, team.id)).toBeDefined();
     expect(await conversations.get(app, faden)).toBeDefined();
 
-    // Die harte Grenze liegt in der Datenbank, nicht in der Zählung davor: Auch unmittelbar an der
-    // Tabelle lehnt Postgres ab (fail-closed).
-    expect(await codeOf(app.delete(teamsTabelle).where(eq(teamsTabelle.id, team.id)))).toBe(
-      FREMDSCHLUESSEL,
-    );
-
-    // Und jetzt der Weg, den die Meldung nennt: erst den Faden, dann das Team.
-    expect(await conversations.remove(app, faden)).toBe(true);
-    expect(await teams.remove(app, team.id)).toBe(true);
-    expect(await teams.get(app, team.id)).toBeUndefined();
-  });
-
-  // Gegenprobe: in `remove` die Zählung vor dem Löschen streichen → der Satz nennt keine Zahl
-  // mehr und dieser Fall wird rot.
-  it("die Ablehnung nennt die Zahl der Fäden", async () => {
-    const team = await teams.create(app, { name: "Mit drei Fäden" });
-    await fadenAnlegen(team.id, "Erster");
-    await fadenAnlegen(team.id, "Zweiter");
-    await fadenAnlegen(team.id, "Dritter");
-    await expect(teams.remove(app, team.id)).rejects.toMatchObject({
-      code: "abgelehnt",
-      text: "Dieses Team hat noch 3 Fäden und lässt sich nicht löschen.",
-    });
-    // Nichts wurde verändert: alle drei Fäden stehen noch am Team.
-    const zeilen = await besitzer`select count(*)::int as anzahl from conversations
-      where team_id = ${team.id}`;
-    expect(zeilen[0]?.anzahl).toBe(3);
+    await runs.finish(app, lauf.id, { status: "cancelled" });
+    expect(await teams.remove(app, team.id)).toEqual({ geloescht: true, faeden: 1 });
   });
 });

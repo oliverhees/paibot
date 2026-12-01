@@ -96,11 +96,25 @@ export async function teamsSeite(db: Database): Promise<TeamsSeiteDaten> {
 }
 
 /** Ein einzelnes Team für seine Verwaltungsseite. */
-export async function teamSeite(
-  db: Database,
-  teamId: TeamId,
-): Promise<(TeamMitBots & { ohneTagesbudget: boolean }) | undefined> {
+export interface TeamSeiteDaten extends TeamMitBots {
+  /** Keine Tagesgrenze gesetzt: Der Hinweis am Schalter „Zusammenarbeit“ erscheint. */
+  ohneTagesbudget: boolean;
+  /**
+   * Zahl der Fäden des Teams. Der Bestätigungs-Dialog nennt sie, damit vorher dasteht, was mit
+   * dem Team gelöscht wird (ADR „Fäden gehen mit dem Team“). Sie ist der Stand beim Aufbau der
+   * Seite; was wirklich gelöscht wird, zählt die Route noch einmal, und weicht es ab, lehnt sie
+   * ab, statt mehr mitzunehmen als angekündigt.
+   */
+  faeden: number;
+}
+
+export async function teamSeite(db: Database, teamId: TeamId): Promise<TeamSeiteDaten | undefined> {
   const daten = await teamsSeite(db);
   const treffer = daten.teams.find((e) => e.team.id === teamId);
-  return treffer === undefined ? undefined : { ...treffer, ohneTagesbudget: daten.ohneTagesbudget };
+  if (treffer === undefined) return undefined;
+  return {
+    ...treffer,
+    ohneTagesbudget: daten.ohneTagesbudget,
+    faeden: await repo.teams.faedenAnzahl(db, teamId),
+  };
 }
