@@ -15,6 +15,7 @@ import { GATE_FORMAT_2 } from "./fassung-2";
 import { GATE_FORMAT_3 } from "./fassung-3";
 import { GATE_FORMAT_4 } from "./fassung-4";
 import { GATE_FORMAT_5 } from "./fassung-5";
+import { GATE_FORMAT_6 } from "./fassung-6";
 import type { GateFormatSpec } from "./typ";
 
 export type {
@@ -28,16 +29,17 @@ export type {
 /**
  * Eingefrorene Beschreibung je Fassung. Eine Fassung wird nie geändert, nur neue kommen dazu.
  *
- * Fassung 5 („Zusammenarbeit“) ist in Kraft: Die Datenbank speichert ihre Aktionen und
- * Standard-Regeln (Migration 0019), und das Tor entscheidet mit ihr. Fassung 4 („Bots, Teams und
- * Fäden als Daten“) war die Fassung davor.
+ * Fassung 6 („Abschluss nach fremden Inhalten gesperrt“) ist in Kraft: Die Datenbank speichert
+ * ihre Aktionen und Standard-Regeln (Migration 0019, unverändert seit Fassung 5), und das Tor
+ * entscheidet mit ihr. Fassung 5 („Zusammenarbeit“) war die Fassung davor.
  */
-export const GATE_FORMATS: Readonly<Record<1 | 2 | 3 | 4 | 5, GateFormatSpec>> = {
+export const GATE_FORMATS: Readonly<Record<1 | 2 | 3 | 4 | 5 | 6, GateFormatSpec>> = {
   1: GATE_FORMAT_1,
   2: GATE_FORMAT_2,
   3: GATE_FORMAT_3,
   4: GATE_FORMAT_4,
   5: GATE_FORMAT_5,
+  6: GATE_FORMAT_6,
 };
 
 /** Höchste Fassung, die dieser Stand kennt. */

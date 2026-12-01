@@ -2319,6 +2319,9 @@ export const de = {
   "tor.deckel.D-02":
     "Gedeckelt: Der Bot hat fremde Inhalte gelesen; danach gibt er keine Arbeit weiter.",
   "regel.D-02": "Nach fremden Inhalten keine Übergabe",
+  "tor.deckel.D-03":
+    "Gedeckelt: Der Bot hat fremde Inhalte gelesen; danach meldet er seinen Auftrag nicht als fertig.",
+  "regel.D-03": "Nach fremden Inhalten keine Meldung „fertig“",
   "regel.G-09": "Tiefe des Auftragsbaums",
   "regel.G-10": "Aufträge je Baum",
   "regel.G-11": "Token je Auftragsbaum",

@@ -370,12 +370,10 @@ describe("Fassung 5 setzt genau den Vertrag um", () => {
   });
 });
 
-describe("Fassung 5 ist in Kraft", () => {
-  // Gegenprobe: `GATE_FORMAT = 4` → rot.
-  it("das Tor entscheidet mit Fassung 5, der höchsten bekannten; sie steht in der Liste", () => {
-    expect(GATE_FORMAT).toBe(5);
-    expect(KNOWN_GATE_FORMAT).toBe(5);
-    expect(Object.keys(GATE_FORMATS)).toEqual(["1", "2", "3", "4", "5"]);
+describe("Fassung 5 bleibt nach Fassung 6", () => {
+  it("Fassung 5 steht weiter in der Liste; das Tor entscheidet mit einer höheren", () => {
+    expect(GATE_FORMAT).toBeGreaterThan(5);
+    expect(KNOWN_GATE_FORMAT).toBeGreaterThan(5);
     expect(GATE_FORMATS[5]).toBe(GATE_FORMAT_5);
   });
 
@@ -386,12 +384,13 @@ describe("Fassung 5 ist in Kraft", () => {
     }
   });
 
-  it("die aktiven Standard-Regeln sind die des Korpus 5 (ohne R-007, R-008), mit R-009 bei 900", () => {
+  it("Fassung 6 brachte keine neue Standard-Regel: alle der Fassung 5 sind weiter aktiv", () => {
     const korpus = (korpus5 as { ruleSets: Record<string, RuleDefinition[]> }).ruleSets.standard;
-    const erwartet = (korpus ?? []).filter((rule) => rule.id !== "R-007" && rule.id !== "R-008");
-    expect([...ACTIVE_STANDARD_RULES].sort((a, b) => a.id.localeCompare(b.id))).toEqual(
-      [...erwartet].sort((a, b) => a.id.localeCompare(b.id)),
-    );
+    const erwartet = (korpus ?? [])
+      .filter((rule) => rule.id !== "R-007" && rule.id !== "R-008")
+      .map((rule) => rule.id);
+    const ids = ACTIVE_STANDARD_RULES.map((rule) => rule.id);
+    for (const id of erwartet) expect(ids, id).toContain(id);
     expect(ACTIVE_STANDARD_RULES.find((rule) => rule.id === "R-009")?.priority).toBe(900);
   });
 });

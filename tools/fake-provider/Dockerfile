@@ -28,6 +28,11 @@ ENV NODE_ENV=production \
     FAKE_PROVIDER_PORT=8080
 WORKDIR /app
 RUN addgroup -S fake && adduser -S fake -G fake
+# 2026-12-01: CVE-2026-124709 (OpenSSL, Denial of Service via memory leak in QUIC stream
+# handling) in libcrypto3/libssl3 3.5.9-r0. Noch kein neuerer node:26-alpine-Build mit
+# gepatchter Fassung (3.5.9-r2) verfügbar; bis dahin hier gezielt anheben. Der gepinnte
+# Digest oben bleibt unverändert.
+RUN apk upgrade --no-cache libcrypto3 libssl3
 COPY --from=build --chown=fake:fake /app/tools/fake-provider/dist/fake-provider.mjs ./fake-provider.mjs
 USER fake
 EXPOSE 8080

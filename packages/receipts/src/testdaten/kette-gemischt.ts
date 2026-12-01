@@ -99,12 +99,13 @@ export class GemischteKette {
   }
 
   /**
-   * Entscheidung und Ergebnis nach der Fassung `format` (1 bis 4), roh angehängt. Fassung 1
+   * Entscheidung und Ergebnis nach der Fassung `format` (1 bis 5), roh angehängt. Fassung 1
    * trägt kein Feld `gateFormat`, die späteren ja. Die Fakten sind die der Beispiele ohne die
    * Fakten späterer Fassungen: `botPaused` gehört erst zu Fassung 4, die Füllwerte der Fassung 5
-   * (`FUELLWERTE_5`) erst zu Fassung 5.
+   * (`FUELLWERTE_5`) erst zu Fassung 5. Fassung 6 bringt keinen neuen Fakt mit (nur den Deckel
+   * D-03 an `auftrag.melden`, hier nicht benutzt).
    */
-  async alt(type: ActionType, format: 1 | 2 | 3 | 4): Promise<void> {
+  async alt(type: ActionType, format: 1 | 2 | 3 | 4 | 5): Promise<void> {
     const action = sampleAction(type) as ActionRequest;
     const facts = ohneSpaetereFakten(type, { ...(sampleFacts(type) as Roh) }, format);
     const decided = evaluate(action, facts as never, this.snapshot as RuleSnapshot, {
@@ -177,11 +178,13 @@ export class GemischteKette {
  * Kette mit je einer Entscheidung samt Ergebnis aus Fassung 1 und Fassung 2 (`nachricht.senden`;
  * die Fakten sind in beiden Fassungen gleich), aus Fassung 3 (`nachricht.senden` und die Aktion für
  * Apps `app.verbinden`, roh), mit `bis >= 4` aus Fassung 4 (`nachricht.senden` mit dem Fakt
- * `botPaused` und `app.verbinden`, roh) und mit `bis = 5` aus Fassung 5 (`nachricht.senden` mit
- * `conversationKind` und `app.verbinden`, beide durch das echte Tor). Mit `bis = 3` bzw. `4` endet
- * die Kette, wie sie ein Stand vor Fassung 4 bzw. 5 geschrieben hat.
+ * `botPaused` und `app.verbinden`, roh), mit `bis >= 5` aus Fassung 5 (`nachricht.senden` mit
+ * `conversationKind` und `app.verbinden`, roh) und mit `bis = 6` aus Fassung 6 (`nachricht.senden`
+ * und `app.verbinden`, beide durch das echte Tor; Fassung 6 bringt für diese beiden Aktionen nichts
+ * Neues). Mit `bis = 3`, `4` bzw. `5` endet die Kette, wie sie ein Stand vor Fassung 4, 5 bzw. 6
+ * geschrieben hat.
  */
-export async function ketteGemischt(bis: 3 | 4 | 5 = 5): Promise<GemischteKette> {
+export async function ketteGemischt(bis: 3 | 4 | 5 | 6 = 6): Promise<GemischteKette> {
   const kette = await GemischteKette.neu();
   await kette.alt("nachricht.senden", 1);
   await kette.alt("nachricht.senden", 2);
@@ -191,7 +194,11 @@ export async function ketteGemischt(bis: 3 | 4 | 5 = 5): Promise<GemischteKette>
     await kette.alt("nachricht.senden", 4);
     await kette.alt("app.verbinden", 4);
   }
-  if (bis === 5) {
+  if (bis >= 5) {
+    await kette.alt("nachricht.senden", 5);
+    await kette.alt("app.verbinden", 5);
+  }
+  if (bis === 6) {
     await kette.tor("nachricht.senden");
     await kette.tor("app.verbinden");
   }

@@ -144,7 +144,7 @@ describe("Lese-Form", () => {
     const zwei = {
       ...decision,
       facts: { ...decision.facts, botPaused: false, conversationKind: "direkt" },
-      decision: { ...decision.decision, gateFormat: 5, preconditions: [] },
+      decision: { ...decision.decision, gateFormat: 6, preconditions: [] },
     };
     expect(receiptBodyReadSchema.safeParse(zwei).success).toBe(true);
     expect(receiptBodyWriteSchema.safeParse(zwei).success).toBe(true);

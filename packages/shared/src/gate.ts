@@ -32,13 +32,14 @@ import { type ActionId, idSchema, type ReceiptId } from "./id";
 import { LIMITS_BY_ID_3, PRECONDITIONS_3, R014_V1 } from "./tor-fassung-3";
 import { LIMITS_BY_ID_4, PRECONDITIONS_4 } from "./tor-fassung-4";
 import { CAPS_5, LIMITS_BY_ID_5, PRECONDITIONS_5, STANDARD_RULES_5 } from "./tor-fassung-5";
+import { CAPS_6 } from "./tor-fassung-6";
 
 /**
  * Fassung des Tor-Formats, mit der das Tor jetzt entscheidet und der Schreiber belegt. Jede
  * Änderung am Tor, die für gleiche Fakten ein anderes Ergebnis von `evaluate` geben kann, hebt
  * diese Zahl; eine Fassung selbst wird nie geändert.
  */
-export const GATE_FORMAT = 5;
+export const GATE_FORMAT = 6;
 
 /** Stufen einer Aktion: nachfragen, vorbereiten, ausführen (mit Beleg). */
 export const STAGES = ["ask", "prepare", "execute"] as const;
@@ -690,6 +691,15 @@ export const CAPS = {
     when: CAPS_5[0].when,
     anyOf: CAPS_5[0].anyOf,
   },
+  /** Ab Fassung 6: Nach fremden Inhalten meldet ein Bot seinen Auftrag nicht als fertig (siehe `CAPS_6`). */
+  "D-03": {
+    name: CAPS_6[0].name,
+    actions: CAPS_6[0].actions,
+    // biome-ignore lint/suspicious/noThenProperty: Feld des Vertrags (ein Text, keine Funktion)
+    then: CAPS_6[0].then,
+    when: CAPS_6[0].when,
+    anyOf: CAPS_6[0].anyOf,
+  },
 } as const satisfies Record<
   string,
   {
@@ -702,7 +712,11 @@ export const CAPS = {
 >;
 export type CapId = keyof typeof CAPS;
 export const CAP_IDS = Object.keys(CAPS) as [CapId, ...CapId[]];
-export const CAP_NAMES = ["fremd_dann_fragen", "fremd_dann_verboten"] as const;
+export const CAP_NAMES = [
+  "fremd_dann_fragen",
+  "fremd_dann_verboten",
+  "fremd_dann_nicht_abschliessen",
+] as const;
 export type CapName = (typeof CAP_NAMES)[number];
 /** Ergebnis eines Deckels: nicht zutreffend, zutreffend ohne Wirkung (nicht `allow`), gedeckelt. */
 export const CAP_RESULTS = ["entfaellt", "nicht_noetig", "gedeckelt"] as const;

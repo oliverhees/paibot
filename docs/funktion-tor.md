@@ -146,7 +146,7 @@ Lücken in der Nummerierung sind Absicht: Jede Nummer wird nur einmal vergeben u
 
 ### Pai liest in Apps (Fassung 3)
 
-**Stand:** Fassung 3 ist eingefroren; das Tor entscheidet heute nach Fassung 5 (siehe [Zusammenarbeit von Bots](#zusammenarbeit-von-bots-fassung-5)), die alles hier Beschriebene unverändert übernimmt. Belege der Fassung 3 werden weiter nach Fassung 3 geprüft. Die Datenbank kann Apps, ihre Werkzeuge und den Zugriff der Bots speichern. Apps verbindest du auf der Seite „Apps“ ([Apps](funktion-apps.md)). Die Regeln stehen hier, damit du siehst, wie das Tor über Apps entscheidet.
+**Stand:** Fassung 3 ist eingefroren; das Tor entscheidet heute nach Fassung 6 (siehe [Zusammenarbeit von Bots](#zusammenarbeit-von-bots-fassung-5)), die alles hier Beschriebene unverändert übernimmt. Belege der Fassung 3 werden weiter nach Fassung 3 geprüft. Die Datenbank kann Apps, ihre Werkzeuge und den Zugriff der Bots speichern. Apps verbindest du auf der Seite „Apps“ ([Apps](funktion-apps.md)). Die Regeln stehen hier, damit du siehst, wie das Tor über Apps entscheidet.
 
 Mit Fassung 3 kommen vier Aktionen dazu, alle nur von dir: eine App verbinden (oder erneut testen), ein Werkzeug der App einstufen („liest“, „schreibt“ oder „gesperrt“), einem Bot Zugriff geben („kein Zugriff“ oder „darf lesen“) und eine App trennen. Ein Zugriff „darf schreiben“ kommt in Fassung 3 nicht vor.
 
@@ -170,7 +170,7 @@ Im Beleg eines Aufrufs stehen neben der Kennung der App auch die Kennung des Wer
 
 ### Bots pausieren und Teams (Fassung 4)
 
-**Stand:** Fassung 4 ist eingefroren; das Tor entscheidet heute nach Fassung 5 (siehe [Zusammenarbeit von Bots](#zusammenarbeit-von-bots-fassung-5)), die alles hier Beschriebene unverändert übernimmt. Belege der Fassung 4 werden weiter nach Fassung 4 geprüft. Bots anlegen, pausieren, löschen und in Teams ordnen bedienst du auf den Seiten „Bots und Teams“ und „Bot“ ([Bots und Teams](funktion-bots-und-teams.md)). **Noch nicht bedienen kannst du:** ein Team aus einer Vorlage anlegen (Entwürfe) und einen Faden beginnen. Diese Aktionen gibt es im Tor, damit jede später durch dasselbe Tor läuft und einen Beleg bekommt. Die Regeln stehen hier, damit du siehst, wie das Tor über Bots und Teams entscheidet.
+**Stand:** Fassung 4 ist eingefroren; das Tor entscheidet heute nach Fassung 6 (siehe [Zusammenarbeit von Bots](#zusammenarbeit-von-bots-fassung-5)), die alles hier Beschriebene unverändert übernimmt. Belege der Fassung 4 werden weiter nach Fassung 4 geprüft. Bots anlegen, pausieren, löschen und in Teams ordnen bedienst du auf den Seiten „Bots und Teams“ und „Bot“ ([Bots und Teams](funktion-bots-und-teams.md)). **Noch nicht bedienen kannst du:** ein Team aus einer Vorlage anlegen (Entwürfe) und einen Faden beginnen. Diese Aktionen gibt es im Tor, damit jede später durch dasselbe Tor läuft und einen Beleg bekommt. Die Regeln stehen hier, damit du siehst, wie das Tor über Bots und Teams entscheidet.
 
 Mit Fassung 4 kommen dreizehn Aktionen dazu, alle nur von dir und nie von einem Bot: einen Bot anlegen, löschen oder pausieren, ein Team anlegen, ändern oder löschen, einen Bot einem Team zuordnen, einen Entwurf für ein Team erstellen, verwerfen, anlegen oder zurücknehmen, einen Faden anlegen und den Stabschef-Schalter setzen. Eine Regel, die einem Bot das erlaubt, gibt es nicht und lässt sich nicht anlegen: Das Tor lehnt jede dieser Aktionen mit einem Bot als Auslöser ab, auch bei einer Regel, die alles erlaubt.
 
@@ -201,7 +201,7 @@ Ein **Faden** ist eine Unterhaltung, die einem Team gehört und keinen eigenen B
 
 ### Zusammenarbeit von Bots (Fassung 5)
 
-**Stand:** Die Regeln gelten: Das Tor entscheidet nach Fassung 5. **Bedienen kannst du das noch nicht:** Es gibt noch keine Aufträge in der Datenbank, keinen Bot, der einem anderen Arbeit gibt, und keinen Knopf dafür. Jeder Lauf deiner Bots steht heute „ohne Auftrag“. Die Aktionen gibt es im Tor schon, damit später jede Übergabe durch dasselbe Tor läuft und einen Beleg bekommt.
+**Stand:** Die Regeln gelten: Das Tor entscheidet heute nach Fassung 6, die alles hier Beschriebene aus Fassung 5 unverändert übernimmt und den Deckel D-03 ergänzt (siehe unten). **Bedienen kannst du das noch nicht:** Es gibt noch keine Aufträge in der Datenbank, keinen Bot, der einem anderen Arbeit gibt, und keinen Knopf dafür. Jeder Lauf deiner Bots steht heute „ohne Auftrag“. Die Aktionen gibt es im Tor schon, damit später jede Übergabe durch dasselbe Tor läuft und einen Beleg bekommt.
 
 Mit Fassung 5 kommen sieben Aktionen dazu:
 
@@ -215,35 +215,36 @@ Wer wem Arbeit geben darf, ist fest. Es gibt genau vier Wege:
 3. Die Leitung gibt einem Mitglied Arbeit zurück.
 4. Ein Mitglied mit Auftrag der Leitung bittet einen Kollegen im selben Team um eine Zulieferung.
 
-Jeden anderen Weg lehnt das Tor ab (V-40), auch mit einer Regel, die alles erlaubt; ein Bot in einem anderen Team bekommt dabei den eigenen Code `ziel_in_anderem_team`. Ein erlaubter Weg wirkt nur, wenn du ihn eingeschaltet hast: die Zusammenarbeit am Team bzw. „Pai darf Teams Aufträge geben“. Ist der Schalter aus, fragt das Tor (R-009). Weil es noch keine Freigabe gibt, heißt das heute: abgelehnt, Code `zusammenarbeit_aus`. **Eine eigene Regel ändert daran nichts:** R-009 liegt vor jeder eigenen Regel, deshalb kann eine eigene Regel Übergaben weder erlauben noch verbieten. Steuern kannst du sie nur mit den beiden Schaltern und den festen Grenzen. Hat ein Lauf fremde Inhalte gelesen (zum Beispiel aus einem Werkzeug), gibt es keine Übergabe (Deckel D-02).
+Jeden anderen Weg lehnt das Tor ab (V-40), auch mit einer Regel, die alles erlaubt; ein Bot in einem anderen Team bekommt dabei den eigenen Code `ziel_in_anderem_team`. Ein erlaubter Weg wirkt nur, wenn du ihn eingeschaltet hast: die Zusammenarbeit am Team bzw. „Pai darf Teams Aufträge geben“. Ist der Schalter aus, fragt das Tor (R-009). Weil es noch keine Freigabe gibt, heißt das heute: abgelehnt, Code `zusammenarbeit_aus`. **Eine eigene Regel ändert daran nichts:** R-009 liegt vor jeder eigenen Regel, deshalb kann eine eigene Regel Übergaben weder erlauben noch verbieten. Steuern kannst du sie nur mit den beiden Schaltern und den festen Grenzen. Hat ein Lauf fremde Inhalte gelesen (zum Beispiel aus einem Werkzeug), gibt es keine Übergabe (Deckel D-02) und meldet der Bot seinen Auftrag auch nicht als fertig (Deckel D-03, ab Fassung 6): Fremder Text (ein Werkzeug, eine Webseite) könnte das Modell sonst dazu bringen, einen Auftrag als fertig zu melden, obwohl er das gar nicht ist; den Abschluss übernimmst dann du selbst.
 
 Ein Bot, der unter einem Auftrag arbeitet, ruft keine Werkzeuge (G-42). Ein pausierter Bot bekommt keine Arbeit (G-15). Ein Auftrag aus einem Faden gilt nur dort: In einer anderen Unterhaltung hat derselbe Bot keinen Auftrag.
 
-| Nummer | Name                       | Was sie prüft                                                                                  |
-| ------ | -------------------------- | ---------------------------------------------------------------------------------------------- |
-| R-009  | Bot fragt vor Übergaben    | Regel: Ein erlaubter Weg bei ausgeschaltetem Schalter wird gefragt (heute: abgelehnt)          |
-| R-015  | Leitung gibt Arbeit weiter | Regel: Leitung an Mitglied ihres Teams, wenn die Zusammenarbeit an ist                         |
-| R-016  | Bot mit Auftrag antwortet  | Regel: Ein Bot mit gültigem Auftrag in dieser Unterhaltung darf das Modell fragen              |
-| R-017  | Pai beauftragt ein Team    | Regel: Pai an eine Leitung, aus deinem Chat, wenn du es erlaubt hast                           |
-| R-018  | Bot meldet seinen Stand    | Regel: Ein Bot meldet den Stand seines eigenen Auftrags im Faden                               |
-| R-019  | Mitglied bittet Kollegen   | Regel: Bitte im selben Team, wenn die Zusammenarbeit an ist                                    |
-| V-39   | Auftrag offen              | Vorbedingung: Der Auftrag läuft noch (Zurückgeben geht auch bei einem fertigen)                |
-| V-40   | Weg erlaubt                | Vorbedingung: Die Übergabe nimmt einen der vier Wege                                           |
-| V-41   | Budget ausgeschöpft        | Vorbedingung: Mehr Budget gibt es erst, wenn das bisherige aufgebraucht ist                    |
-| G-09   | Tiefe                      | Grenze: Die Kette der Übergaben wird nicht zu tief                                             |
-| G-10   | Aufträge je Auftrag        | Grenze: Ein Auftrag erzeugt nicht zu viele Unteraufträge                                       |
-| G-11   | Budget                     | Grenze: Alle Antworten zu einem Auftrag zusammen bleiben im Budget samt deinen Zuschlägen      |
-| G-12   | Zeit                       | Grenze: Ein Auftrag läuft nicht zu lange                                                       |
-| G-13   | Kein Kreis                 | Grenze: Niemand gibt Arbeit an sich selbst oder zurück nach oben                               |
-| G-38   | Erwähnungen je Nachricht   | Grenze: Eine Nachricht im Faden erwähnt nicht zu viele Bots                                    |
-| G-39   | Übergaben je Lauf          | Grenze: Ein Lauf übergibt nicht zu oft                                                         |
-| G-41   | Breite                     | Grenze: Nicht zu viele offene Unteraufträge gleichzeitig                                       |
-| G-42   | Keine Werkzeuge im Auftrag | Grenze: Werkzeuge nur ohne Auftrag                                                             |
-| G-43   | Aufträge je Mitglied       | Grenze: Die Leitung gibt einem Mitglied nicht zu oft Arbeit                                    |
-| G-44   | Rückfragen je Faden        | Grenze: Nicht zu viele Fragen an dich in einem Faden                                           |
-| G-45   | Bitten je Auftrag          | Grenze: Ein Mitglied bittet nicht zu oft                                                       |
-| G-46   | Zuschläge je Auftrag       | Grenze: Du erhöhst das Budget höchstens fünfmal um je 10 000 Token                             |
-| D-02   | Nach fremden Inhalten nie  | Deckel: Nach fremden Inhalten wird jede Übergabe abgelehnt, auch eine, die sonst gefragt würde |
+| Nummer | Name                                               | Was sie prüft                                                                                  |
+| ------ | -------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| R-009  | Bot fragt vor Übergaben                            | Regel: Ein erlaubter Weg bei ausgeschaltetem Schalter wird gefragt (heute: abgelehnt)          |
+| R-015  | Leitung gibt Arbeit weiter                         | Regel: Leitung an Mitglied ihres Teams, wenn die Zusammenarbeit an ist                         |
+| R-016  | Bot mit Auftrag antwortet                          | Regel: Ein Bot mit gültigem Auftrag in dieser Unterhaltung darf das Modell fragen              |
+| R-017  | Pai beauftragt ein Team                            | Regel: Pai an eine Leitung, aus deinem Chat, wenn du es erlaubt hast                           |
+| R-018  | Bot meldet seinen Stand                            | Regel: Ein Bot meldet den Stand seines eigenen Auftrags im Faden                               |
+| R-019  | Mitglied bittet Kollegen                           | Regel: Bitte im selben Team, wenn die Zusammenarbeit an ist                                    |
+| V-39   | Auftrag offen                                      | Vorbedingung: Der Auftrag läuft noch (Zurückgeben geht auch bei einem fertigen)                |
+| V-40   | Weg erlaubt                                        | Vorbedingung: Die Übergabe nimmt einen der vier Wege                                           |
+| V-41   | Budget ausgeschöpft                                | Vorbedingung: Mehr Budget gibt es erst, wenn das bisherige aufgebraucht ist                    |
+| G-09   | Tiefe                                              | Grenze: Die Kette der Übergaben wird nicht zu tief                                             |
+| G-10   | Aufträge je Auftrag                                | Grenze: Ein Auftrag erzeugt nicht zu viele Unteraufträge                                       |
+| G-11   | Budget                                             | Grenze: Alle Antworten zu einem Auftrag zusammen bleiben im Budget samt deinen Zuschlägen      |
+| G-12   | Zeit                                               | Grenze: Ein Auftrag läuft nicht zu lange                                                       |
+| G-13   | Kein Kreis                                         | Grenze: Niemand gibt Arbeit an sich selbst oder zurück nach oben                               |
+| G-38   | Erwähnungen je Nachricht                           | Grenze: Eine Nachricht im Faden erwähnt nicht zu viele Bots                                    |
+| G-39   | Übergaben je Lauf                                  | Grenze: Ein Lauf übergibt nicht zu oft                                                         |
+| G-41   | Breite                                             | Grenze: Nicht zu viele offene Unteraufträge gleichzeitig                                       |
+| G-42   | Keine Werkzeuge im Auftrag                         | Grenze: Werkzeuge nur ohne Auftrag                                                             |
+| G-43   | Aufträge je Mitglied                               | Grenze: Die Leitung gibt einem Mitglied nicht zu oft Arbeit                                    |
+| G-44   | Rückfragen je Faden                                | Grenze: Nicht zu viele Fragen an dich in einem Faden                                           |
+| G-45   | Bitten je Auftrag                                  | Grenze: Ein Mitglied bittet nicht zu oft                                                       |
+| G-46   | Zuschläge je Auftrag                               | Grenze: Du erhöhst das Budget höchstens fünfmal um je 10 000 Token                             |
+| D-02   | Nach fremden Inhalten nie                          | Deckel: Nach fremden Inhalten wird jede Übergabe abgelehnt, auch eine, die sonst gefragt würde |
+| D-03   | Nach fremden Inhalten kein „fertig“ (ab Fassung 6) | Deckel: Nach fremden Inhalten meldet ein Bot seinen Auftrag nicht als fertig                   |
 
 Die Seite „Regeln“ zeigt die Grenzen und Vorbedingungen dieser Fassung noch nicht, weil du Aufträge noch nicht benutzen kannst. Neu ist auch die Herkunft „Pai“ für einen Entwurf eines Teams: Pai darf einen Entwurf schreiben, anlegen kannst nur du ihn. Einzelne Ziel-Punkte eines Auftrags hakst du nicht ab; ist der Auftrag fertig, gelten alle als erfüllt.
 
@@ -251,8 +252,8 @@ Die Seite „Regeln“ zeigt die Grenzen und Vorbedingungen dieser Fassung noch 
 
 - Das Tor liegt im Paket `packages/gate`. Es ist der einzige Weg, eine Aktion auszuführen (`gate.run`).
 - Die Entscheidung trifft die Funktion `evaluate`. Sie ist rein: Sie liest keine Uhr, keine Datenbank, kein Netz und nutzt keine KI. Sie bekommt nur die Aktion, die Fakten (Werte wie Zeichenzahl, Region, Schalter, nie Inhalte von Nachrichten oder Schlüssel) und die Regeln.
-- **Fassung der Tor-Regeln:** Das Tor entscheidet jetzt nach **Fassung 5** („Zusammenarbeit“). Jeder Beleg nennt sie, ältere Belege werden nach ihrer Fassung geprüft (Belege ohne Angabe nach Fassung 1, Belege der Fassungen 2 bis 4 nach Fassung 2 bis 4). Ein älterer Stand von PaiBot, der Fassung 5 noch nicht kennt, urteilt über Belege der Fassung 5 „mit dieser Fassung nicht prüfbar“, nie „ungültig“. Eine Fassung wird nie geändert; was das Tor anders entscheiden würde, kommt als neue Fassung. Die Regeln R-014, R-009 und R-015 bis R-019 stehen in der Datenbank. Nach dem Wechsel auf diese Version gibt es kein Zurück auf eine ältere: Ein älteres Programm erkennt die neuen Aktionen und die neue Fassung der Belege nicht. Mach vorher eine Sicherung ([Aktualisieren](aktualisieren.md)).
-- Reihenfolge: 1. Eingabe prüfen, 2. Vorbedingungen, 3. Grenzen, 4. Regeln, 5. Deckel (nur bei Aktionen mit Deckel: D-01 bei Werkzeug-Aufrufen, D-02 bei Übergaben an einen anderen Bot). Alle Vorbedingungen der Aktion, alle Grenzen und die Deckel, die zur Aktion gehören, stehen im Beleg. Eine verletzte Vorbedingung geht einer verletzten Grenze vor; beide führen immer zur Ablehnung. Von allen Regeln, die passen, entscheidet die mit der kleinsten Priorität; sie bleibt auch bei einer Ablehnung im Beleg sichtbar.
+- **Fassung der Tor-Regeln:** Das Tor entscheidet jetzt nach **Fassung 6** („Abschluss nach fremden Inhalten gesperrt“). Jeder Beleg nennt sie, ältere Belege werden nach ihrer Fassung geprüft (Belege ohne Angabe nach Fassung 1, Belege der Fassungen 2 bis 4 nach Fassung 2 bis 4, Belege der Fassung 5 nach Fassung 5). Ein älterer Stand von PaiBot, der Fassung 6 noch nicht kennt, urteilt über ihre Belege „mit dieser Fassung nicht prüfbar“, nie „ungültig“. Eine Fassung wird nie geändert; was das Tor anders entscheiden würde, kommt als neue Fassung. Fassung 6 bringt keine neue Aktion mit, nur den Deckel D-03; es gibt dafür keine Migration und keinen Weg zurück, der nötig wäre. Die Regeln R-014, R-009 und R-015 bis R-019 stehen in der Datenbank. Mach vor einem Update trotzdem eine Sicherung ([Aktualisieren](aktualisieren.md)).
+- Reihenfolge: 1. Eingabe prüfen, 2. Vorbedingungen, 3. Grenzen, 4. Regeln, 5. Deckel (nur bei Aktionen mit Deckel: D-01 bei Werkzeug-Aufrufen, D-02 bei Übergaben an einen anderen Bot, D-03 bei der Meldung „fertig“). Alle Vorbedingungen der Aktion, alle Grenzen und die Deckel, die zur Aktion gehören, stehen im Beleg. Eine verletzte Vorbedingung geht einer verletzten Grenze vor; beide führen immer zur Ablehnung. Von allen Regeln, die passen, entscheidet die mit der kleinsten Priorität; sie bleibt auch bei einer Ablehnung im Beleg sichtbar.
 - Regelstand: Für jede angewandte Regel stehen Kennung, Fassung und eine Prüfsumme ihres Inhalts im Beleg, dazu der Stand des Regel-Protokolls. Regeln werden nie geändert, nur als neue Fassung angehängt. Mit dem Stand lässt sich eine Entscheidung später mit genau den Regeln von damals nachrechnen, und eine nachträglich veränderte Regel fällt an der Prüfsumme auf.
 - Bevor das Tor entscheidet, prüft es den Regelstand: Jede Prüfsumme muss zum Inhalt passen, und jede eingebaute Regel (Quelle „standard“, Kennung `R-…`) muss genau der Fassung gleichen, die in PaiBot selbst steht. Fehlt eine eingebaute Regel (auch, weil eine abgeschaltete höhere Fassung sie verdeckt), taucht eine unbekannte Kennung `R-…` auf, trägt eine Kennung `R-…` eine andere Quelle, ist ein Regel-Vorschlag eingeschaltet oder liegt eine Regel außerhalb des Prioritäten-Bands ihrer Quelle, entscheidet das Tor nicht, schreibt keinen Beleg und führt nichts aus (Fehler `intern`). Das gilt auch für eine leere Regel-Tabelle: Dann wird nie „alles gefragt“ und nie „alles erlaubt“, sondern abgebrochen. Regel-Vorschläge zählen nie mit.
 - Das Tor nimmt Regeln nur als Regelstand an (mit Stand und Prüfsummen). Jede Entscheidung trägt deshalb ihren Regelstand und je Regel die Prüfsumme.
