@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "PaiBot משתמשת במצלמה כדי שתוכלו לצרף תמונות להודעה לבוט.",
+    "NSPhotoLibraryUsageDescription": "PaiBot משתמשת בספריית התמונות שלכם כדי שתוכלו לצרף תמונות להודעה לבוט.",
+    "NSPhotoLibraryAddUsageDescription": "PaiBot שומרת בספריית התמונות שלכם תמונות וסרטונים שהורדתם מהתוצרים.",
+    "NSLocalNetworkUsageDescription": "PaiBot מתחברת לשרת PaiBot באירוח עצמי ברשת המקומית שלכם.",
+    "NSMicrophoneUsageDescription": "PaiBot משתמשת במיקרופון לשיחות קוליות עם הבוטים שלכם.",
+    "NSSpeechRecognitionUsageDescription": "PaiBot הופכת את הדיבור שלכם להודעות במהלך שיחות קוליות.",
+    "NSFaceIDUsageDescription": "אפשרו ל-PaiBot להשתמש ב-Face ID."
+  }
+}

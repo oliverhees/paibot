@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" role="img" aria-label="Pai">
+  <title>Pai</title>
+  <!-- The PaiBot mark, the same vector paibot.de serves. Every other brand image is made from
+       this file: the raster icon layer and the favicons by export-brand.ts, the avatar geometry
+       and the mark component by export-pai-geometry.ts. -->
+  <defs>
+    <radialGradient id="sheen" cx="78%" cy="14%" r="75%">
+      <stop offset="0" stop-color="#fff" stop-opacity=".55" />
+      <stop offset=".45" stop-color="#fff" stop-opacity=".12" />
+      <stop offset="1" stop-color="#fff" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+  <path id="body" d="M4 21A17 17 0 0 1 21 4H32.5Q36 4 36 7.5V19A17 17 0 0 1 19 36H7.5Q4 36 4 32.5Z" fill="#c8f250" />
+  <path d="M4 21A17 17 0 0 1 21 4H32.5Q36 4 36 7.5V19A17 17 0 0 1 19 36H7.5Q4 36 4 32.5Z" fill="url(#sheen)" />
+  <g id="eyes" fill="#14180a">
+    <circle cx="15.6" cy="18.6" r="2.4" />
+    <circle cx="24.4" cy="18.6" r="2.4" />
+  </g>
+  <path id="smile" d="M16.6 24.6q3.4 2.8 6.8 0" stroke="#14180a" stroke-width="2.1" fill="none" stroke-linecap="round" />
+</svg>

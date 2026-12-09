@@ -1,182 +1,178 @@
-PaiBot Fair-Code-Lizenz, Version 1.1 vom 20. November 2026
+Apache License
+Version 2.0, January 2004
+http://www.apache.org/licenses/
 
-PaiBot ist "Fair-Code" bzw. "Source Available", nicht "Open Source".
+TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
 
-Lizenzgeber: Oliver Hees, [Anschrift]
+1. Definitions.
 
-§ 1 Begriffe
+"License" shall mean the terms and conditions for use, reproduction, and
+distribution as defined by Sections 1 through 9 of this document.
 
-1. Software: der Quellcode, kompilierte Fassungen, Konfigurationen,
-   Setup-Skripte, Prompts und Vorlagen von PaiBot, die der Lizenzgeber unter
-   dieser Lizenz veröffentlicht, einschließlich veränderter Fassungen.
-2. Lizenznehmer: jede natürliche Person, die die Software nutzt.
-3. Eigene Zwecke: die Nutzung durch genau eine natürliche Person für sich
-   selbst, sei es privat oder für die eigene berufliche, selbstständige oder
-   freiberufliche Tätigkeit.
-4. Dritte: alle Personen und Unternehmen außer dem Lizenznehmer, insbesondere
-   Kunden und Auftraggeber.
-5. Kommerzielle Bereitstellung: jede Bereitstellung der Software oder ihrer
-   Funktionen an Dritte gegen Entgelt oder als Teil eines entgeltlichen
-   Angebots.
-6. Mehrpersonennutzung: die Nutzung einer Installation durch mehr als eine
-   Person sowie jede Nutzung, bei der ein Unternehmen, ein Arbeitgeber, eine
-   Behörde, ein Verein oder eine sonstige Organisation die Software für ihre
-   Beschäftigten oder Mitglieder bereitstellt, betreibt oder vorgibt.
+"Licensor" shall mean the copyright owner or entity authorized by the
+copyright owner that is granting the License.
 
-§ 2 Erlaubte Nutzung
+"Legal Entity" shall mean the union of the acting entity and all other
+entities that control, are controlled by, or are under common control with
+that entity. For the purposes of this definition, "control" means (i) the
+power, direct or indirect, to cause the direction or management of such
+entity, whether by contract or otherwise, or (ii) ownership of fifty percent
+(50%) or more of the outstanding shares, or (iii) beneficial ownership of
+such entity.
 
-1. Der Lizenzgeber räumt jedem Lizenznehmer ein einfaches, unentgeltliches,
-   weltweites Recht ein, die Software für eigene Zwecke zu nutzen, zu
-   vervielfältigen und zu verändern. Das Recht ist nicht übertragbar und
-   berechtigt nicht dazu, Dritten Unterlizenzen einzuräumen; Rechte Dritter
-   ergeben sich allein aus dieser Lizenz.
-2. Dazu gehört, die Software auf eigenen oder gemieteten Systemen zu
-   installieren und zu betreiben.
-3. Die Nutzung für die eigene berufliche Tätigkeit ist gestattet, solange
-   der Lizenznehmer die Software allein nutzt. Was er mit der Software für
-   seine eigene Tätigkeit erarbeitet, darf er verwenden und verwerten.
-4. Die Mehrpersonennutzung ist nicht gestattet, auch nicht intern. Dafür ist
-   eine gesonderte Lizenz nötig (§ 8).
-5. Alle Rechte, die nicht ausdrücklich eingeräumt sind, bleiben beim
-   Lizenzgeber.
+"You" (or "Your") shall mean an individual or Legal Entity exercising
+permissions granted by this License.
 
-§ 3 Weitergabe
+"Source" form shall mean the preferred form for making modifications,
+including but not limited to software source code, documentation source, and
+configuration files.
 
-1. Der Lizenznehmer darf die Software, auch in veränderter Form, an Dritte
-   weitergeben und öffentlich zugänglich machen (zusammen: Weitergabe), etwa
-   als Fork in einem öffentlichen Repository, wenn dies unentgeltlich und
-   nicht zu kommerziellen Zwecken geschieht. Freiwillige Spenden gelten nicht
-   als Entgelt, solange der Zugang zur Software nicht von ihnen abhängt.
-2. Bei jeder Weitergabe muss diese Lizenz vollständig beiliegen, und alle
-   Urheber-, Marken- und Lizenzhinweise müssen erhalten bleiben. Veränderte
-   Fassungen müssen als solche gekennzeichnet sein, mindestens durch einen gut
-   sichtbaren Hinweis in ihrer Beschreibung (etwa im README), dass und von wem
-   sie gegenüber PaiBot verändert wurden.
-3. Wer die Software weitergibt, darf den Empfängern keine Rechte einräumen,
-   die über diese Lizenz hinausgehen.
+"Object" form shall mean any form resulting from mechanical transformation or
+translation of a Source form, including but not limited to compiled object
+code, generated documentation, and conversions to other media types.
 
-§ 4 Verbotene Nutzung
+"Work" shall mean the work of authorship, whether in Source or Object form,
+made available under the License, as indicated by a copyright notice that is
+included in or attached to the work (an example is provided in the Appendix
+below).
 
-Ohne schriftliche Zustimmung des Lizenzgebers ist untersagt:
+"Derivative Works" shall mean any work, whether in Source or Object form,
+that is based on (or derived from) the Work and for which the editorial
+revisions, annotations, elaborations, or other modifications represent, as a
+whole, an original work of authorship. For the purposes of this License,
+Derivative Works shall not include works that remain separable from, or
+merely link (or bind by name) to the interfaces of, the Work and Derivative
+Works thereof.
 
-1. die Mehrpersonennutzung der Software (siehe § 2 Abs. 4);
-2. die kommerzielle Bereitstellung der Software, insbesondere ihr Verkauf,
-   ihre Vermietung oder ihre Lizenzierung;
-3. die Software Dritten als gehosteten oder verwalteten Dienst anzubieten,
-   etwa als Software-as-a-Service;
-4. die Software gegen Entgelt für Dritte zu installieren, einzurichten, zu
-   betreiben, zu warten oder für ihren Betrieb Support zu leisten. Erlaubt
-   bleiben Schulungen, Kurse, Bücher, Videos und Beratung, die zeigen, wie
-   jemand die Software selbst für eigene Zwecke nutzt;
-5. ein Produkt oder einen Dienst anzubieten, dessen Wert ganz oder
-   überwiegend aus der Software stammt;
-6. die Software oder eine veränderte Fassung als eigenes Werk auszugeben oder
-   ihre Herkunft vom Lizenzgeber zu verschleiern, insbesondere sie unter einem
-   anderen Namen oder einer anderen Marke ohne den Hinweis nach § 6 Abs. 3
-   anzubieten (White-Label). Ein eigener Name nach § 6 Abs. 3 ist kein
-   Verstoß;
-7. Lizenz-, Urheber- und Markenhinweise oder den Hinweis "Powered by PaiBot"
-   zu entfernen, zu verändern oder zu verbergen (zu Ort und Form des Hinweises
-   siehe § 6 Abs. 3);
-8. Erweiterungen, Module oder Dienste anzubieten oder weiterzugeben, die eine
-   nach diesem § 4 untersagte Nutzung ermöglichen sollen, insbesondere die
-   Mehrpersonennutzung.
+"Contribution" shall mean any work of authorship, including the original
+version of the Work and any modifications or additions to that Work or
+Derivative Works thereof, that is intentionally submitted to Licensor for
+inclusion in the Work by the copyright owner or by an individual or Legal
+Entity authorized to submit on behalf of the copyright owner. For the
+purposes of this definition, "submitted" means any form of electronic,
+verbal, or written communication sent to the Licensor or its representatives,
+including but not limited to communication on electronic mailing lists,
+source code control systems, and issue tracking systems that are managed by,
+or on behalf of, the Licensor for the purpose of discussing and improving
+the Work, but excluding communication that is conspicuously marked or
+otherwise designated in writing by the copyright owner as "Not a Contribution."
 
-§ 5 Beiträge
+"Contributor" shall mean Licensor and any individual or Legal Entity on
+behalf of whom a Contribution has been received by Licensor and subsequently
+incorporated within the Work.
 
-1. Reicht jemand Änderungen, Fehlerbehebungen oder Erweiterungen beim
-   Lizenzgeber ein, etwa als Pull Request (Beitrag), räumt er dem Lizenzgeber
-   daran ein einfaches, unentgeltliches, zeitlich und räumlich unbeschränktes,
-   übertragbares und unterlizenzierbares Nutzungsrecht für alle bekannten und
-   unbekannten Nutzungsarten ein, einschließlich kommerzieller Produkte des
-   Lizenzgebers und einer künftigen anderen Lizenzierung.
-2. Wer einen Beitrag einreicht (Beitragender), bleibt Urheber seines Beitrags.
-   Er bestätigt, dass er die Rechte daran hat und dass keine Rechte Dritter,
-   etwa seines Arbeitgebers, entgegenstehen.
-3. Ein Beitrag wird erst aufgenommen, wenn der Beitragende der
-   Beitragsvereinbarung (CLA) zugestimmt hat. Sie regelt die Einzelheiten und
-   liegt in der Datei docs/BEITRAGSVEREINBARUNG.md.
+2. Grant of Copyright License. Subject to the terms and conditions of this
+License, each Contributor hereby grants to You a perpetual, worldwide,
+non-exclusive, no-charge, royalty-free, irrevocable copyright license to
+reproduce, prepare Derivative Works of, publicly display, publicly perform,
+sublicense, and distribute the Work and such Derivative Works in Source or
+Object form.
 
-§ 6 Marken
+3. Grant of Patent License. Subject to the terms and conditions of this
+License, each Contributor hereby grants to You a perpetual, worldwide,
+non-exclusive, no-charge, royalty-free, irrevocable (except as stated in
+this section) patent license to make, have made, use, offer to sell, sell,
+import, and otherwise transfer the Work, where such license applies only to
+those patent claims licensable by such Contributor that are necessarily
+infringed by their Contribution(s) alone or by combination of their
+Contribution(s) with the Work to which such Contribution(s) was submitted.
+If You institute patent litigation against any entity (including a
+cross-claim or counterclaim in a lawsuit) alleging that the Work or a
+Contribution incorporated within the Work constitutes direct or contributory
+patent infringement, then any patent licenses granted to You under this
+License for that Work shall terminate as of the date such litigation is
+filed.
 
-1. Der Name "PaiBot", Logos, das Maskottchen und sonstige Kennzeichen des
-   Lizenzgebers (Marken) werden nicht lizenziert.
-2. Der Lizenznehmer darf die Marken nur verwenden, um wahrheitsgemäß auf die
-   Herkunft der Software hinzuweisen, etwa im Hinweis "Powered by PaiBot" oder
-   mit der Angabe, dass eine Fassung auf PaiBot beruht. Darüber hinaus dürfen
-   veränderte Fassungen die Marken nicht verwenden, insbesondere nicht in
-   ihrem Namen oder Logo.
-3. Unveränderte Fassungen dürfen unter dem Namen "PaiBot" weitergegeben
-   werden. Veränderte Fassungen müssen einen eigenen Namen tragen, der die
-   Marken nicht enthält und nicht mit ihnen verwechselt werden kann. Sie
-   müssen in ihrer Oberfläche und in ihrer Beschreibung (etwa im README) gut
-   sichtbar den Hinweis "Powered by PaiBot" zusammen mit einem Verweis auf
-   paibot.de zeigen. In der Oberfläche steht der Hinweis an der Stelle, an der
-   ihn der Lizenzgeber vorgesehen hat, oder an einer mindestens gleich gut
-   sichtbaren Stelle.
+4. Redistribution. You may reproduce and distribute copies of the Work or
+Derivative Works thereof in any medium, with or without modifications, and
+in Source or Object form, provided that You meet the following conditions:
 
-§ 7 Bestandteile Dritter
+(a) You must give any other recipients of the Work or Derivative Works a
+copy of this License; and
 
-1. Die Software enthält oder nutzt Bestandteile Dritter unter eigenen
-   Lizenzen. Sie sind in der Datei THIRD_PARTY_NOTICES.md aufgeführt.
-2. Für diese Bestandteile gelten ausschließlich deren Lizenzen. Diese Lizenz
-   schränkt Rechte, die jene Lizenzen gewähren, nicht ein.
-3. Die Datenschleuse ist ein eigenständiges Projekt des Lizenzgebers unter
-   der GNU Affero General Public License v3 und nicht Gegenstand dieser
-   Lizenz.
+(b) You must cause any modified files to carry prominent notices stating
+that You changed the files; and
 
-§ 8 Kommerzielle Lizenz
+(c) You must retain, in the Source form of any Derivative Works that You
+distribute, all copyright, patent, trademark, and attribution notices from
+the Source form of the Work, excluding those notices that do not pertain to
+any part of the Derivative Works; and
 
-Wer die Software mit mehreren Personen, in einem Unternehmen oder Team oder
-auf eine andere Weise nutzen möchte, die § 4 untersagt, kann beim
-Lizenzgeber eine kommerzielle Lizenz ("PaiBot Enterprise") anfragen:
-hi@paibot.de.
+(d) If the Work includes a "NOTICE" text file as part of its distribution,
+then any Derivative Works that You distribute must include a readable copy
+of the attribution notices contained within such NOTICE file, excluding
+those notices that do not pertain to any part of the Derivative Works, in at
+least one of the following places: within a NOTICE text file distributed as
+part of the Derivative Works; within the Source form or documentation, if
+provided along with the Derivative Works; or, within a display generated by
+the Derivative Works, if and wherever such third-party notices normally
+appear. The contents of the NOTICE file are for informational purposes only
+and do not modify the License. You may add Your own attribution notices
+within Derivative Works that You distribute, alongside or as an addendum to
+the NOTICE text from the Work, provided that such additional attribution
+notices cannot be construed as modifying the License.
 
-§ 9 Beendigung
+You may add Your own copyright statement to Your modifications and may
+provide additional or different license terms and conditions for use,
+reproduction, or distribution of Your modifications, or for any such
+Derivative Works as a whole, provided Your use, reproduction, and
+distribution of the Work otherwise complies with the conditions stated in
+this License.
 
-1. Die Lizenz gilt zeitlich unbegrenzt, solange der Lizenznehmer sie
-   einhält.
-2. Bei einem Verstoß endet das Nutzungsrecht automatisch für alle Versionen
-   der Software. Beim ersten Verstoß lebt es rückwirkend wieder auf, wenn der
-   Lizenznehmer ihn innerhalb von 30 Tagen nach einem Hinweis des Lizenzgebers
-   in Textform vollständig beseitigt. Das gilt nicht für Verstöße gegen § 4
-   Nr. 1 bis 5.
-3. Mit dem Ende des Nutzungsrechts muss der Lizenznehmer die Nutzung
-   einstellen. Ansprüche des Lizenzgebers auf Unterlassung und
-   Schadensersatz bleiben unberührt.
-4. Das Ende des Nutzungsrechts eines Lizenznehmers lässt die Rechte von
-   Personen unberührt, die die Software rechtmäßig von ihm erhalten haben und
-   diese Lizenz einhalten. Wer eine Fassung erhält, die unter Verstoß gegen
-   diese Lizenz angeboten wird, erwirbt daran keine weitergehenden Rechte als
-   nach dieser Lizenz.
+5. Submission of Contributions. Unless You explicitly state otherwise, any
+Contribution intentionally submitted for inclusion in the Work by You to the
+Licensor shall be under the terms and conditions of this License, without
+any additional terms or conditions. Notwithstanding the above, nothing
+herein shall supersede or modify the terms of any separate license agreement
+you may have executed with Licensor regarding such Contributions.
 
-§ 10 Gewährleistung und Haftung
+6. Trademarks. This License does not grant permission to use the trade
+names, trademarks, service marks, or product names of the Licensor, except
+as required for reasonable and customary use in describing the origin of the
+Work and reproducing the content of the NOTICE file.
 
-1. Die Software wird unentgeltlich und im jeweiligen Entwicklungsstand
-   bereitgestellt. Sie wird öffentlich weiterentwickelt und kann Fehler
-   enthalten.
-2. Der Lizenzgeber haftet nur für Vorsatz und grobe Fahrlässigkeit sowie für
-   arglistig verschwiegene Mängel (§§ 521, 523, 524 BGB entsprechend). Die
-   Haftung für Schäden aus der Verletzung von Leben, Körper oder Gesundheit
-   und nach dem Produkthaftungsgesetz bleibt unberührt.
-3. Der Lizenznehmer betreibt die Software in eigener Verantwortung,
-   insbesondere hinsichtlich Datenschutz, der Nutzungsbedingungen
-   angebundener Dienste und KI-Modelle sowie der Sicherheit seiner Systeme.
-4. Die Datenschleuse und andere Schutzfunktionen sind technische Maßnahmen.
-   Sie garantieren nicht, dass alle personenbezogenen Daten erkannt werden,
-   und ersetzen keine eigene datenschutzrechtliche Prüfung.
+7. Disclaimer of Warranty. Unless required by applicable law or agreed to
+in writing, Licensor provides the Work (and each Contributor provides its
+Contributions) on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+KIND, either express or implied, including, without limitation, any
+warranties or conditions of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or
+FITNESS FOR A PARTICULAR PURPOSE. You are solely responsible for determining
+the appropriateness of using or redistributing the Work and assume any risks
+associated with Your exercise of permissions under this License.
 
-§ 11 Schlussbestimmungen
+8. Limitation of Liability. In no event and under no legal theory, whether
+in tort (including negligence), contract, or otherwise, unless required by
+applicable law (such as deliberate and grossly negligent acts) or agreed to
+in writing, shall any Contributor be liable to You for damages, including
+any direct, indirect, special, incidental, or consequential damages of any
+character arising as a result of this License or out of the use or inability
+to use the Work (including but not limited to damages for loss of goodwill,
+work stoppage, computer failure or malfunction, or any and all other
+commercial damages or losses), even if such Contributor has been advised of
+the possibility of such damages.
 
-1. Es gilt das Recht der Bundesrepublik Deutschland unter Ausschluss des
-   UN-Kaufrechts. Gegenüber Verbrauchern gilt dies nur, soweit ihnen nicht
-   der Schutz zwingender Vorschriften ihres Aufenthaltsstaats entzogen wird.
-2. Ist der Lizenznehmer Kaufmann, ist Gerichtsstand [Ort des Lizenzgebers].
-3. Sollte eine Bestimmung unwirksam sein, bleibt die Wirksamkeit der übrigen
-   unberührt.
-4. Der Lizenzgeber kann die Lizenz für künftige Versionen ändern. Für bereits
-   veröffentlichte Versionen gilt die Fassung, unter der sie veröffentlicht
-   wurden. Diese Fassung 1.1 gilt für Versionen, die ab dem 20. November 2026
-   veröffentlicht werden.
-5. Maßgeblich ist die deutsche Fassung; eine englische Übersetzung dient nur
-   der Information.
+9. Accepting Warranty or Additional Liability. While redistributing the
+Work or Derivative Works thereof, You may choose to offer, and charge a fee
+for, acceptance of support, warranty, indemnity, or other liability
+obligations and/or rights consistent with this License. However, in
+accepting such obligations, You may act only on Your own behalf and on Your
+sole responsibility, not on behalf of any other Contributor, and only if
+You agree to indemnify, defend, and hold each Contributor harmless for any
+liability incurred by, or claims asserted against, such Contributor by
+reason of your accepting any such warranty or additional liability.
+
+END OF TERMS AND CONDITIONS
+
+Copyright 2026 Rakazo contributors
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.

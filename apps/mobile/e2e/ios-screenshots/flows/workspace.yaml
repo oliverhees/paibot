@@ -1,0 +1,82 @@
+appId: com.paibot.app
+name: Workspace
+---
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      PAIBOT_ACTIVE_EMAIL: ${PAIBOT_SCREENSHOT_EMAIL}
+- openLink: "paibot:///board"
+- extendedWaitUntil:
+    visible: ".*Draft the launch announcement.*"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 01-board
+- openLink: "paibot:///approvals"
+- extendedWaitUntil:
+    visible: ".*example.com.*"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 02-approval-rules
+- openLink: "paibot:///approval-rule-add"
+- extendedWaitUntil:
+    visible: "Browser act"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 02b-add-approval-rule
+- openLink: "paibot:///vault"
+- extendedWaitUntil:
+    visible: ".*deploy_token.*"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 03-vault
+- tapOn: "Help desk"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 04-vault-item
+- tapOn: "Remove"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 05-vault-remove
+- tapOn: "Cancel"
+- tapOn: "Done"
+- tapOn: "New item"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 06-vault-new
+- tapOn: "Card"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 07-vault-new-card
+- tapOn: "Cancel"
+- openLink: "paibot:///archived-bots"
+- extendedWaitUntil:
+    visible: ".*Archived fixture.*"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 08-archived-bots
+- openLink: "paibot:///spaces"
+- extendedWaitUntil:
+    visible: "New private space"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 09-spaces
+- openLink: "paibot:///space?spaceId=${PAIBOT_SCREENSHOT_TEAM_SPACE_ID}"
+- extendedWaitUntil:
+    visible: "Settings for this Space"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 09b-space-settings
+- openLink: "paibot:///space-members?spaceId=${PAIBOT_SCREENSHOT_TEAM_SPACE_ID}"
+- extendedWaitUntil:
+    visible: "Owner"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 10-space-members

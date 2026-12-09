@@ -1,0 +1,25 @@
+/* A page beside the chat prints alone. The rules in styles.css only hide the body's other
+   children, which is enough for the full-screen page in its dialog; the panel sits inside the
+   app's own layout, so the chat and the sidebar around it have to be taken off the paper here.
+   Everything that neither holds the page nor belongs to it goes, and what holds it loses the
+   app's scrolling layout so the page can flow over as many sheets as it needs. */
+@media print {
+  body:has([data-page-panel-print]) :has([data-page-panel-print]) {
+    display: block;
+    position: static;
+    overflow: visible;
+    width: auto;
+    max-width: none;
+    height: auto;
+    max-height: none;
+    border: 0;
+    background: #fff;
+  }
+
+  body:has([data-page-panel-print])
+    *:not(:has([data-page-panel-print])):not([data-page-panel-print]):not(
+      [data-page-panel-print] *
+    ) {
+    display: none;
+  }
+}

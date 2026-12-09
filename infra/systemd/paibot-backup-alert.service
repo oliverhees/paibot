@@ -1,0 +1,11 @@
+[Unit]
+Description=Notify operators when a production backup fails
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/paibot-host-alert backup-failure "Nightly backup failed. Inspect paibot-backup.service on the server."
+StateDirectory=paibot/alerts
+StateDirectoryMode=0700
+ProtectSystem=strict
+ReadWritePaths=/var/lib/paibot/alerts
+PrivateTmp=true

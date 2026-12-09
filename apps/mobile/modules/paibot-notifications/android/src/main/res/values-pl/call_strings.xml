@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="paibot_call_channel">Trwająca rozmowa</string>
+  <string name="paibot_call_title">Rozmowa w PaiBot</string>
+  <string name="paibot_call_text">Mikrofon jest aktywny</string>
+  <string name="paibot_call_answer">Odbierz</string>
+  <string name="paibot_call_decline">Odrzuć</string>
+</resources>

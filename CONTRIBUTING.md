@@ -1,110 +1,135 @@
-<!--
-PaiBot – Leitfaden zum Mitmachen: Ablauf, Regeln und Commit-Nachrichten.
+# Contributing to PaiBot
 
-Autor:     Oliver Hees
-Website:   https://paibot.de
-Copyright: 2026 Oliver Hees. Alle Urheberrechte liegen beim Autor.
-Lizenz:    PaiBot Fair-Code-Lizenz 1.1 – siehe Datei LICENSE im Projektstamm
-Seit:      2026-11-07
--->
+Thanks for helping improve PaiBot. Keep changes focused and testable.
 
-# Mitmachen bei PaiBot
+## Run locally
 
-Schön, dass du helfen willst! 🧡 PaiBot entsteht öffentlich und gemeinschaftlich. Dieser Leitfaden zeigt dir, wie du beitragen kannst.
+Follow the [source checkout setup](README.md#local-development-source-checkout) for prerequisites,
+required secrets, and startup commands.
 
-## Inhalt
+For a new Git worktree, run `pnpm setup:worktree`. It copies the main checkout's local
+`.env` if one exists and keeps any `.env` already in the worktree.
+The main checkout is the original clone, located through `git worktree list` rather than
+a fixed directory or branch name.
+Worktrees attached to a bare repository skip copying because there is no original checkout.
+The source must be a Git-ignored regular file; symbolic links are rejected.
+Settings such as `PAIBOT_DEV_TAILNET=1` are inherited only when you enabled them locally;
+the setup command does not enable sharing or change any settings. If the main checkout
+has no `.env`, development uses its usual defaults.
 
-- [Wie du helfen kannst](#wie-du-helfen-kannst)
-- [Bevor du loslegst](#bevor-du-loslegst)
-- [So arbeiten wir mit Issues](#so-arbeiten-wir-mit-issues)
-- [Entwicklungsumgebung](#entwicklungsumgebung)
-- [Ablauf für einen Pull Request](#ablauf-für-einen-pull-request)
-- [Regeln für Code und Abhängigkeiten](#regeln-für-code-und-abhängigkeiten)
-- [Commit-Nachrichten](#commit-nachrichten)
+In T3 Code, import the worktree setup action from the repository's `t3.json` in project
+settings. It runs on worktree creation with T3's default timing. Existing worktrees keep their
+own settings; later changes to the main `.env` are not copied automatically.
+Run `pnpm install --frozen-lockfile` when you need to run or test the worktree.
 
-## Wie du helfen kannst
+## Checks before you open a PR
 
-| Möglichkeit         | Wie                                                                                                                            |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| 🐛 Fehler melden    | [Issue „Fehler melden“](https://github.com/oliverhees/paibot/issues/new/choose) mit Schritten zum Nachstellen                  |
-| 💡 Ideen einbringen | [Issue „Idee vorschlagen“](https://github.com/oliverhees/paibot/issues/new/choose) – besonders willkommen: Ideen für neue Bots |
-| 📝 Doku verbessern  | Tippfehler, unklare Stellen, fehlende Erklärungen per Pull Request                                                             |
-| 🛠️ Code beitragen   | kleine Verbesserungen direkt, größere Änderungen zuerst als Issue abstimmen                                                    |
-| 🎥 Mitbauen         | Den aktuellen Stand nachbauen, Erfahrungen teilen – in der Community auf [aiianer.de](https://aiianer.de)                      |
+| Command                     | When to run                                                                                                                                         |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm test`                 | Default. Units, properties, and in-process contracts. Scripted runtime, fake sandbox, in-memory wakeup — no live connector or model-provider calls. |
+| `pnpm test:integration`     | Postgres via Testcontainers: product journeys, authorization, executor lifecycle, Graphile / LISTEN/NOTIFY. Needs Docker.                           |
+| `pnpm test:e2e`             | Playwright against the emulated API. Needs Docker.                                                                                                  |
+| `pnpm test:topology`        | Local product-path smoke: Docker computer + Graphile worker recovery. Needs Docker. Not PR CI.                                                      |
+| `pnpm test:canary`          | Live provider canaries. Needs keys. Not PR CI.                                                                                                      |
+| `pnpm test:pi`              | Real Pi against a local HTTP model fixture: streaming, tool round trips, failures and cancellation. No keys.                                        |
+| `pnpm test:computer-replay` | Real Pi and Docker Chromium against a local model fixture. Needs the computer image; no keys or Electron windows.                                   |
+| `pnpm test:evals --list`    | List agent-quality cases. Add `--live` and a model connection to measure repeated real-model task success.                                          |
+| `pnpm test:computer`        | Real vision model + E2B desktop. Needs keys; see [computer verification](docs/computer-runtime.md#verification). Not PR CI.                         |
+| `pnpm check`                | TypeScript checks via `tsrs` and Astro's own checker for the marketing site.                                                                        |
+| `pnpm lint`                 | Biome lint and format check.                                                                                                                        |
 
-## Bevor du loslegst
+PR CI always runs `pnpm lint`. Typechecks and unit tests target affected packages and
+their dependents unless a change requires checking all packages. Production builds
+(including Electron smoke tests), Postgres integration tests, and web E2E run according to the
+changed-area classification of the CI workflow.
 
-- **Beitragsvereinbarung (CLA):** Bevor wir deinen ersten Pull Request aufnehmen, stimmst du einmal der [Beitragsvereinbarung](docs/BEITRAGSVEREINBARUNG.md) zu (§ 5 der [Lizenz](LICENSE)). Schreib dazu diesen Satz in deinen Pull Request: „Ich habe die Beitragsvereinbarung von PaiBot, Fassung 1.0, gelesen und stimme ihr für diesen und alle künftigen Beiträge zu.“ Du bleibst Urheber deines Beitrags und räumst dem Projekt die Rechte daran ein, auch für eine künftige andere Lizenzierung. Ohne Zustimmung können wir nicht mergen.
-- **Für eine Person:** PaiBot steht unter einer Fair-Code-Lizenz für die Nutzung durch eine Person, privat oder für die eigene Arbeit. Beiträge, die PaiBot für mehrere Nutzer umbauen (Mehrbenutzer, Rollen, Mandanten), nehmen wir nicht auf.
-- **Größere Änderungen:** bitte zuerst ein Issue eröffnen, damit wir die Richtung abstimmen. Die Roadmap folgt dem Bauplan.
-- **Sicherheitslücken:** nie als Issue, sondern nach [SECURITY.md](SECURITY.md).
+Ordinary test processes (`NODE_ENV=test`) do not load the checkout's `.env`.
+Verification CLIs load configuration before starting isolated test processes;
+live canaries explicitly enabled with `VERIFY_PROVIDERS` also opt into loading it.
 
-## So arbeiten wir mit Issues
+## UI strings and translations
 
-Jede Funktion und jeder Fehler von PaiBot ist ein [Issue](https://github.com/oliverhees/paibot/issues), mit einem **Meilenstein** (wann es kommt) und einem **Label** (was es ist). Ohne Issue wird nichts gebaut; ein Pull Request nennt sein Issue (`Schließt #123`).
+Add or change web and mobile strings in code only, with Lingui's `t` or `<Trans>`; leave the
+`messages.po` catalogs alone in feature pull requests (adding a UI language, below, is the
+one exception). Every production build extracts the
+source strings first, so a new string shows in English until someone translates it. After a
+merge to main, the
+translation catalogs workflow keeps one
+"Update translation catalogs" pull request in step with main. Translate by editing `msgstr`
+entries on that pull request, or in a separate translation-only pull request once it merges.
 
-| Label        | Wofür                                             |
-| ------------ | ------------------------------------------------- |
-| `funktion`   | neue Funktion oder Erweiterung                    |
-| `fehler`     | etwas funktioniert nicht wie erwartet             |
-| `doku`       | Dokumentation                                     |
-| `sicherheit` | Schutz von Daten, Zugang und Schlüsseln           |
-| `qualitaet`  | Tests, Prüfungen und Zuverlässigkeit              |
-| `technik`    | Aufbau, Werkzeuge und Betrieb hinter den Kulissen |
+## Adding a UI language
 
-Labels und Meilensteine stehen in [`.github/projekt.json`](.github/projekt.json). Der Workflow „Projekt einrichten“ legt sie bei GitHub an und gleicht sie an, sobald sich die Datei auf `main` ändert.
+Web, the Electron-hosted UI and Expo mobile share one set of Lingui catalogs. Register a new
+locale in these places:
 
-## Entwicklungsumgebung
+- `AppLocaleSchema` in `packages/contracts/src/account/preferences.ts` and `APP_LOCALE_LABELS` in
+  `packages/core/src/locale/ui-locale.ts`. The web language list comes from the shared schema;
+  `apps/web/src/lib/locale/ui-locale.ts` is not a separate registry.
+- `lingui.config.ts` and the catalog loaders in `apps/web/src/lib/locale/i18n.ts`.
+- Mobile's `SHIPPED_LOCALES` in `apps/mobile/lib/i18n/ui-locale.ts` and catalog imports/map in
+  `apps/mobile/lib/i18n/i18n.ts`. Check the new language's rules in `apps/mobile/lib/i18n/plural-rules.ts`,
+  which supplies the fallback when Hermes has no `Intl.PluralRules`.
+- The PageKit locale list and `PAGE_MESSAGES` in `packages/page-kit/src/kit/labels.ts`, with a
+  message table in `packages/page-kit/src/kit/locales/`. Pages use these tables, not Lingui catalogs.
 
-Voraussetzungen: **Node.js 26** und **pnpm 10**. Node 26 bringt corepack nicht mehr mit. pnpm 10.28.0 bekommst du zum Beispiel so (selbst ausprobiert mit Node v26.13.1; geprüft wird dabei nur die Prüfsumme der npm-Registry, nicht die sha512 aus `packageManager`): `npm install --prefix ~/.pnpm-10.28.0 pnpm@10.28.0 --ignore-scripts` und dann `~/.pnpm-10.28.0/node_modules/.bin` in den `PATH` aufnehmen.
+Run `pnpm intl:extract`, fill the new `packages/i18n/locales/<locale>/messages.po` catalog,
+and validate it with `pnpm intl:compile`. Commit the new catalog in the same pull request,
+since the app imports it and the sync workflow only updates catalogs that already exist.
+Keep message IDs, placeholders, JSX markers, and ICU plural branches intact; do not commit
+generated `*.js`/`*.mjs` catalog files or unrelated changes to existing catalogs.
+
+Update the shared and platform locale tests, including normalization and plural rules, and a
+UI E2E scenario for each supported surface. The marketing homepage in `apps/www` and the
+native Electron setup window and menus (`apps/desktop/src/main/locale-catalogs.ts` and `apps/desktop/src/main/locales/`) have
+separate localization paths; scope and test those changes explicitly instead of assuming the
+web catalog covers them.
+
+See [agent verification](docs/agent-verification.md) for the distinction between
+deterministic execution tests, computer replay, and real-model quality evals.
+
+## Optional live-provider checks
+
+The default Playwright suite uses the fake sandbox. To run the same scripted-agent suite against
+real computers, set the matching `E2B_API_KEY`, `NOVITA_API_KEY`, `DAYTONA_API_KEY`, `BOAT_API_KEY`, `BOXD_API_KEY`, or `INSTABOX_API_KEY` and choose a provider:
 
 ```bash
-git clone https://github.com/<dein-name>/paibot.git
-cd paibot
-pnpm install
-pnpm dev
+pnpm test:e2e -- --sandbox=e2b
+pnpm test:e2e -- --sandbox=novita
+pnpm test:e2e -- --sandbox=daytona
+pnpm test:e2e -- --sandbox=boat
+pnpm test:e2e -- --sandbox=boxd
+pnpm test:e2e -- --sandbox=instabox
 ```
 
-Vor jedem Pull Request lokal prüfen:
+For Novita, build the [computer template](docs/self-host-sandbox-providers.md#novita-computer-template) first.
+These runs provision real machines and destroy them after the suite. CI always uses `fake`.
+For the separate real-model desktop acceptance test, see
+[computer verification](docs/computer-runtime.md#verification).
 
-```bash
-pnpm lint && pnpm headers:check && pnpm typecheck && pnpm test && pnpm build
-```
+## Secrets and configuration
 
-Formatierungsfehler behebt `pnpm exec biome check --write .`.
+- **Never** commit `.env` files or secrets.
+- **Never** paste API keys, tokens, or passwords in issues or PRs.
+- Use placeholders in examples (`your-openrouter-key`, etc.).
 
-## Ablauf für einen Pull Request
+The product path is **Pi + Docker + Graphile**. Emulator settings (`AGENT_RUNTIME=scripted`, `SANDBOX_PROVIDER=fake`, `WAKEUP_DRIVER=memory`) are for tests only.
 
-1. Fork anlegen und einen Branch erstellen: `feat/…`, `fix/…` oder `docs/…`
-2. Änderung umsetzen, mit Tests, wo es sinnvoll ist
-3. Checks lokal laufen lassen (siehe oben)
-4. Beim ersten Pull Request: Zustimmung zur Beitragsvereinbarung (Satz oben)
-5. Pull Request mit der Vorlage ausfüllen: was, warum, wie getestet
-6. Die CI muss grün sein; danach schauen wir uns den Pull Request an
+**Integrations** can use [Composio](https://composio.dev/) or Pipedream Connect as optional managed
+app catalogs. Users can also install HTTPS MCP servers and bounded OpenAPI tool sources. Paid data
+services use one deployment account behind `PaidServiceProvider`. Connector tests must stay deterministic and offline. Never put connector credentials in
+capability config, fixtures, logs, or snapshots; use the encrypted secret store and fake placeholders.
 
-## Regeln für Code und Abhängigkeiten
+## Pull requests
 
-- TypeScript im strikten Modus, Validierung mit Zod, Texte in der App auf Deutsch (Englisch kommt mit den Übersetzungen)
-- Keine Geheimnisse (Passwörter, API-Keys) in Code, Commits oder Logs
-- Neue Abhängigkeiten nur mit erlaubter Lizenz (MIT, Apache-2.0, BSD, ISC); `pnpm licenses:check` prüft das, Details in [docs/LIZENZPOLITIK.md](docs/LIZENZPOLITIK.md). Danach `pnpm licenses:notices` ausführen.
-- Kein Code, keine Texte und keine Gestaltung aus fremden Projekten
-- Jede neue Datei bekommt den Urheber-Kopf (Autor, Website, Copyright, Lizenz, Datum). `pnpm headers:write` fügt ihn ein, `pnpm headers:check` prüft das; ausgenommen sind Dateien, in die kein Kommentar passt (z. B. JSON) und `LICENSE`.
-- Jede neue Funktion bringt ihre Doku-Seite nach der [Vorlage](docs/VORLAGE-funktion.md) mit, sonst gilt sie nicht als fertig. Das Inhaltsverzeichnis steht in [docs/README.md](docs/README.md). Screenshots entstehen aus der laufenden App (`pnpm doku:screenshots`, Liste in `docs/screenshots.json`), nicht von Hand, und zeigen nur Beispiel-Daten.
-- Fertig ist eine Funktion erst, wenn „So benutzt du es“ eine Anleitung Schritt für Schritt ist, die Bilder per Skript entstehen, die Seite in `docs/README.md` eingetragen ist und `pnpm doku:check` grün ist.
+- Keep PRs small and easy to review.
+- Target the `main` branch.
+- Use a plain-sentence title, then What, Why, Changes and Tested (the PR template has the headings).
+- Link related issues when applicable.
 
-## Commit-Nachrichten
+## Contact
 
-Wir nutzen [Conventional Commits](https://www.conventionalcommits.org/de/):
-
-```
-feat: neue funktion
-fix: fehler behoben
-docs: dokumentation
-chore: wartung
-```
-
-In Klammern steht das betroffene Paket, zum Beispiel `feat(gate): …` oder `fix(db): …`. Die Beschreibung ist ein kurzer deutscher Satz.
-
-## Verhalten
-
-Für alle gilt unser [Verhaltenskodex](CODE_OF_CONDUCT.md). Danke, dass du dabei bist!
+| Address                                         | Use for                                               |
+| ----------------------------------------------- | ----------------------------------------------------- |
+| [security@paibot.de](mailto:security@paibot.de) | Vulnerabilities only — see [SECURITY.md](SECURITY.md) |
+| [hi@paibot.de](mailto:hi@paibot.de)             | User and support questions, maintainer                |

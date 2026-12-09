@@ -1,0 +1,18 @@
+appId: com.paibot.app
+name: Messaging
+---
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      PAIBOT_ACTIVE_EMAIL: ${PAIBOT_SCREENSHOT_EMAIL}
+- openLink: "paibot:///messaging"
+- extendedWaitUntil:
+    visible: ".*#launch.*"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 01-messaging
+- tapOn: ".*#launch.*"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 02-team-conversation

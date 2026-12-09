@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "PaiBot usa la fotocamera per permetterti di allegare foto a un messaggio per un bot.",
+    "NSPhotoLibraryUsageDescription": "PaiBot usa la tua libreria foto per permetterti di allegare immagini a un messaggio per un bot.",
+    "NSPhotoLibraryAddUsageDescription": "PaiBot salva nella tua libreria foto le foto e i video che scarichi da Artefatti.",
+    "NSLocalNetworkUsageDescription": "PaiBot si connette a un server PaiBot self-hosted sulla tua rete locale.",
+    "NSMicrophoneUsageDescription": "PaiBot usa il microfono per le chiamate vocali con i tuoi bot.",
+    "NSSpeechRecognitionUsageDescription": "PaiBot trasforma ciò che dici in messaggi durante le chiamate vocali.",
+    "NSFaceIDUsageDescription": "Consenti a PaiBot di accedere ai dati biometrici di Face ID."
+  }
+}

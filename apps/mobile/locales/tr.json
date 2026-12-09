@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "PaiBot, bir bota gönderilen mesaja fotoğraf ekleyebilmeniz için kamerayı kullanır.",
+    "NSPhotoLibraryUsageDescription": "PaiBot, bir bota gönderilen mesaja görsel ekleyebilmeniz için fotoğraf arşivinizi kullanır.",
+    "NSPhotoLibraryAddUsageDescription": "PaiBot, Çıktılar'dan indirdiğiniz fotoğrafları ve videoları fotoğraf arşivinize kaydeder.",
+    "NSLocalNetworkUsageDescription": "PaiBot, yerel ağınızdaki kendi barındırdığınız PaiBot sunucusuna bağlanır.",
+    "NSMicrophoneUsageDescription": "PaiBot, botlarınızla sesli görüşmeler için mikrofonu kullanır.",
+    "NSSpeechRecognitionUsageDescription": "PaiBot, sesli görüşmeler sırasında konuşmanızı mesajlara dönüştürür.",
+    "NSFaceIDUsageDescription": "PaiBot'nun Face ID kullanmasına izin verin."
+  }
+}

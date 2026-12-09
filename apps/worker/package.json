@@ -1,32 +1,27 @@
 {
   "name": "@paibot/worker",
-  "version": "0.0.0",
-  "private": true,
-  "description": "Rolle worker: führt Läufe aus der Warteschlange aus",
-  "license": "SEE LICENSE IN ../../LICENSE",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
   "type": "module",
   "scripts": {
-    "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "build": "node build.mjs",
-    "start": "node dist/worker.mjs"
+    "dev": "node ../../scripts/dev-watch.mjs src/index.ts",
+    "build": "node ../../scripts/build-server.mjs src/index.ts src/health-check.ts",
+    "start": "node --enable-source-maps dist/index.js",
+    "check": "tsrs --noEmit -p tsconfig.json",
+    "test": "vitest run --root ../.. apps/worker/src"
   },
   "dependencies": {
-    "@paibot/agents": "workspace:*",
-    "@paibot/crypto": "workspace:*",
+    "@paibot/adapter-kit": "workspace:*",
+    "@paibot/adapters": "workspace:*",
+    "@paibot/auth": "workspace:*",
+    "@paibot/contracts": "workspace:*",
+    "@paibot/core": "workspace:*",
     "@paibot/db": "workspace:*",
-    "@paibot/gate": "workspace:*",
-    "@paibot/jobs": "workspace:*",
-    "@paibot/llm": "workspace:*",
-    "@paibot/mcp": "workspace:*",
-    "@paibot/receipts": "workspace:*",
-    "@paibot/shared": "workspace:*",
-    "@paibot/stub": "workspace:*"
+    "@paibot/logging": "workspace:*",
+    "@paibot/memory": "workspace:*"
   },
   "devDependencies": {
-    "@types/node": "^26.6.6",
-    "esbuild": "0.28.2",
-    "typescript": "^7.0.2",
-    "vitest": "^5.1.0"
+    "typescript": "7.0.2",
+    "vitest": "5.1.0"
   }
 }

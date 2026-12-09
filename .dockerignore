@@ -1,32 +1,50 @@
-# PaiBot – legt fest, welche Dateien nicht in den Docker-Build gelangen.
-#
-# Autor:     Oliver Hees
-# Website:   https://paibot.de
-# Copyright: 2026 Oliver Hees. Alle Urheberrechte liegen beim Autor.
-# Lizenz:    PaiBot Fair-Code-Lizenz 1.1 – siehe Datei LICENSE im Projektstamm
-# Seit:      2026-11-07
-
-**/node_modules
-**/.next
-**/.turbo
-**/dist
-**/coverage
 .git
 .github
-# Doku und Screenshots gehören nicht ins Image. Ausnahme: die Seiten der Liste „in den Index“
-# (scripts/doku-umfang.mjs); aus ihnen baut `pnpm doku:index` den Text-Index im Image. Bilder
-# (docs/assets) bleiben draußen.
-docs
-!docs/README.md
-!docs/funktion-*.md
-!docs/installation.md
-!docs/aktualisieren.md
-!docs/sicherung.md
-!docs/sicherheit.md
-!docs/deploy-coolify.md
-!docs/architektur.md
-# Umgebungs-Dateien mit Geheimnissen (auch unter anderem Namen, z. B. build-time.env)
+.vercel
+.turbo
+.cache
+.DS_Store
+.env
+.env.*
+node_modules
+**/node_modules
+**/dist
+**/build
+**/out
+**/.expo
+**/.astro
+coverage
+data
+artifacts
+backups
+design
+PRODUCT_PLAN.md
+playwright-report
+test-results
+verify-report
+*.log
+
+# Credentials, dumps and agent scratch never belong in an image. CI builds from a clean checkout;
+# these keep an untracked file out of a fallback build on a host checkout. infra/compose/
+# check-image.sh fails the publish if one still gets in.
 **/.env
 **/.env.*
-**/*.env
 !**/.env.example
+!**/.env.*.example
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/id_rsa*
+**/id_ecdsa*
+**/id_ed25519*
+**/*.csv
+**/*.dump
+**/*.sqlite
+.context
+.claude
+.deepsec
+.tmp
+.playwright-cli
+.deploy.lock
+.last-deployed-revision

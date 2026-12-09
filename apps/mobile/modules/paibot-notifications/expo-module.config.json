@@ -1,0 +1,10 @@
+{
+  "platforms": ["android", "apple"],
+  "android": {
+    "modules": ["com.paibot.notifications.PaiBotNotificationsModule"]
+  },
+  "apple": {
+    "modules": ["PaiBotNotificationsModule"],
+    "appDelegateSubscribers": ["PaiBotCallsSubscriber"]
+  }
+}

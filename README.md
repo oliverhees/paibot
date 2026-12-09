@@ -1,356 +1,378 @@
-<!--
-PaiBot – Startseite des Projekts: was PaiBot ist, Status, Schnellstart und Lizenz.
+# PaiBot
 
-Autor:     Oliver Hees
-Website:   https://paibot.de
-Copyright: 2026 Oliver Hees. Alle Urheberrechte liegen beim Autor.
-Lizenz:    PaiBot Fair-Code-Lizenz 1.1 – siehe Datei LICENSE im Projektstamm
-Seit:      2026-11-07
--->
+[English](./README.md) | [简体中文](./README.zh-CN.md) | [日本語](./README.ja.md)
 
-<p align="center">
-  <img src="docs/assets/banner.png" alt="PaiBot – dein persönliches KI-Team" width="100%">
-</p>
+[![GitHub stars](https://img.shields.io/github/stars/oliverhees/paibot?labelColor=black&style=for-the-badge&color=2563EB)](https://github.com/oliverhees/paibot/stargazers)
 
-<p align="center">
-  <a href="https://github.com/oliverhees/paibot/actions/workflows/ci.yml"><img src="https://github.com/oliverhees/paibot/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/badge/Lizenz-Fair--Code%20(eine%20Person)-ff6b1a" alt="Lizenz: Fair-Code, für eine Person">
-  <img src="https://img.shields.io/badge/Status-Build%20in%20Public-2b2d31" alt="Status: Build in Public">
-  <img src="https://img.shields.io/badge/Made%20in-EU%20%F0%9F%87%AA%F0%9F%87%BA-003399" alt="Made in EU">
-  <img src="https://img.shields.io/badge/Sprache-Deutsch%20%7C%20English-555" alt="Deutsch und Englisch">
-</p>
+![Pai's chat with tool activity and a message to another bot](./docs/assets/screenshots/en/groups-messaged.webp)
 
-<p align="center">
-  <b>Dein persönliches KI-Team – auf deinem Server oder Rechner, mit dem Anbieter deiner Wahl und zuschaltbarer Datenschleuse.</b><br>
-  Der Code ist öffentlich. Und du entscheidest mit, was als Nächstes kommt.
-</p>
+PaiBot is your personal AI team that you host yourself. It is open source under the Apache License 2.0.
 
-<p align="center">
-  <b>Entwickelt von <a href="https://hr-codelabs.de">HR CodeLabs</a></b><br>
-  Du willst so etwas für dein Unternehmen? <a href="https://hr-codelabs.de">HR CodeLabs</a> baut Projekte im Auftrag: KI-Integration für Selbstständige und KMU.
-</p>
+PaiBot is developed by HR CodeLabs ([hr-codelabs.de](https://hr-codelabs.de)).
 
----
+Give each AI bot a job. Each one has its own memory, routines, apps, and computer. Run it on your
+own machine, with the model you choose.
 
-## So sieht PaiBot aus
+Use it on the [desktop](https://paibot.de/download/).
 
-<p align="center">
-  <img src="docs/assets/screenshots/chat-beleg.png" alt="PaiBot am Rechner: links die Navigation mit dem Bot Pai und seinen Unterhaltungen, in der Mitte eine Antwort mit dem Entwurf einer Absage, rechts die Arbeitsfläche mit dem Beleg zu dieser Antwort" width="76%">
-  <img src="docs/assets/screenshots/chat-handy-beleg.png" alt="PaiBot auf dem Handy: eine Unterhaltung, von unten ist der Beleg zur Antwort als Blatt geöffnet" width="21%">
-</p>
+Learn more at [paibot.de](https://paibot.de).
 
-<p align="center">
-  <sub><b>Vorschau, im Bau:</b> aufgenommen aus der laufenden App mit Beispiel-Daten (Bot „Pai“, erfundene Unterhaltungen, Test-Anbieter). Eine veröffentlichte Version gibt es noch nicht (siehe <a href="#stand">Stand</a>).</sub>
-</p>
+## Features
 
-<p align="center">
-  <img src="docs/assets/screenshots/belege-kette-geprueft.png" alt="Die Seite „Belege“: ganze Kette im Browser geprüft, „Vertrauenswürdig“, darunter die Liste der Belege mit Zeit, Kennung, Aktion, Ergebnis und Prüfung" width="49%">
-  <img src="docs/assets/screenshots/datenschleuse-letzte-anfrage.png" alt="Die Seite „Datenschleuse“: Zustand „bereit“, die letzte Anfrage ging maskiert an das Modell, und ein Beispiel mit erfundenen Daten" width="49%">
-</p>
+- Routines
+- Memory
+- Computer and browser use
+- Private or shared team computers
+- Sandboxes in Docker, the cloud, or on your own machine
+- Group chats
+- Delegation and subagents
+- Builds dashboards and docs you can share by link
+- Voice chat and calls
+- Any model, with your own keys
+- Thousands of app integrations, plus MCP
 
-<p align="center">
-  <sub><b>Vorschau, im Bau:</b> Belege prüfen und die Datenschleuse (in der Doku-Umgebung mit einer Attrappe der Datenschleuse aufgenommen). Alle Schritte mit Bildern stehen in der <a href="docs/README.md">Doku</a>.</sub>
-</p>
+<table>
+<tr>
+<td width="50%" valign="top">
 
-<details>
-<summary><b>Weitere Bilder: helles Design und Einrichtung</b></summary>
+### Every bot gets a computer
 
-<p align="center">
-  <img src="docs/assets/screenshots/app-hell.png" alt="PaiBot am Rechner im hellen Design mit einer Beispiel-Unterhaltung" width="76%">
-  <img src="docs/assets/screenshots/app-handy-hell.png" alt="PaiBot auf dem Handy im hellen Design" width="21%">
-</p>
+A browser, terminal, files, and a full desktop. Watch it work, take control to sign in, and hand it back.
 
-<p align="center">
-  <img src="docs/assets/screenshots/einrichtung-code.png" alt="Die Einrichtung von PaiBot: Pai begrüßt dich, rechts das Feld für den Einrichtungs-Code aus dem Log" width="76%">
-  <img src="docs/assets/screenshots/einrichtung-code-handy.png" alt="Die Einrichtung auf dem Handy" width="21%">
-</p>
+<img src="./docs/assets/screenshots/en/computer-preview.webp" alt="A bot's panel with its computer beside the chat" width="100%">
 
-</details>
+</td>
+<td width="50%" valign="top">
 
-Alle Bilder entstehen per Skript aus der App, nicht von Hand (`pnpm doku:app -- pnpm doku:screenshots`, siehe [Doku](docs/README.md#screenshots)).
+### Bots that work together
 
-## Inhalt
+Put bots in a group and @mention them. They split the work, check each other, and report back.
 
-- [So sieht PaiBot aus](#so-sieht-paibot-aus)
-- [Was ist PaiBot?](#was-ist-paibot)
-- [Warum PaiBot?](#warum-paibot)
-- [Funktionen](#funktionen)
-- [So funktioniert es](#so-funktioniert-es)
-- [Stand](#stand)
-- [Bevor du echte Daten einträgst](#bevor-du-echte-daten-einträgst)
-- [Roadmap](#roadmap)
-- [Schnellstart](#schnellstart)
-- [Projektaufbau](#projektaufbau)
-- [Lizenz: Fair-Code, für eine Person](#lizenz-fair-code-für-eine-person)
-- [FAQ](#faq)
-- [Mitmachen und Community](#mitmachen-und-community)
-- [Wer steckt dahinter](#wer-steckt-dahinter)
+<img src="./docs/assets/screenshots/en/groups-settings.webp" alt="A group chat with two bots and its group settings" width="100%">
 
-## Was ist PaiBot?
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
 
-**PaiBot** (Personal AI Bot) ist ein persönlicher KI-Agent für eine Person. Heute chattest du mit deinem Bot, und jede seiner Aktionen läuft durch ein Tor mit festen Regeln und bekommt einen Beleg. Das Ziel ist mehr als ein einzelner Chatbot: ein ganzes Team aus Bots mit eigenen Rollen, die miteinander reden, sich Aufgaben übergeben, selbst im Browser surfen und für dich in deinen Apps arbeiten (geplant, siehe [Roadmap](#roadmap)).
+### Routines
 
-PaiBot läuft **bei dir** auf deinem eigenen Server (mit Docker Compose, auch auf dem eigenen Rechner), verbindet sich mit dem **Anbieter deiner Wahl** (Mistral AI über dessen EU-Endpunkt, EUrouter mit deinen Routing-Regeln oder ein eigener bzw. lokaler Dienst) und zeigt an jeder Antwort, wer laut Anbieter geantwortet hat; dazu eine zuschaltbare **Datenschleuse** ersetzt persönliche Daten durch Platzhalter, bevor sie eine KI erreichen.
+Run a bot on a schedule, from an email, or from a webhook, and see every run.
 
-<p align="center">
-  <img src="docs/assets/idee.jpg" alt="Die Idee: Problem, Lösung, Bauplan" width="90%">
-</p>
+<img src="./docs/assets/screenshots/en/routines-run-history.webp" alt="An active weekday routine beside the bot's chat" width="100%">
 
-## Warum PaiBot?
+</td>
+<td width="50%" valign="top">
 
-Die neuesten KI-Agenten kommen oft gar nicht oder nur eingeschränkt nach Europa, laufen in fremden Clouds oder bekommen weitreichende Rechte auf deinem System. PaiBot geht einen anderen Weg:
+### Pages
 
-|                  | PaiBot                                                                                                                                                                                                            |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Wo läuft es?** | auf deinem eigenen Server oder lokal auf deinem Rechner                                                                                                                                                           |
-| **Welche KI?**   | Mistral AI (EU-Endpunkt laut Mistral), EUrouter mit deinen Routing-Regeln oder ein eigener, OpenAI-kompatibler Anbieter (auch auf dem eigenen Rechner); an jeder Antwort steht, wer laut Anbieter geantwortet hat |
-| **Deine Daten**  | zuschaltbare Datenschleuse: Namen, E-Mails, IBANs werden vor dem Modell maskiert und in der Antwort zurückgetauscht                                                                                               |
-| **Rechte**       | jede Aktion läuft durch ein Tor mit festen Regeln ohne KI und bekommt einen Beleg; Werkzeuge mit eigenen Rechten je Bot sind geplant                                                                              |
-| **Kontrolle**    | Belege zu jeder Aktion, im Browser prüfbar; eine Freigabe vor Aktionen, die etwas nach außen schicken, ist geplant                                                                                                |
-| **Transparenz**  | Code öffentlich einsehbar, jeder Ausbaustand als nachbaubare Grundlage                                                                                                                                            |
+Bots build live dashboards and documents you can open full screen, share, and ask about.
 
-## Funktionen
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
 
-|     | Funktion                                                       | Status                                                                                                                                                                                     |
-| --- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 🖥️  | Läuft auf eigenem Server (Docker Compose, Coolify)             | vorhanden, siehe [`docs/installation.md`](docs/installation.md); ein veröffentlichtes Image gibt es noch nicht                                                                             |
-| 💬  | Chat mit deinem Bot, vorläufiger Text beim Schreiben, Stopp    | vorhanden ([Chat](docs/funktion-chat.md)); Anhänge, Spracheingabe, Merken und Web-Zugriff geplant                                                                                          |
-| 📚  | Pai schlägt in der Doku seiner Version nach, mit Quellen       | vorhanden als erstes Werkzeug ([Chat](docs/funktion-chat.md#so-benutzt-du-es)); es liest nur die mitgelieferte Doku, weitere Werkzeuge geplant                                             |
-| 🧾  | Tor und Belege: feste Regeln ohne KI, Beleg zu jeder Aktion    | vorhanden ([Belege](docs/funktion-belege.md), [Das Tor](docs/funktion-tor.md))                                                                                                             |
-| 🛡️  | Datenschleuse für persönliche Daten, zuschaltbar               | vorhanden als zuschaltbarer Dienst, Schalter je Unterhaltung ([Datenschleuse](docs/funktion-datenschleuse.md)); Standard: aus                                                              |
-| 🤖  | Dein Bot mit Name, Anweisung und Aussehen                      | vorhanden ([Bot](docs/funktion-bot.md)); weitere Bots mit eigener Aufgabe ebenfalls ([Bots und Teams](docs/funktion-bots-und-teams.md)); Anweisung je weiterem Bot und Gedächtnis: geplant |
-| 🔌  | Apps per MCP verbinden, Freigabe vor jeder schreibenden Aktion | geplant                                                                                                                                                                                    |
-| 🌐  | Browser-Agent: der Bot surft selbst, du schaust live zu        | geplant                                                                                                                                                                                    |
-| 🤝  | Bots im Team: Delegieren, Übergeben, Chief of Staff            | Bots in Teams ordnen mit Leitung vorhanden ([Bots und Teams](docs/funktion-bots-und-teams.md)); Delegieren, Übergeben und Chief of Staff geplant                                           |
-| ⏰  | Routinen, die im Hintergrund laufen                            | geplant                                                                                                                                                                                    |
-| 📱  | App fürs Handy (PWA) mit Push, Deutsch und Englisch            | Oberfläche fürs Handy und „Als Web-App installieren“ vorhanden; Push und Englisch geplant                                                                                                  |
-| 💻  | Modell auf deinem eigenen Rechner oder in deinem Netz          | vorhanden als eigener Anbieter mit Ort „lokal“ ([Anbieter und Modelle](docs/funktion-anbieter-und-modelle.md)); eine mitgelieferte lokale KI: geplant                                      |
+### Connected apps
 
-## So funktioniert es
+Gmail, Slack, GitHub, Notion, Linear and thousands more, plus your own MCP servers and OpenAPI tools.
 
-```mermaid
-flowchart LR
-    U["📱 Du – PWA im Browser oder auf dem Handy"] --> W["PaiBot<br/>Next.js + Agenten"]
-    W --> DB[("Postgres")]
-    W --> J["Hintergrund-Jobs"]
-    W -.->|"geplant"| B["Browser-Dienst"]
-    W -->|"Schleuse an"| S["🛡️ Datenschleuse<br/>maskiert persönliche Daten"]
-    W -.->|"Schleuse aus"| M
-    S --> M["🇪🇺 KI-Modelle<br/>EUrouter oder eigener Anbieter"]
+<img src="./docs/assets/screenshots/en/integrations-apps.webp" alt="The integrations catalog" width="100%">
+
+</td>
+<td width="50%" valign="top">
+
+### On every device
+
+Web, desktop, iPhone, iPad, and Android, all talking to the same server.
+
+</td>
+</tr>
+</table>
+
+## Quick start (published images)
+
+You need Docker Engine, the Compose plugin, curl, and OpenSSL. No clone or Node install. On Linux,
+the installer installs Docker for you when run as root.
+
+```bash
+mkdir -p paibot && cd paibot &&
+curl -fsSLO https://raw.githubusercontent.com/oliverhees/paibot/main/infra/compose/install-images.sh &&
+bash install-images.sh
 ```
 
-Mit eingeschalteter Datenschleuse sieht das Modell zum Beispiel nur `<PERSON_0>` statt „Max Mustermann“. Die Antwort enthält trotzdem wieder den echten Namen.
+The installer downloads the Compose files, creates `.env` with random secrets, and starts PaiBot.
+It preserves an existing `.env` when rerun.
 
-## Stand
+Open [http://127.0.0.1:5173](http://127.0.0.1:5173), create an account, and connect a model.
+Local Docker computers are on by default. Optional remote providers: `e2b`, `novita`, `daytona`, `createos`, `boat`, `boxd`, `instabox`, `digitalocean`, or `railway`
+with the matching API key.
 
-> 🚧 **PaiBot ist im Bau.** Die Basisversion lässt sich schon einrichten und benutzen: Einrichtung und Anmeldung, Chat mit deinem Bot, Belege und Regeln, Modell und Anbieter, Datenschleuse, Bot sowie Einstellungen und Info. Eine veröffentlichte Version (Release mit fertigem Image) gibt es noch nicht; installiert wird aus dem Quellcode.
->
-> **Die erste Version ist zum Ausprobieren gedacht.** Diese Fassung hat noch **keinen Notfall-Zugang**: Ein vergessenes Passwort lässt sich nicht zurücksetzen, dann bleibt nur eine neue Installation (mit neuen, leeren Daten). Es gibt noch **keinen zweiten Faktor** beim Anmelden und **keine erneute Bestätigung heikler Aktionen**. Bevor du ihr echte Daten anvertraust, lies [Bevor du echte Daten einträgst](#bevor-du-echte-daten-einträgst).
+New installs default to `latest` (stable releases, `linux/amd64` + `linux/arm64`). A stable
+release must exist; setup does not fall back to main builds. Details and tags:
+[self-hosting guide](./docs/self-host.md#published-images-no-checkout).
 
-| Was                                                                                                                                                             | Stand                  |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
-| Server-Grundlage mit Docker Compose und Datenbank ([Installation](docs/installation.md))                                                                        | ✅ fertig und getestet |
-| Getrennte Datenbank-Rollen und gehärtetes Docker Compose                                                                                                        | ✅ fertig und getestet |
-| [Einrichtung und Anmeldung](docs/funktion-einrichtung-und-zugang.md) mit Schutz vor zu vielen Versuchen                                                         | ✅ fertig und getestet |
-| [Chat](docs/funktion-chat.md): Antwort live, Stopp, neu erzeugen, Suche, als Datei sichern, Belege                                                              | ✅ fertig und getestet |
-| Das [Tor](docs/funktion-tor.md): jede Aktion läuft durch feste Regeln ohne KI                                                                                   | ✅ fertig und getestet |
-| [Belege](docs/funktion-belege.md): Protokoll mit Prüfer im Browser und mit `pnpm belege:pruefen`, Export                                                        | ✅ fertig und getestet |
-| [Modell und Anbieter](docs/funktion-anbieter-und-modelle.md): Auswahl (EUrouter mit Routing-Regeln, Mistral AI), Herkunft je Antwort, Ausgangs-Liste            | ✅ fertig und getestet |
-| [Bot](docs/funktion-bot.md): Name, Anweisung, Aussehen                                                                                                          | ✅ fertig und getestet |
-| [Datenschleuse](docs/funktion-datenschleuse.md) als zuschaltbarer Dienst (Standard: aus)                                                                        | ✅ fertig und getestet |
-| [Einstellungen und Info](docs/funktion-einstellungen.md): Passwort, Sitzungen, Grenzen                                                                          | ✅ fertig und getestet |
-| Verschlüsselung der gespeicherten Schlüssel ([Sicherheit](docs/sicherheit.md))                                                                                  | ✅ fertig und getestet |
-| [Sicherung und Wiederherstellung](docs/sicherung.md): ein Befehl je Richtung, mit Prüfung danach                                                                | ✅ fertig und getestet |
-| Doku mit Bildern aus der laufenden App und [Entwickler-Doku](docs/entwickler/README.md) je Funktion                                                             | ✅ fertig              |
-| Oberfläche am Rechner und am Handy, helles und dunkles Design                                                                                                   | ✅ fertig und getestet |
-| Release zum Installieren (fertiges Image)                                                                                                                       | 🔨 im Bau              |
-| [Eigener Anbieter](docs/funktion-anbieter-und-modelle.md) in der Oberfläche, auch auf deinem Rechner                                                            | ✅ fertig und getestet |
-| [Not-Aus als Schalter](docs/funktion-tor.md#not-aus-alle-bots-anhalten): alle Bots anhalten, mit Passwort fortsetzen                                            | ✅ fertig und getestet |
-| [Selbsttest](docs/funktion-selbsttest.md): Ist meine Installation richtig eingestellt?                                                                          | ✅ fertig und getestet |
-| [Bekannte Geräte](docs/funktion-einstellungen.md) und Hinweis bei Anmeldung von einem neuen Gerät                                                               | ✅ fertig und getestet |
-| [Startbereich](docs/funktion-chat.md#so-benutzt-du-es) einer leeren Unterhaltung in drei Fassungen, wählbar unter [Darstellung](docs/funktion-einstellungen.md) | ✅ fertig und getestet |
-| Lebendiger Avatar im Chat: zeigt mit dem Gesicht, ob dein Bot zuhört, nachdenkt, schreibt oder angehalten ist ([Chat](docs/funktion-chat.md))                   | ✅ fertig und getestet |
-| „Zugang abriegeln“ (alle Geräte auf einen Schlag sperren)                                                                                                       | 🗓️ geplant             |
-| Zweiter Faktor beim Anmelden                                                                                                                                    | 🗓️ geplant             |
-| Notfall-Zugang                                                                                                                                                  | 🗓️ geplant             |
-| Erneute Bestätigung heikler Aktionen                                                                                                                            | 🗓️ geplant             |
-| Apps anbinden per MCP                                                                                                                                           | 🗓️ geplant danach      |
-| Bots im Team                                                                                                                                                    | 🗓️ geplant danach      |
+On restricted networks, override the installer download base (`PAIBOT_DOWNLOAD_BASE`), skip
+existing Compose files (`--local` / `PAIBOT_DOWNLOAD_SKIP_EXISTING`), or mirror the bootstrap
+script URL — see
+[Restricted networks / mirror downloads](./docs/self-host.md#restricted-networks--mirror-downloads).
 
-- 🛠️ **Was gerade gebaut wird:** jede Aufgabe ist ein Issue, sortiert nach [Meilensteinen](https://github.com/oliverhees/paibot/milestones).
-- 📖 **Wie es funktioniert:** die [Doku](docs/README.md) beschreibt jede fertige Funktion Schritt für Schritt mit Bildern.
+## Run on a server
 
-## Bevor du echte Daten einträgst
+Bots stay on when the backend runs on a server. Use the same installer on a VPS with 2 vCPUs and
+4 GB of RAM, then connect from the desktop app, the mobile app, or a browser.
 
-Diese Version ist zum Ausprobieren gedacht. Nutze sie mit Beispiel-Daten und einem Anbieter-Schlüssel mit niedrigem Ausgabe-Limit, noch nicht für vertrauliche Unterhaltungen oder wichtige Schlüssel.
+```bash
+bash install-images.sh --prepare-only
+# edit .env: SANDBOX_PROVIDER=boat (or e2b / daytona / createos) with its API key, PAIBOT_HOST=your.domain
+bash install-images.sh
+```
 
-- **Anmeldung:** Ein zweiter Faktor, ein Notfall-Zugang ohne Passwort und eine erneute Bestätigung für heikle Einstellungen fehlen noch; sie sind für die nächste Version geplant. Ein vergessenes Passwort lässt sich nicht zurücksetzen: Dann bleibt nur eine neue Installation mit leeren Daten. Bis dahin schützt dich vor allem ein langes, zufälliges Passwort aus einem Passwort-Manager, das du sicher aufbewahrst.
-- **Erreichbarkeit:** Betreibe PaiBot nur hinter einem Proxy mit HTTPS (zum Beispiel Coolify) und gib den Port der App nicht direkt frei. Am besten erreichst du PaiBot nur über dein eigenes Netz oder einen Tunnel.
-- **Geräte:** Melde dich nur auf deinen eigenen Geräten an. Unter Einstellungen → Zugang siehst du alle Geräte und kannst jedes einzeln entfernen.
-- **Sicherungen:** Spiel nur Sicherungen zurück, die du selbst angelegt hast. Sicherungen sind nicht verschlüsselt und enthalten deine Unterhaltungen lesbar ([Sicherung](docs/sicherung.md)).
-- **Coolify:** Lass die Geheimnisse (`PAIBOT_SECRET`, die Passwörter der Datenbank, die Schlüssel der Datenschleuse) nicht zur Bauzeit zu; wie du das prüfst, steht in [PaiBot mit Coolify betreiben](docs/deploy-coolify.md#geheimnisse-nicht-im-image-so-prüfst-du-es). Sobald es ein fertiges Image von PaiBot gibt, nimm das statt des Baus auf dem Server.
-- **Mehr dazu:** Was PaiBot schützt und was nicht, steht in [Sicherheit](docs/sicherheit.md). Sicherheitslücken bitte nicht öffentlich melden, sondern wie in [SECURITY.md](SECURITY.md) beschrieben.
+Put HTTPS in front of port 5173; [docs/self-host-production.md](./docs/self-host-production.md#public-single-vm-deployment)
+covers the Caddy setup and host hardening. In the desktop app choose **Existing instance** and enter
+the `https://` address.
 
-## Roadmap
+## Local development (source checkout)
 
-PaiBot wird laufend gebaut. Den Stand zeigen die [Issues und Meilensteine](https://github.com/oliverhees/paibot/milestones) dieses Repos und der [Bauplan](https://paibot.de/bauplan). Termine gibt es nicht.
-
-**Fertig** (mit Anleitung in der [Doku](docs/README.md)):
-
-- [Einrichtung und Zugang](docs/funktion-einrichtung-und-zugang.md)
-- [Chat](docs/funktion-chat.md), mit dem ersten Werkzeug: [Pai schlägt in der Doku nach](docs/funktion-chat.md#so-benutzt-du-es)
-- [Bot](docs/funktion-bot.md)
-- [Anbieter und Modelle](docs/funktion-anbieter-und-modelle.md)
-- [Datenschleuse](docs/funktion-datenschleuse.md) (zuschaltbar)
-- [Belege](docs/funktion-belege.md)
-- [Das Tor und die Regeln](docs/funktion-tor.md)
-- [Einstellungen und Info](docs/funktion-einstellungen.md)
-- [Selbsttest](docs/funktion-selbsttest.md)
-
-**Im Bau** (noch nicht nutzbar):
-
-- Teamchat: Es gibt erst Bausteine der Oberfläche und Regeln, noch keine Funktion in der App ([Teamchat](docs/entwickler/teamchat.md)).
-
-**Geplant:**
-
-- Apps anbinden über MCP
-- Bots im Team
-- Zweiter Faktor und Notfall-Zugang
-- „Pai lernt dazu“
-- Automationen
-- Desktop-App als Begleit-App
-- Browser-Agent
-
-**Mitentscheiden:** Auf [paibot.de/mitentscheiden](https://paibot.de/mitentscheiden) schlägst du Funktionen vor und stimmst für Vorschläge anderer. Dafür brauchst du eine bestätigte E-Mail-Adresse; neue Vorschläge erscheinen nach Freigabe. Je mehr Stimmen ein Vorschlag hat, desto eher kommt er dran.
-
-## Schnellstart
-
-> PaiBot ist im Bau. Zum Ausprobieren mit Datenbank, Einrichtung und Chat: [Installation mit Docker Compose](docs/installation.md). Der Schnellstart unten ist für die Entwicklung.
-
-**Voraussetzungen:** Node.js 26 und pnpm 10 Node 26 bringt corepack nicht mehr mit. pnpm 10.28.0 bekommst du zum Beispiel so (selbst ausprobiert mit Node v26.13.1; geprüft wird dabei nur die Prüfsumme der npm-Registry, nicht die sha512 aus `packageManager`): `npm install --prefix ~/.pnpm-10.28.0 pnpm@10.28.0 --ignore-scripts` und dann `~/.pnpm-10.28.0/node_modules/.bin` in den `PATH` aufnehmen.
+You need Node.js 24.15.0 or newer in the 24.x line, or Node.js 26+; pnpm 12;
+and Docker. Node.js 25.x is not supported.
 
 ```bash
 git clone https://github.com/oliverhees/paibot.git
 cd paibot
+cp .env.example .env
+```
+
+Set `POSTGRES_PASSWORD` and `POSTGRES_APP_PASSWORD` to two values from `openssl rand -hex 16`,
+then put them in `DATABASE_MIGRATION_URL` and `DATABASE_URL`. The app connects as its own
+`paibot_app` login, which row-level security applies to; migrations run as the owner
+([database roles](docs/self-host-configuration.md#database-roles)). Set `BETTER_AUTH_SECRET`, `ENCRYPTION_KEY`, and `SCREEN_PROXY_SECRET` to
+independent long random values. Docker sandboxes also need a dedicated
+`SANDBOX_SUPERVISOR_TOKEN`. You can also set `OPENROUTER_API_KEY`, or connect a supported
+model provider during onboarding.
+
+For host-side development with Docker Desktop, set `SANDBOX_CONTROL_VIA_LOOPBACK=true`
+in `.env`. The supervisor discovers Docker Desktop's user socket automatically;
+`DOCKER_HOST` or `DOCKER_SOCKET` can override it for another Docker runtime.
+
+Managed app catalogs are optional. Set `COMPOSIO_API_KEY` for Composio, or the
+`PIPEDREAM_CLIENT_ID`, `PIPEDREAM_CLIENT_SECRET`, and `PIPEDREAM_PROJECT_ID` trio for Pipedream
+Connect, or `DIGITALOCEAN_ACTION_GATEWAY_TOKEN` for DigitalOcean Action Gateway. Users can add an
+HTTPS MCP server or OpenAPI JSON document from **Integrations** without enabling a managed catalog. Local (stdio) MCP servers are off until you set
+`MCP_STDIO_ENABLED=true` and list their commands in `MCP_STDIO_ALLOWED_COMMANDS`; see
+[Tools and integrations](./docs/self-host-integrations.md). Connector credentials are encrypted on the server and are never
+returned by the API.
+
+Paid data services (map places, search results, work emails, profiles, SEO data) are optional too.
+Set `PAID_SERVICES_PROVIDER=treg` and `PAID_SERVICES_API_KEY` to an org-scoped
+[Treg](https://treg.to) token, and bots can find and call them on the deployment's account. When
+model credits are on, each call is charged to the organization's credits at the provider's cost
+plus 20%.
+
+```bash
 pnpm install
-pnpm dev          # startet PaiBot auf http://localhost:3000
+pnpm sandbox:build
+pnpm dev
 ```
 
-| Befehl                | Zweck                              |
-| --------------------- | ---------------------------------- |
-| `pnpm dev`            | PaiBot lokal starten               |
-| `pnpm build`          | alles bauen                        |
-| `pnpm test`           | Tests ausführen                    |
-| `pnpm lint`           | Lint und Format prüfen (Biome)     |
-| `pnpm typecheck`      | Typen prüfen                       |
-| `pnpm licenses:check` | Lizenzen der Abhängigkeiten prüfen |
+`pnpm dev` uses the Postgres in `DATABASE_URL` when it accepts a connection. Otherwise it starts a
+local `paibot-dev-postgres` container with Docker, and every checkout reuses that one. Without
+Docker, it runs a local Postgres cluster with your installed Postgres (on `PATH` or from Homebrew)
+instead, also shared by every checkout. It applies
+migrations and generates the Prisma client before starting. A branch that adds migrations main
+doesn't have gets its own database on the same server, copied from the shared one when possible,
+so unmerged schema changes stay out of it. When the default ports are taken, for example by
+another git worktree, it moves to the next free block and prints the URL. Set `WEB_PORT` and
+`API_PORT` to choose ports yourself.
 
-## Projektaufbau
+To try a checkout from your phone or another computer, install [Tailscale](https://tailscale.com)
+on each device and set `PAIBOT_DEV_TAILNET=1` in `.env`. `pnpm dev` then serves the web app over
+HTTPS at `https://<machine>.<tailnet>.ts.net:<web port>`, reachable only from devices on your
+tailnet, and stops serving it when you quit. Sign in at that URL on every device, including the
+one running it. The first run may ask you to turn on HTTPS certificates for your tailnet.
 
+To keep keys in a secrets manager instead of `.env`, set `PAIBOT_DEV_RUN_WITH` to the command
+that runs another with your secrets added, for example `op run --env-file=dev.env --` or
+`infisical run --env=dev --projectId=<project> --`. `pnpm dev` then starts inside it, and the
+values it adds win over `.env`.
+
+To run Postgres from the Compose file instead, start it with the `postgres-host` overlay, which
+publishes loopback `127.0.0.1:5433`, and point `DATABASE_URL` and `DATABASE_MIGRATION_URL` at it:
+
+```bash
+docker compose --env-file .env \
+  -f infra/compose/docker-compose.yml \
+  -f infra/compose/docker-compose.postgres-host.yml \
+  up postgres -d
 ```
-apps/web/          PaiBot-App (Next.js: Oberfläche, API)
-packages/shared/   gemeinsame Typen, Texte und Konstanten
-packages/db/       Datenbank: Schema, Migrationen, Zugriff
-packages/gate/     das Tor: feste Regelprüfung für jede Aktion
-packages/receipts/ Beleg-Protokoll: verketten, signieren, prüfen, exportieren
-packages/crypto/   Verschlüsselung, Passwörter, Tokens, Signaturen
-packages/llm/      Anbieter und Modelle, Ausgangs-Liste, Anbindung der Datenschleuse
-packages/agents/   KI-Laufzeit (Motor) für die Bots
-packages/jobs/     Warteschlange für Läufe im Hintergrund
-packages/ui/       Design und Bausteine der Oberfläche
-packages/mcp/      App-Anbindungen per MCP (geplant)
-services/browser/  Browser-Dienst (Python)
-deploy/            Docker Compose und Coolify
-docs/              Dokumentation
+
+Use a URI-safe `POSTGRES_PASSWORD` (`openssl rand -hex 16`). An existing `pgdata` volume keeps the
+user, password, and database from first init, so keep those values in `.env`, or change them in
+place with `ALTER ROLE` / rename. Recreate the volume only after a backup (or when the data is
+disposable); `docker compose down -v` deletes all Postgres state.
+
+Open the printed URL ([http://127.0.0.1:5173](http://127.0.0.1:5173) by default), create an account, connect a model, and create
+your first bot.
+
+For deployment, provider selection, backups, and upgrades, see the
+[self-hosting guide](./docs/self-host.md), [production deployment](./docs/self-host-production.md),
+[backup and restore](./docs/self-host-backups.md), and [upgrading](./docs/self-host-upgrading.md).
+
+To use CreateOS, set `SANDBOX_PROVIDER=createos` and `CREATEOS_SANDBOX_API_KEY`.
+Optional `CREATEOS_SANDBOX_BASE_URL`, `CREATEOS_SANDBOX_SHAPE`, and
+`CREATEOS_SANDBOX_ROOTFS` default to `https://api.sb.createos.sh`, `s-2vcpu-2gb`,
+and `desktop:1`.
+
+To use Railway computers, set `SANDBOX_PROVIDER=railway`, `RAILWAY_API_TOKEN`
+and `RAILWAY_ENVIRONMENT_ID` on the API and worker. Choose the sandbox environment
+explicitly; Railway's automatic environment ID identifies the hosted app's environment.
+Use the narrowest Railway API token that works: prefer a project token if sufficient
+for sandbox operations and supported by the client's authentication. This provider
+currently uses bearer authentication, so use a team/workspace token rather than a
+personal account token.
+The live screen and desktop require `PRIVATE` networking so Railway's public domain
+can serve the screen. Computers use this mode and can reach other services in the
+same Railway project/environment, as well as the public internet. We recommend a
+dedicated Railway project (or at least a separate environment) for sandboxes,
+separate from the app and database. Recreate existing `ISOLATED` computers before use.
+The desktop is installed on first start. Stopping a computer saves its portable
+home and destroys the sandbox; the next start restores that home in a new sandbox.
+Railway sandbox usage is metered.
+New computers start in Railway's default region. Set `RAILWAY_SANDBOX_REGION` (for example
+`asia-southeast1-eqsg3a`) to keep them near the API; a running computer moves on its next start.
+Workspace exports reject files above 64 MiB without truncating them. Set `RAILWAY_MAX_WORKSPACE_FILE_BYTES` to change this limit.
+
+## Desktop and mobile
+
+The Electron and Expo apps are clients of the same PaiBot API used by the web app.
+
+PaiBot Exact, a client built with [Exact](https://github.com/expo/exact), is in **alpha** for macOS,
+iOS and web.
+See [macOS alpha packaging](./apps/exact/README.md#build-a-macos-alpha-download) or
+[run the Exact client from source](./apps/exact/README.md#run-the-macos-alpha).
+
+With the development stack running, launch Electron with:
+
+```bash
+pnpm --filter @paibot/desktop dev
 ```
 
-## Lizenz: Fair-Code, für eine Person
+On first run the desktop app asks whether to run PaiBot on this computer or connect to an existing
+server. **This computer** can run without Docker on Apple silicon Macs with macOS 26 or later
+when the build includes a server bundle. Fresh setups use this path: the app downloads the server
+and computer runtime as needed. Existing Docker setups are offered a move while Docker is running;
+choosing **Keep Docker** leaves them on Docker.
 
-PaiBot ist **Fair-Code** („Source Available“), nicht Open Source. Es gilt die PaiBot Fair-Code-Lizenz, Version 1.1. Kurz gesagt:
+Other builds and platforms use Docker Compose to install and start the published images (the same
+files as `infra/compose/install-images.sh`) under the app's data directory. This path needs Docker
+Desktop, OrbStack, or Docker Engine. Without one, setup offers the Docker Desktop download, opens
+an installed Docker app that is not running, and continues on its own once Docker answers. Installed
+builds pin the image tag to their own version; unpackaged builds pull `edge`. Developers running
+`pnpm dev` should pick **Existing instance** with `http://127.0.0.1:5173` instead. Public servers
+must use HTTPS; HTTP is accepted only for loopback and private LAN addresses (not link-local). The
+app verifies PaiBot's health endpoint before saving, and later launches go straight to that
+instance. The Docker stack keeps running after the app quits; the Docker-free server stops with the app.
+**Quit and Stop Bots** in the application menu stops the managed stack and quits; switching to
+another server also stops it.
 
-**Du darfst**
+On Linux the desktop app ships as an AppImage, which needs FUSE 2 (`libfuse.so.2`). Distributions
+that only include FUSE 3, such as Fedora Silverblue or Ubuntu 24.04, show
+`dlopen(): error loading libfuse.so.2`. Install the FUSE 2 library (`fuse-libs` on Fedora,
+`libfuse2t64` on Ubuntu 24.04, `libfuse2` on older Ubuntu and Debian), or run the AppImage without
+FUSE:
 
-- PaiBot für dich herunterladen, installieren und nutzen: privat **und für deine eigene Arbeit**, auch als Selbstständiger oder Freiberufler
-- als Angestellter für deine eigenen Aufgaben nutzen, solange nicht dein Arbeitgeber PaiBot bereitstellt oder vorgibt
-- den Code für dich anpassen und erweitern
-- ihn kostenlos weitergeben, z. B. als Fork, solange die Lizenz dabei bleibt, der Fork kostenlos bleibt, einen eigenen Namen trägt und „Powered by PaiBot“ mit Verweis auf [paibot.de](https://paibot.de) zeigt
-- Kurse, Bücher, Videos und Beratung dazu machen, die zeigen, wie man PaiBot selbst nutzt
+```bash
+chmod +x PaiBot-*.AppImage
+./PaiBot-*.AppImage --appimage-extract-and-run
+```
 
-**Du darfst nicht**
+The Docker path of **This computer** looks for the `docker` CLI and does not detect Podman. To try another
+Docker-compatible CLI that supports the `compose` commands, set `PAIBOT_DOCKER_BINARY` to its path
+before starting the app.
 
-- PaiBot mit mehreren Personen nutzen – nicht im Team, nicht in einer Firma, auch nicht intern
-- PaiBot oder eine angepasste Fassung verkaufen oder vermieten
-- ihn als gehosteten Dienst für andere anbieten oder gegen Entgelt für andere einrichten, betreiben oder supporten
-- eine angepasste Fassung unter dem Namen „PaiBot“ oder ohne Herkunftshinweis als eigenes Produkt ausgeben
-- Lizenz- und Markenhinweise oder „Powered by PaiBot“ entfernen
+Use **Change PaiBot Server…** in the application menu to reconnect. Closing that window without
+saving returns to the previous instance. For development automation, set `PAIBOT_WEB_URL` to point
+the shell somewhere else without changing the saved instance, or `PAIBOT_FORCE_SETUP=1` to run
+setup again.
 
-> **PaiBot ist für eine Person: für dich und deine eigene Arbeit.** Sobald mehrere Personen damit arbeiten sollen, im Team oder im Unternehmen, brauchst du **PaiBot Enterprise** mit Support (in Vorbereitung). Mehr dazu: [paibot.de/enterprise](https://paibot.de/enterprise).
+## UI language
 
-Rechtlich gilt nur der Text in [`LICENSE`](LICENSE). Wer einen Beitrag einreichen will, findet die [Beitragsvereinbarung](docs/BEITRAGSVEREINBARUNG.md). Bausteine Dritter behalten ihre eigenen Lizenzen, siehe [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+The web (and Electron-hosted) UI supports English, Deutsch, 한국어, Türkçe, हिन्दी,
+Português (Brasil), 简体中文, 繁體中文, Español, Русский, Français, עברית, Nederlands, 日本語, Polski, ไทย, and Tiếng Việt under
+**Settings → Language**. The Expo app ships the same 17 languages under
+**Account → Language**. A device language or
+`EXPO_PUBLIC_DEFAULT_UI_LOCALE` still selects the starting catalog before a saved choice.
+Native Electron setup and menus also support the web UI's languages, following the saved app
+choice or, on first launch, the system language. The marketing homepage (`apps/www`) offers
+15 languages through footer links, including `/zh/` and `/zh-tw/`; other marketing pages remain
+primarily English.
 
-## FAQ
+## Development
 
-<details>
-<summary><b>Ist PaiBot Open Source?</b></summary>
+```text
+apps/       web, api, worker, desktop, mobile, and public website
+packages/   domain, contracts, persistence, adapters, UI, and test tooling
+infra/      local services and computer images
+docs/       architecture, operations, and release guides
+```
 
-Nein. Der Code ist öffentlich einsehbar und für eine Person kostenlos („Fair-Code“), aber die Nutzung mit mehreren Personen, Verkauf sowie bezahlter Betrieb oder Support für andere sind nicht erlaubt.
+Common checks:
 
-</details>
+```bash
+pnpm lint
+pnpm check
+pnpm test
+pnpm test:integration
+pnpm test:e2e
+```
 
-<details>
-<summary><b>Darf ich PaiBot für meine Arbeit nutzen?</b></summary>
+See [CONTRIBUTING.md](./CONTRIBUTING.md) for the development workflow and test matrix.
 
-Ja, wenn du es allein nutzt: als Selbstständiger, als Freiberufler oder für deine eigenen Aufgaben. Nicht erlaubt ist, dass mehrere Personen damit arbeiten oder dass eine Firma PaiBot für ihre Mitarbeiter bereitstellt. Dafür ist PaiBot Enterprise mit Support gedacht (in Vorbereitung): [paibot.de/enterprise](https://paibot.de/enterprise).
+## Documentation
 
-</details>
+Chinese guides cover [self-hosting](./docs/zh-CN/self-host.md), [models](./docs/zh-CN/self-host-models.md),
+[backups](./docs/zh-CN/self-host-backups.md), [upgrading](./docs/zh-CN/self-host-upgrading.md), and
+[restricted networks](./docs/zh-CN/self-host-restricted-network.md).
 
-<details>
-<summary><b>Was unterscheidet PaiBot?</b></summary>
+- [Self-hosting](./docs/self-host.md)
+- [Self-host configuration](./docs/self-host-configuration.md)
+- [Self-host secrets](./docs/self-host-secrets.md)
+- [Sign-in and accounts](./docs/self-host-accounts.md)
+- [Models](./docs/self-host-models.md)
+- [Tools and integrations](./docs/self-host-integrations.md)
+- [Computer providers](./docs/self-host-sandbox-providers.md)
+- [Docker computers](./docs/self-host-docker-computers.md)
+- [Kubernetes / k3s installation](./docs/self-host-kubernetes.md) ([한국어](./docs/ko-KR/self-host-kubernetes.md))
+- [Storage and encryption](./docs/self-host-storage.md)
+- [Production deployment](./docs/self-host-production.md)
+- [Backup and restore](./docs/self-host-backups.md)
+- [Upgrading](./docs/self-host-upgrading.md)
+- [Logs and monitoring](./docs/self-host-observability.md)
+- [Audit log](./docs/self-host-audit-log.md)
+- [Apps and clients](./docs/self-host-clients.md)
+- [Computer runtime and isolation](./docs/computer-runtime.md)
+- [Performance testing](./docs/performance.md)
+- [Bots that manage bots](./docs/fleet-management.md)
 
-PaiBot setzt diese Schwerpunkte: Anbieter mit Sitz oder Endpunkt in Europa zur Auswahl und eine ehrliche Angabe, wer eine Antwort geliefert hat (nur, was der Anbieter selbst meldet), eine Datenschleuse, die persönliche Daten vor dem Modell maskiert, ein Tor mit festen Regeln und ein Beleg für jede Aktion, und jeder Schritt wird auf Deutsch erklärt, damit du verstehst, was dein Agent tut. Ein Modell auf deinem eigenen Rechner trägst du als eigenen Anbieter ein; geplant sind eine mitgelieferte lokale KI und eine eigene Anbindung von Apps per MCP.
+## Stack
 
-</details>
+- TypeScript
+- React 19, Vite, and Tailwind CSS
+- Electron and Expo
+- Hono and oRPC
+- PostgreSQL and Prisma
+- Better Auth
+- Graphile Worker
+- Pi
+- Docker, E2B, Daytona, CreateOS, and Boat
+- Composio, Pipedream Connect, MCP, and OpenAPI integrations
 
-<details>
-<summary><b>Brauche ich einen eigenen Server?</b></summary>
+## Contributing
 
-Heute läuft PaiBot mit Docker Compose auf einem Server (z. B. mit Coolify) oder auf deinem eigenen Rechner. Ein Modell auf deinem eigenen Rechner kannst du in der Oberfläche als eigenen Anbieter eintragen (Ort „lokal“); eine mitgelieferte lokale KI ist geplant.
+Contributions are welcome. Please read [CONTRIBUTING.md](./CONTRIBUTING.md) before opening a pull
+request. For security vulnerabilities, follow [SECURITY.md](./SECURITY.md) instead of filing a public
+issue.
 
-</details>
+PaiBot is licensed under the [Apache License 2.0](./LICENSE).
 
-<details>
-<summary><b>Ist PaiBot damit DSGVO-konform?</b></summary>
-
-PaiBot und die Datenschleuse sind technische Schutzmaßnahmen, keine Rechtsberatung und keine Garantie. Für die rechtliche Bewertung deines Einsatzes bist du selbst verantwortlich.
-
-</details>
-
-<details>
-<summary><b>Wie oft gibt es neue Fortschritte?</b></summary>
-
-Regelmäßig. Gib dem Repo einen Stern ⭐ und schau gelegentlich nach neuen Änderungen, dann bleibst du auf dem Laufenden.
-
-</details>
-
-## Mitmachen und Community
-
-- ⭐ **Gib dem Repo einen Stern**, wenn dir das Projekt gefällt – das hilft enorm.
-- 🗳️ **Entscheide mit:** auf [paibot.de/mitentscheiden](https://paibot.de/mitentscheiden) schlägst du Funktionen vor und stimmst für Vorschläge anderer (bestätigte E-Mail-Adresse nötig). Den Stand siehst du im [Bauplan](https://paibot.de/bauplan), die Anleitungen in der [Doku](docs/README.md).
-- 💬 **Community auf [aiianer.de](https://aiianer.de):** Deep Dives zu einzelnen Themen, gemeinsame Coding-Sessions zum Mitbauen und Hilfe, wenn es hakt.
-- 🐛 **Fehler oder Ideen?** Eröffne ein [Issue](https://github.com/oliverhees/paibot/issues/new/choose).
-- 🛠️ **Selbst beitragen?** Lies zuerst [`CONTRIBUTING.md`](CONTRIBUTING.md) (Beitragsvereinbarung nötig).
-- 🔒 **Sicherheitslücke gefunden?** Bitte nicht öffentlich melden, sondern wie in [`SECURITY.md`](SECURITY.md) beschrieben.
-
-## Wer steckt dahinter
-
-PaiBot wird von [HR CodeLabs](https://hr-codelabs.de) entwickelt. Die Agentur bietet KI-Integration für Selbstständige und KMU und setzt Projekte im Auftrag um.
-
-PaiBot selbst ist für eine Person gedacht. Für Teams gibt es [PaiBot Enterprise](https://paibot.de/enterprise) (in Vorbereitung). Für ein eigenes Projekt: [Projekt anfragen](https://hr-codelabs.de).
-
----
-
-<p align="center">
-  Gebaut in Deutschland von <a href="https://github.com/oliverhees">Oliver Hees</a> · „PaiBot“, Logo und Maskottchen sind Kennzeichen von Oliver Hees.<br>
-  Entwickelt von <a href="https://hr-codelabs.de">HR CodeLabs</a> · Projekte im Auftrag: <a href="https://hr-codelabs.de">hr-codelabs.de</a><br>
-  Für Teams und Firmen: <a href="https://paibot.de/enterprise">PaiBot Enterprise</a> · Community: <a href="https://aiianer.de">aiianer.de</a>
-</p>
+Questions and ideas are welcome in [GitHub issues](https://github.com/oliverhees/paibot/issues).

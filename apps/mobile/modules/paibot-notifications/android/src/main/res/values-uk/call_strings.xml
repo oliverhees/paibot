@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="paibot_call_channel">Виклик</string>
+  <string name="paibot_call_title">Виклик у PaiBot</string>
+  <string name="paibot_call_text">Мікрофон увімкнено</string>
+  <string name="paibot_call_answer">Відповісти</string>
+  <string name="paibot_call_decline">Відхилити</string>
+</resources>

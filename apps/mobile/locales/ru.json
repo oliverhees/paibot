@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "PaiBot использует камеру, чтобы вы могли прикреплять фото к сообщению для бота.",
+    "NSPhotoLibraryUsageDescription": "PaiBot использует медиатеку, чтобы вы могли прикреплять изображения к сообщению для бота.",
+    "NSPhotoLibraryAddUsageDescription": "PaiBot сохраняет в медиатеку фото и видео, которые вы скачиваете из артефактов.",
+    "NSLocalNetworkUsageDescription": "PaiBot подключается к собственному серверу PaiBot в вашей локальной сети.",
+    "NSMicrophoneUsageDescription": "PaiBot использует микрофон для голосовых звонков с вашими ботами.",
+    "NSSpeechRecognitionUsageDescription": "PaiBot превращает вашу речь в сообщения во время голосовых звонков.",
+    "NSFaceIDUsageDescription": "Разрешите PaiBot использовать Face ID."
+  }
+}

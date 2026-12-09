@@ -1,32 +1,37 @@
 {
   "name": "@paibot/db",
-  "version": "0.0.0",
-  "private": true,
-  "description": "Drizzle-Schema, Migrationen und Standard-Regeln",
-  "license": "SEE LICENSE IN ../../LICENSE",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts",
-    "./migrate": "./src/migrate.ts",
-    "./repo": "./src/repo/index.ts",
-    "./testing": "./src/testing.ts"
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate"
-  },
-  "devDependencies": {
-    "@electric-sql/pglite": "^0.5.15",
-    "@types/node": "^26.6.6",
-    "drizzle-kit": "^0.31.11",
-    "typescript": "^7.0.2",
-    "vitest": "^5.1.0"
+    "generate": "node scripts/prisma-without-network.mjs generate",
+    "migrate": "node scripts/prisma-without-network.mjs migrate deploy",
+    "migrate:dev": "node scripts/prisma-without-network.mjs migrate dev",
+    "check": "tsrs --noEmit -p tsconfig.json",
+    "test": "vitest run --root ../.. packages/db/src"
   },
   "dependencies": {
-    "@paibot/shared": "workspace:*",
-    "drizzle-orm": "^0.45.4",
-    "postgres": "^4.1.0"
+    "@paibot/adapter-kit": "workspace:*",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "@paibot/contracts": "workspace:*",
+    "@paibot/core": "workspace:*",
+    "@paibot/logging": "workspace:*",
+    "pg": "8.23.1",
+    "dotenv": "17.4.2",
+    "prisma": "7.10.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/pg": "8.23.1",
+    "typescript": "7.0.2",
+    "vitest": "5.1.0"
   }
 }

@@ -1,19 +1,8 @@
-# PaiBot – Einstellungen der Issue-Auswahl auf GitHub, mit Verweis auf die Community.
-#
-# Autor:     Oliver Hees
-# Website:   https://paibot.de
-# Copyright: 2026 Oliver Hees. Alle Urheberrechte liegen beim Autor.
-# Lizenz:    PaiBot Fair-Code-Lizenz 1.1 – siehe Datei LICENSE im Projektstamm
-# Seit:      2026-11-08
-
-blank_issues_enabled: false
+blank_issues_enabled: true
 contact_links:
-  - name: 💬 Community, Deep Dives und Coding-Sessions
-    url: https://aiianer.de
-    about: Fragen zum Nachbauen, Austausch und gemeinsame Sessions in der Community.
-  - name: 🏢 PaiBot im Team oder im Unternehmen?
-    url: https://paibot.de/enterprise
-    about: PaiBot ist für eine Person, privat und für die eigene Arbeit. Für Teams und Unternehmen entsteht PaiBot Enterprise (in Vorbereitung, Anfrage an hi@paibot.de).
-  - name: 🔒 Sicherheitslücke melden
-    url: https://github.com/oliverhees/paibot/security/advisories/new
-    about: Bitte privat melden, nicht als öffentliches Issue.
+  - name: Security vulnerabilities
+    url: https://github.com/oliverhees/paibot/blob/main/SECURITY.md
+    about: Report security issues to security@paibot.de — do not open a public issue.
+  - name: Contact
+    url: mailto:hi@paibot.de
+    about: Questions about using PaiBot or self-hosting help.

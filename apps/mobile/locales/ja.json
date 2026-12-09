@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "PaiBot はボットへのメッセージに写真を添付するためにカメラを使用します。",
+    "NSPhotoLibraryUsageDescription": "PaiBot はボットへのメッセージに画像を添付するために写真ライブラリを使用します。",
+    "NSPhotoLibraryAddUsageDescription": "PaiBot は成果物からダウンロードした写真やビデオを写真ライブラリに保存します。",
+    "NSLocalNetworkUsageDescription": "PaiBot はローカルネットワーク上のセルフホストの PaiBot サーバーに接続します。",
+    "NSMicrophoneUsageDescription": "PaiBot はボットとの音声通話にマイクを使用します。",
+    "NSSpeechRecognitionUsageDescription": "PaiBot は音声通話中にあなたの話した内容をメッセージに変換します。",
+    "NSFaceIDUsageDescription": "PaiBot に Face ID の使用を許可します。"
+  }
+}

@@ -1,0 +1,6 @@
+[Default Applications]
+x-scheme-handler/http=paibot-browser.desktop
+x-scheme-handler/https=paibot-browser.desktop
+text/html=paibot-browser.desktop
+x-scheme-handler/about=paibot-browser.desktop
+x-scheme-handler/unknown=paibot-browser.desktop

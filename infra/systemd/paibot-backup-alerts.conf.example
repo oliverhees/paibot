@@ -1,0 +1,9 @@
+# Optional drop-in: /etc/systemd/system/paibot-backup.service.d/alerts.conf
+[Unit]
+OnFailure=paibot-backup-alert.service
+
+[Service]
+ExecStartPost=-/usr/local/sbin/paibot-host-alert backup-failure ""
+ReadWritePaths=/var/lib/paibot/alerts
+StateDirectory=paibot/alerts
+StateDirectoryMode=0700
