@@ -6,6 +6,7 @@ import {
   sentenceKey,
   speakable,
   speechFromBlocks,
+  splitFirstClause,
   splitSentences,
   spokenDecision,
   toUtterances,
@@ -486,5 +487,60 @@ describe("spokenDecision", () => {
     expect(spokenDecision("sino revisa el deploy")).toBeNull();
     expect(spokenDecision("¿Sí? ¿Cuáles?")).toBeNull();
     expect(spokenDecision("dale los permisos de admin")).toBeNull();
+  });
+});
+
+describe("splitFirstClause", () => {
+  it("cuts an utterance after its first comma once the head is long enough to say alone", () => {
+    expect(
+      splitFirstClause(
+        "Alles klar, ich habe den Termin für Donnerstag um vierzehn Uhr eingetragen.",
+      ),
+    ).toEqual(["Alles klar, ich habe den Termin für Donnerstag um vierzehn Uhr eingetragen."]);
+    expect(
+      splitFirstClause("Das habe ich gefunden, und es ist heute noch gültig für dich."),
+    ).toEqual(["Das habe ich gefunden,", "und es ist heute noch gültig für dich."]);
+  });
+
+  it("cuts at a dash or semicolon the same way", () => {
+    expect(splitFirstClause("Das habe ich gefunden — und es ist heute noch gültig.")).toEqual([
+      "Das habe ich gefunden —",
+      "und es ist heute noch gültig.",
+    ]);
+    expect(splitFirstClause("Das habe ich gefunden; und es ist heute noch gültig.")).toEqual([
+      "Das habe ich gefunden;",
+      "und es ist heute noch gültig.",
+    ]);
+  });
+
+  it("skips a head that is too short and takes the next break", () => {
+    expect(
+      splitFirstClause("Klar, das habe ich gefunden, und es ist heute noch gültig für dich."),
+    ).toEqual(["Klar, das habe ich gefunden,", "und es ist heute noch gültig für dich."]);
+  });
+
+  it("leaves an utterance alone when the first long enough head is past the limit", () => {
+    const text = `${"Dieser Satz geht sehr lange weiter ohne Pause bis zum Ende des ersten Teils"}, und dann kommt noch mehr.`;
+    expect(splitFirstClause(text)).toEqual([text]);
+  });
+
+  it("leaves short utterances, decimal commas and tiny tails alone", () => {
+    for (const text of [
+      "Klar, mache ich.",
+      "Der Wert liegt bei 3,5 Prozent und das ist gut so.",
+      "Das habe ich gefunden, ja.",
+      "Ein Satz ganz ohne Pausen aber mit genug Zeichen",
+    ]) {
+      expect(splitFirstClause(text)).toEqual([text]);
+    }
+  });
+
+  it("loses and repeats nothing", () => {
+    fc.assert(
+      fc.property(fc.string({ maxLength: 120 }), (text) => {
+        const parts = splitFirstClause(text);
+        expect(parts.join(" ").replace(/\s+/g, " ").trim()).toBe(text.replace(/\s+/g, " ").trim());
+      }),
+    );
   });
 });

@@ -1,19 +1,27 @@
-import type { JobPublisher, SandboxProvider } from "@paibot/adapter-kit";
+import type { AgentHomeStore, JobPublisher, SandboxProvider } from "@paibot/adapter-kit";
 import type { MeetingCalendarService, MeetingService } from "@paibot/adapters";
-import { expireComputerControl, stopCancelledGroupRuns, wakeRun } from "@paibot/adapters";
+import {
+  deleteRetiredMemberComputers,
+  expireComputerControl,
+  stopCancelledGroupRuns,
+  wakeRun,
+} from "@paibot/adapters";
 import type { PrismaClient, SpaceDeparture, ThreadEvents } from "@paibot/db";
 import { bestEffort, getLogger } from "@paibot/logging";
 
 /**
  * After someone leaves a Space, is removed, or deletes their account: tell clients their runs
- * were cancelled, stop those runs' work, release the screens they held, and start the follow-ups
- * that waited behind them. The departure is committed, so each failure is logged rather than
- * reported; expired leases and the job reconciler catch up.
+ * were cancelled, stop those runs' work, release the screens they held, delete their own
+ * computers with private bots, and start the follow-ups that waited behind them. The departure
+ * is committed, so each failure is logged rather than reported; expired leases, the job
+ * reconciler and the departure's backup jobs for those computers catch up.
  */
 export async function afterSpaceDeparture(
   deps: {
     prisma: PrismaClient;
     sandbox: SandboxProvider;
+    home: AgentHomeStore;
+    dataDir?: string;
     jobs: JobPublisher;
     events: ThreadEvents;
     meetings?: Pick<MeetingService, "stopForDepartedMember">;
@@ -48,6 +56,13 @@ export async function afterSpaceDeparture(
       }),
     ),
   );
+  await deleteRetiredMemberComputers(deps, departure.memberComputers, {
+    operationId: "space-departure",
+    traceId: "space-departure",
+    spaceId: actor.spaceId,
+    userId: departedUserId,
+    signal: new AbortController().signal,
+  });
   await Promise.all(departure.continuationRunIds.map((runId) => wakeRun(deps.jobs, runId)));
   await Promise.all([calendar, meetings]);
 }

@@ -16,7 +16,6 @@ const mocks = vi.hoisted(() => ({
   saveGreeting: vi.fn(),
   saveCalls: vi.fn(),
   saveWaiting: vi.fn(),
-  callLanguage: null as string | null,
   cue: vi.fn(),
   focused: true,
   failStatus: false,
@@ -45,15 +44,6 @@ vi.mock("../calls/call-sounds", () => ({
   saveWaitSoundEnabled: mocks.saveWaiting,
   playCallCue: mocks.cue,
 }));
-vi.mock("expo-secure-store", () => ({
-  getItemAsync: async () => mocks.callLanguage,
-  setItemAsync: async (_key: string, value: string) => {
-    mocks.callLanguage = value;
-  },
-  deleteItemAsync: async () => {
-    mocks.callLanguage = null;
-  },
-}));
 vi.mock("../api/api", () => ({
   currentApiBase: () => "https://app.example.test",
   selectedSpaceId: () => "space-fixture",
@@ -76,6 +66,7 @@ vi.mock("./voice", () => ({ speakText: vi.fn() }));
 vi.mock("../appearance/appearance", () => ({ mobileTokens: () => ({ destructive: "red" }) }));
 vi.mock("../native/native", () => ({
   native: {},
+  useMobileTokens: () => ({ destructive: "red" }),
   useThemedStyles: (factory: () => unknown) => factory(),
 }));
 vi.mock("../../components/ui/row-accessories", () => ({
@@ -163,6 +154,10 @@ vi.mock("react-native", () => {
         {children}
       </button>
     ),
+    Platform: {
+      OS: "ios",
+      select: <T,>(values: { ios?: T; default?: T }) => values.ios ?? values.default,
+    },
     StyleSheet: { create: (styles: unknown) => styles },
     useWindowDimensions: () => ({ fontScale: 1 }),
   };
@@ -185,7 +180,6 @@ beforeEach(() => {
   mocks.saveGreeting.mockResolvedValue(undefined);
   mocks.saveCalls.mockResolvedValue(undefined);
   mocks.saveWaiting.mockResolvedValue(undefined);
-  mocks.callLanguage = null;
   mocks.cue.mockResolvedValue(undefined);
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -462,4 +456,68 @@ it("picks a listed speech model and moves to a voice the new model has", async (
   expect(calls.some(([method]) => method === "voice/setVoice")).toBe(false);
   expect(button("Voxtral")?.getAttribute("aria-pressed")).toBe("true");
   expect(button("en_paul")?.getAttribute("aria-pressed")).toBe("true");
+});
+
+it("lists This device after voice providers and warns about quality only when selected", async () => {
+  await render();
+  const labels = [...container.querySelectorAll("button")].map((node) => node.textContent);
+  expect(labels.indexOf("ElevenLabs")).toBeLessThan(labels.indexOf("This device"));
+  expect(container.textContent).not.toContain("System voice quality varies by device");
+
+  mocks.loadDevice.mockResolvedValue(true);
+  mocks.focused = false;
+  await render();
+  mocks.focused = true;
+  await render();
+  expect(container.textContent).toContain("System voice quality varies by device");
+});
+
+function includedSpeech(hosted: boolean) {
+  mocks.rpc = async (method) => {
+    if (method === "voice/catalog")
+      return [{ id: "mistral", name: "Mistral", description: "", transcribe: true }];
+    if (method === "voice/status")
+      return {
+        configured: true,
+        ready: true,
+        provider: "openai-compatible",
+        voiceId: "voice-example",
+        transcribe: true,
+        ...(hosted ? { hosted: { providerLabel: "PaiBot Router", voiceLabel: "Heidi" } } : {}),
+      };
+    return [];
+  };
+}
+
+it("says speech included in the plan is on by default and keeps an own provider behind a fold", async () => {
+  includedSpeech(true);
+  await render();
+  expect(container.textContent).toContain("Voice included in your plan");
+  expect(container.textContent).toContain("PaiBot Router");
+  expect(container.textContent).toContain("on by default");
+  expect(container.textContent).toContain("don't need your own API key");
+  expect(container.textContent).toContain("in the web app under Settings → Usage");
+  expect(container.textContent).toContain("Connect your own provider (optional)");
+  // No provider is preselected with an empty key field.
+  expect(container.textContent).not.toContain("Mistral");
+  expect(container.querySelector('input[aria-label="API key"]')).toBeNull();
+});
+
+it("opens the provider choice on request", async () => {
+  includedSpeech(true);
+  await render();
+  const fold = [...container.querySelectorAll("button")].find((node) =>
+    node.textContent?.includes("Connect your own provider"),
+  );
+  await act(async () => fold?.click());
+  expect(container.textContent).toContain("Mistral");
+  expect(container.textContent).not.toContain("Connect your own provider (optional)");
+});
+
+it("shows the provider choice as before when no speech is included", async () => {
+  includedSpeech(false);
+  await render();
+  expect(container.textContent).toContain("Mistral");
+  expect(container.textContent).not.toContain("Connect your own provider");
+  expect(container.textContent).not.toContain("on by default");
 });

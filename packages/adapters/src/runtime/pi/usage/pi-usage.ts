@@ -16,12 +16,14 @@ import type {
   ModelCallObserver,
   UsageOperationKind,
 } from "@paibot/adapter-kit";
+import { providerRejection } from "@paibot/core";
 import { getLogger } from "@paibot/logging";
 import { withDataRetentionPayload } from "../../../models/endpoints/data-retention.js";
 import { withGoogleToolHistory } from "../../../models/endpoints/google-tool-history.js";
 import { openRouterInferenceFetch } from "../../../models/endpoints/openrouter-usage.js";
 import { estimateModelContextTokens } from "../../../models/model-context.js";
 import { fetchForRequest } from "../../../network/undici-fetch.js";
+import { CORTECS_PROVIDER_ID } from "../../../providers/model/cortecs/provider-id.js";
 import { withChatCompletionsCompatibility } from "../../chat-completions-compat.js";
 import type { ContextBudget } from "../../context/context-selection.js";
 import { estimateTextTokens, lowTextTokens } from "../../context/context-selection.js";
@@ -87,7 +89,24 @@ export function normalizePiUsage(
       cacheReadTokens !== null ||
       cacheInclusivePrompts.has(reported)) &&
     (model.cost.cacheWrite === 0 || cacheWriteTokens !== null);
-  const providerCost = reportedCosts.get(reported);
+  const reportedCost = reportedCosts.get(reported);
+  // PaiBot: Cortecs counts in USD only when the request's unit header was honoured; otherwise the
+  // number is in credits, about a million times larger. A figure far above the most this call can
+  // cost at the listed rates is dropped and the catalog estimate stands.
+  const implausible =
+    model.provider === CORTECS_PROVIDER_ID &&
+    reportedCost !== undefined &&
+    isImplausibleCost(reportedCost, model.cost, inputTokens, outputTokens, [
+      cacheReadTokens,
+      cacheWriteTokens,
+    ]);
+  if (implausible) {
+    // No request or response content: only that the number was dropped.
+    getLogger().warn("Cortecs reported a cost far above the listed prices; using the estimate", {
+      provider: model.provider,
+    });
+  }
+  const providerCost = implausible ? undefined : reportedCost;
   // A local server has no price, so its calls cost nothing rather than an unknown amount.
   const free = model.provider === LOCAL_PROVIDER_ID && providerCost === undefined && !rejected;
   return {
@@ -124,6 +143,26 @@ export function normalizePiUsage(
   };
 }
 
+/** More than this many times the highest cost the listed rates allow counts as a unit mix-up. */
+const COST_PLAUSIBILITY_FACTOR = 1000;
+
+function isImplausibleCost(
+  reportedCost: number,
+  rates: Model<Api>["cost"],
+  inputTokens: number | null,
+  outputTokens: number | null,
+  cacheTokens: readonly (number | null)[],
+): boolean {
+  if (inputTokens === null || outputTokens === null) return false;
+  const ceiling = maximumModelCallCost(
+    rates,
+    inputTokens + cacheTokens.reduce<number>((sum, count) => sum + (count ?? 0), 0),
+    outputTokens,
+  );
+  // Without a listed price there is nothing to compare against.
+  return ceiling !== undefined && reportedCost > ceiling * COST_PLAUSIBILITY_FACTOR;
+}
+
 type RawUsage = Record<string, unknown> & {
   prompt_tokens_details?: Record<string, unknown>;
   input_tokens_details?: Record<string, unknown>;
@@ -133,11 +172,14 @@ type RawUsage = Record<string, unknown> & {
   cost_details?: Record<string, unknown>;
 };
 
+type RawCost = { total?: unknown; byok?: unknown };
+
 type RawUsageEvent = {
   id?: unknown;
   usage?: RawUsage;
-  response?: { id?: unknown; usage?: RawUsage };
-  message?: { id?: unknown; usage?: RawUsage };
+  cost?: RawCost;
+  response?: { id?: unknown; usage?: RawUsage; cost?: RawCost };
+  message?: { id?: unknown; usage?: RawUsage; cost?: RawCost };
 };
 
 async function observeRequestId(
@@ -160,6 +202,7 @@ async function observeUsageEvent(
   raw: unknown,
   reported: ReportedUsageFields,
   onRequestId?: (id: string) => void | Promise<void>,
+  provider?: string,
 ): Promise<void> {
   if (!raw || typeof raw !== "object") return;
   const event = raw as RawUsageEvent;
@@ -209,15 +252,35 @@ async function observeUsageEvent(
     // With a bring-your-own-key upstream, OpenRouter's cost is only its fee; the upstream
     // provider bills the inference separately.
     const upstream = usage.is_byok === true ? usage.cost_details?.upstream_inference_cost : 0;
+    // PaiBot: Cortecs' `cost` leaves out its routing fee; the total with the fee is what the account pays.
+    // The request asked for USD (CORTECS_COST_UNIT_HEADER), so both fields are dollars.
+    const cost =
+      provider === CORTECS_PROVIDER_ID &&
+      typeof usage.cost_details?.total_cost_excl_tax === "number"
+        ? usage.cost_details.total_cost_excl_tax
+        : usage.cost;
     if (
-      typeof usage.cost === "number" &&
-      Number.isFinite(usage.cost) &&
-      usage.cost >= 0 &&
+      typeof cost === "number" &&
+      Number.isFinite(cost) &&
+      cost >= 0 &&
       typeof upstream === "number" &&
       Number.isFinite(upstream) &&
       upstream >= 0
     )
-      reportedCosts.set(reported, usage.cost + upstream);
+      reportedCosts.set(reported, cost + upstream);
+    else {
+      // Responses-API gateways (e.g. Concentrate) report exact USD cost on response.cost.total.
+      const responseCost = event.cost ?? event.response?.cost ?? event.message?.cost;
+      if (
+        responseCost &&
+        typeof responseCost === "object" &&
+        responseCost.byok !== true &&
+        typeof responseCost.total === "number" &&
+        Number.isFinite(responseCost.total) &&
+        responseCost.total >= 0
+      )
+        reportedCosts.set(reported, responseCost.total);
+    }
     mark(rawRead ?? usage.cache_read_input_tokens, "cacheReadTokens");
     mark(rawWrite ?? usage.cache_creation_input_tokens, "cacheWriteTokens");
     mark(usage.cache_creation?.ephemeral_1h_input_tokens, "cacheWrite1hTokens");
@@ -236,6 +299,7 @@ export function usageReportingFetch(
   fetcher: typeof fetch,
   reported: ReportedUsageFields,
   onRequestId?: (id: string) => void | Promise<void>,
+  provider?: string,
 ): typeof fetch {
   return async (input, init) => {
     const transport = fetchForRequest(fetcher, init);
@@ -286,7 +350,7 @@ export function usageReportingFetch(
       } catch {
         return;
       }
-      await observeUsageEvent(event, reported, onRequestId);
+      await observeUsageEvent(event, reported, onRequestId, provider);
     };
     const body = response.body.pipeThrough(
       new TransformStream<Uint8Array, Uint8Array>({
@@ -445,6 +509,20 @@ export function observedPiStream(
           },
         };
       };
+      let responseStatus: number | undefined;
+      const withRejectionStatus = (message: string) => {
+        if (
+          responseStatus !== 400 &&
+          responseStatus !== 409 &&
+          responseStatus !== 413 &&
+          responseStatus !== 422
+        )
+          return message;
+        if (providerRejection(message).status === responseStatus) return message;
+        const diagnostic = `${responseStatus}: ${message}`.trimEnd();
+        const { pausedEndpoint, requestLimit } = providerRejection(diagnostic);
+        return pausedEndpoint || requestLimit !== undefined ? diagnostic : message;
+      };
       try {
         // A tool-budget or cancellation stop can reach Pi's next-turn hook after
         // aborting. It is not a model invocation and must not create unknown usage.
@@ -489,16 +567,21 @@ export function observedPiStream(
               ...options,
               ...(cacheRetention ? { cacheRetention } : {}),
               ...(observer ? { maxRetries: 0 } : {}),
+              onResponse: (response, responseModel) => {
+                responseStatus = response.status;
+                return options?.onResponse?.(response, responseModel);
+              },
             }),
           ),
         );
         // Innermost on the fetch chain, so a rejection records the body exactly as it was sent.
-        const streamOptions = hooks?.onRejectedRequest
+        const onRejectedRequest = hooks?.onRejectedRequest;
+        const streamOptions = onRejectedRequest
           ? withRejectedRequestCapture(
               collectRawUsage
                 ? { ...historyOptions, fetch: historyOptions?.fetch ?? globalThis.fetch }
                 : historyOptions,
-              hooks.onRejectedRequest,
+              onRejectedRequest,
             )
           : historyOptions;
         let upstream: ReturnType<Models["streamSimple"]>;
@@ -521,10 +604,11 @@ export function observedPiStream(
                       : (streamOptions?.fetch ?? globalThis.fetch),
                     reported,
                     reportRequestId,
+                    model.provider,
                   ),
                   onProviderStreamEvent: async (event, eventModel) => {
                     if (!sseObserved.has(reported)) {
-                      await observeUsageEvent(event, reported, reportRequestId);
+                      await observeUsageEvent(event, reported, reportRequestId, model.provider);
                     }
                     await callerOnProviderStreamEvent?.(event, eventModel);
                   },
@@ -549,7 +633,16 @@ export function observedPiStream(
               }
             })()
           : upstream;
-        for await (const event of events) {
+        let rejectedMessage: AssistantMessage | undefined;
+        for await (const upstreamEvent of events) {
+          let event = upstreamEvent;
+          if (event.type === "error" && event.reason === "error") {
+            const errorMessage = withRejectionStatus(event.error.errorMessage ?? "");
+            if (errorMessage && errorMessage !== event.error.errorMessage) {
+              rejectedMessage = { ...event.error, errorMessage };
+              event = { ...event, error: rejectedMessage };
+            }
+          }
           // A terminal error can arrive with empty content after a partial answer streamed.
           const received = partialMessage;
           partialMessage =
@@ -599,7 +692,8 @@ export function observedPiStream(
           if (event.type === "error") hooks?.onProviderError?.(event.error);
           stream.push(event);
         }
-        stream.end(await upstream.result());
+        const result = await upstream.result();
+        stream.end(rejectedMessage ?? result);
       } catch (error) {
         span?.setStatus({ status: "error" });
         let terminalError = error;
@@ -633,6 +727,8 @@ export function observedPiStream(
           }
         }
         // Preserve a proper Pi terminal message so Agent and cancellation both settle.
+        const terminalText =
+          terminalError instanceof Error ? terminalError.message : String(terminalError);
         const message = {
           role: "assistant" as const,
           content: hooks?.onProviderError ? (partialMessage?.content ?? []) : [],
@@ -649,7 +745,9 @@ export function observedPiStream(
           },
           stopReason: "error" as const,
           errorMessage:
-            terminalError instanceof Error ? terminalError.message : String(terminalError),
+            providerThrew && terminalError === providerError
+              ? withRejectionStatus(terminalText)
+              : terminalText,
           timestamp: Date.now(),
         };
         if (providerThrew) {

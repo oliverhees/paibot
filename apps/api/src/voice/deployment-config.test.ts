@@ -13,6 +13,7 @@ import {
   synthesizeVoice,
   transcribeInboundVoice,
   transcribeVoice,
+  voiceCredentialPlaintext,
 } from "../calls/voice.js";
 import { deploymentVoiceFromEnv } from "./deployment-config.js";
 
@@ -511,4 +512,77 @@ describe("interactive included speech consent", () => {
       }
     },
   );
+});
+
+describe("deployment speech price", () => {
+  it.each([0, -1, Number.NaN, undefined])("rejects the price %s for either operation", (value) => {
+    for (const operation of ["synthesize", "transcribe"] as const) {
+      const pricing = {
+        ...config.pricing,
+        [operation]: { ...config.pricing[operation], microsPerUnit: value },
+      };
+      expect(() => deploymentVoiceFromEnv(JSON.stringify({ ...config, pricing }))).toThrow(
+        "Invalid DEPLOYMENT_VOICE",
+      );
+    }
+  });
+});
+
+describe("deployment speech with the Cortecs profile", () => {
+  const cortecs = {
+    provider: "openai-compatible",
+    connection: {
+      plaintext: "fake-cortecs-key",
+      baseUrl: "https://api.cortecs.ai/v1",
+      profile: "cortecs",
+    },
+    voiceId: "test-voice",
+    pricing: {
+      synthesize: { ...price, model: "tts-model" },
+      transcribe: { ...price, model: "stt-model", unit: "seconds" },
+    },
+  };
+  it("is accepted without allowUnmeteredUsage and carries the profile into the secret", () => {
+    const parsed = deploymentVoiceFromEnv(JSON.stringify(cortecs));
+    expect(parsed?.connection.profile).toBe("cortecs");
+    const secret = voiceCredentialPlaintext({
+      provider: cortecs.provider,
+      ...parsed!.connection,
+    });
+    expect(adapters.parseOpenAiCompatibleVoiceSecret(secret).profile).toBe("cortecs");
+  });
+  it("still needs allowUnmeteredUsage for the same server without the profile", () => {
+    const { profile: _profile, ...connection } = cortecs.connection;
+    expect(() => deploymentVoiceFromEnv(JSON.stringify({ ...cortecs, connection }))).toThrow(
+      "Invalid DEPLOYMENT_VOICE",
+    );
+  });
+  it("rejects a transcription price that is not per second", () => {
+    expect(() =>
+      deploymentVoiceFromEnv(
+        JSON.stringify({
+          ...cortecs,
+          pricing: {
+            ...cortecs.pricing,
+            transcribe: { ...cortecs.pricing.transcribe, unit: "characters" },
+          },
+        }),
+      ),
+    ).toThrow("Invalid DEPLOYMENT_VOICE");
+  });
+  it("rejects an unknown profile and a profile on a provider without custom endpoints", () => {
+    for (const next of [
+      { ...cortecs, connection: { ...cortecs.connection, profile: "other" } },
+      {
+        ...cortecs,
+        provider: "openai",
+        allowUnmeteredUsage: true,
+        connection: { plaintext: "fake-key", profile: "cortecs" },
+      },
+    ]) {
+      expect(() => deploymentVoiceFromEnv(JSON.stringify(next))).toThrow(
+        "Invalid DEPLOYMENT_VOICE",
+      );
+    }
+  });
 });

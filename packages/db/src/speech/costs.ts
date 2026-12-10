@@ -44,6 +44,60 @@ export async function remainingSpeechAllowance(
   });
 }
 
+/** What deployment-funded speech used this period and what the plan allows (null: no limit). */
+interface SpeechUsageSummary {
+  usedMicros: bigint;
+  limitMicros: bigint | null;
+  since: Date;
+  characters: number;
+  seconds: number;
+}
+
+/**
+ * The speech the space's organization used this period, from the same records and the same period
+ * as `remainingSpeechAllowance`, so the figure and the limit always agree. The organization comes
+ * from the space, never from input. Characters and seconds count only costs whose unit says so.
+ */
+export async function speechUsageThisPeriod(
+  prisma: Pick<
+    PrismaClient,
+    "space" | "deploymentSettings" | "organization" | "accessGrant" | "speechCost"
+  >,
+  spaceId: string,
+  now = new Date(),
+): Promise<SpeechUsageSummary> {
+  return runAsSystem("speech usage across an organization's Spaces", async () => {
+    const space = await prisma.space.findUnique({
+      where: { id: spaceId },
+      select: { organizationId: true },
+    });
+    const none = {
+      usedMicros: 0n,
+      limitMicros: null,
+      since: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)),
+      characters: 0,
+      seconds: 0,
+    };
+    if (!space) return none;
+    const plan = await speechAllowancePlan(prisma, space.organizationId, now);
+    const since = plan?.since ?? none.since;
+    const rows = await prisma.speechCost.groupBy({
+      by: ["unit"],
+      where: { organizationId: space.organizationId, createdAt: { gte: since } },
+      _sum: { accountedMicros: true, units: true },
+    });
+    const units = (unit: string) =>
+      Math.round(rows.find((row) => row.unit === unit)?._sum.units ?? 0);
+    return {
+      usedMicros: rows.reduce((total, row) => total + (row._sum.accountedMicros ?? 0n), 0n),
+      limitMicros: plan?.limitMicros ?? null,
+      since,
+      characters: units("characters"),
+      seconds: units("seconds"),
+    };
+  });
+}
+
 /** A reservation survives a crash/cancel: only evidence of no charge may release it. */
 export async function admitSpeech(
   prisma: Pick<PrismaClient, "$transaction">,

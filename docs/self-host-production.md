@@ -12,6 +12,8 @@ exists on a public host, set `SIGNUPS_ENABLED=false` ([accounts](./self-host-acc
 can sign up. This page covers a public server for your own installation, with several people if you wish.
 
 For a single-node cluster, see [Kubernetes / k3s installation](./self-host-kubernetes.md).
+To run each part separately with your own PostgreSQL server and file storage on any platform, see
+[separate services](./self-host-split.md).
 Putting a cookie-based login gate in front of any deployment also needs
 [capability-aware screen routing](./self-host-kubernetes.md#add-a-login-gate-without-breaking-the-computer):
 a screen iframe can lack the outer cookie even after the user signs in.

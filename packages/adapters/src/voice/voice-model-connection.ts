@@ -11,6 +11,10 @@ import {
   modelProviderAllowed,
   modelProviderAllowlist,
 } from "../models/model-provider-allowlist.js";
+import {
+  OPERATOR_ONLY_MODEL_PROVIDER_ERROR,
+  personalModelConnectionUsable,
+} from "../models/operator-model-providers.js";
 import { isRetiredModelCredentialError } from "../runtime/pi/models/pi-oauth.js";
 import type { SecretCleanupDeps } from "../secrets/secret-cleanup.js";
 import { voiceCatalogEntry } from "./voice-factory.js";
@@ -88,6 +92,9 @@ export async function resolveVoiceKey(
     ? await findModelCredentialById(deps.prisma, owner, link.credentialId, provider)
     : await findModelCredential(deps.prisma, owner, provider);
   if (!credential) throw missing();
+  // PaiBot: a reserved provider's connection that no credit offering uses lends voice no key.
+  if (!personalModelConnectionUsable(credential))
+    throw new VoiceAccountError(undefined, OPERATOR_ONLY_MODEL_PROVIDER_ERROR);
   return withModelCredentialLock(credential.secretId, async () => {
     const row = await deps.prisma.secret.findFirst({
       where: { id: credential.secretId, userId: scope.userId, spaceId: null },

@@ -194,6 +194,17 @@ describe("gateToolCall: typing into a page after outside content, in Auto", () =
     ]);
     expect(reviewOnly).toEqual([false, true]);
   });
+
+  it("judges a saved login's password and one-time code like any typing, which Auto leaves alone only on a site the run was given", async () => {
+    const secret = { kind: "fill_secret", ref: "e2", secret: "bank", field: "Password" };
+    const code = { kind: "fill_code", ref: "e3", secret: "bank" };
+    for (const actions of [[secret], [code]]) {
+      await typed({ pageUrl: "https://shop.example.com/login" }, actions);
+      await typed({ pageUrl: "https://shop.example.com/login", pageUrlUncertain: true }, actions);
+      await typed({ pageUrl: "https://forms.example.net/" }, actions);
+    }
+    expect(reviewOnly).toEqual([false, true, true, false, true, true]);
+  });
 });
 
 describe("MCP resume explicit approval", () => {

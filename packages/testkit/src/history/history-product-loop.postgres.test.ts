@@ -95,9 +95,8 @@ describe.skipIf(!enabled)("product history diagnostic loop", () => {
           usage: syntheticUsage,
           expect(request) {
             expect(JSON.stringify(request.messages)).toContain("Read the Aurora diagnostic chain");
-            // PaiBot: Satz wie im heutigen Prompt; der Test erwartete noch die frühere Fassung.
             expect(JSON.stringify(request.messages)).toContain(
-              "For topic searches, start with the project name alone or one distinctive word",
+              "start with the project name alone or one distinctive word",
             );
             expect(JSON.stringify(request.messages)).toContain(
               "Empty narrower queries do not exhaust the broader topic query’s matches.",

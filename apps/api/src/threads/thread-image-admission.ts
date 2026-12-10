@@ -13,6 +13,7 @@ import {
   modelProviderAllowlist,
   ORGANIZATION_MODEL_CONNECTION_PREFIX,
   parseModelSecret,
+  personalModelConnectionUsable,
   resolveMemberMainModel,
   runModelChoice,
   runtimeModelAcceptsImages,
@@ -71,7 +72,11 @@ export async function assertThreadImageInput(
             choice.modelId,
             { preferredCredentialId: choice.modelCredentialId },
           )
-        : findModelCredential(prisma, actor, choice.modelProvider, choice.modelId)
+        : // PaiBot: a reserved provider's connection that no credit offering uses serves nothing.
+          findModelCredential(prisma, actor, choice.modelProvider, choice.modelId).then(
+            (credential) =>
+              credential && personalModelConnectionUsable(credential) ? credential : null,
+          )
       : null;
   const overrideCredential = await credentialFor(override);
   const selected = selectConfiguredModel({
@@ -199,12 +204,14 @@ async function mainModelWithoutSecrets(prisma: PrismaClient, actor: Actor) {
   if (organization) return organization;
   const { primary } = await appliedModelRole(prisma, actor, "main");
   if (!primary) return null;
+  const credential = primary.creditOfferingId
+    ? null
+    : primary.credentialId
+      ? await findModelCredentialById(prisma, actor, primary.credentialId, primary.provider)
+      : await findModelCredential(prisma, actor, primary.provider, primary.modelId);
   return {
     ...primary,
-    credential: primary.creditOfferingId
-      ? null
-      : primary.credentialId
-        ? await findModelCredentialById(prisma, actor, primary.credentialId, primary.provider)
-        : await findModelCredential(prisma, actor, primary.provider, primary.modelId),
+    // PaiBot: a reserved provider's connection that no credit offering uses does not count.
+    credential: credential && personalModelConnectionUsable(credential) ? credential : null,
   };
 }

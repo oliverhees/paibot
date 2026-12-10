@@ -2,6 +2,8 @@ import { MAX_VOICE_AUDIO_BYTES, VOICE_RESPONSE_TIMEOUT_MS } from "@paibot/core";
 import type { Deferred } from "@paibot/core/test-async";
 import { deferred } from "@paibot/core/test-async";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { callLatency } from "./call-latency.js";
+import { speechRate } from "./speech-rate-preference.js";
 import { Speaker } from "./tts.js";
 import { invalidateVoiceConsent } from "./voice-consent.js";
 
@@ -100,6 +102,40 @@ describe("Speaker", () => {
     ]);
   });
 
+  it.each([
+    [
+      "a call",
+      { callId: "call-1" },
+      ["Das habe ich gefunden,", "und es ist heute noch gültig für dich."],
+    ],
+    [
+      "reading a message aloud",
+      {},
+      ["Das habe ich gefunden, und es ist heute noch gültig für dich."],
+    ],
+  ])("cuts the first clip short only for %s", async (_name, opts, rendered) => {
+    stubAudio(() => new Promise(() => undefined));
+    const speaker = new Speaker();
+    vi.spyOn(
+      speaker as unknown as { prepare: (text: string) => Promise<string[]> },
+      "prepare",
+    ).mockImplementation(async (text) => [text]);
+
+    const marks = vi.spyOn(callLatency, "mark");
+    void speaker.queue("Das habe ich gefunden, und es ist heute noch gültig für dich.", opts);
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+    await vi.waitFor(() => expect(speaker.state.caption).toBe(rendered[0]));
+    const bodies = vi
+      .mocked(fetch)
+      .mock.calls.map((call) => JSON.parse(String((call[1] as RequestInit).body)).text);
+    expect(bodies).toEqual(rendered);
+    // Only a call's speech reports its timing.
+    expect([...new Set(marks.mock.calls.map(([stage]) => stage))].sort()).toEqual(
+      "callId" in opts ? ["playing", "rendered"] : [],
+    );
+    speaker.stop();
+  });
+
   it("starts over when speak replaces what is queued", async () => {
     stubAudio(() => new Promise(() => undefined));
     const speaker = new Speaker();
@@ -167,6 +203,33 @@ describe("Speaker", () => {
     void speaker.queue("Booked.", { botId: "bot-1", messageId: "progress:run-2" });
     await vi.waitFor(() => expect(speaker.state.caption).toBe("Booked."));
     expect(speaker.isSpeaking("progress:run-2")).toBe(true);
+  });
+
+  it("plays speech at the chosen speed, and a new speed reaches the clip already playing", async () => {
+    let finish: () => void = () => undefined;
+    const elements = stubAudio((audio) => {
+      finish = () => audio.onended?.();
+      return Promise.resolve();
+    }) as unknown as Array<{ playbackRate?: number; defaultPlaybackRate?: number }>;
+    const speaker = new Speaker();
+    vi.spyOn(
+      speaker as unknown as { prepare: (text: string) => Promise<string[]> },
+      "prepare",
+    ).mockImplementation(async (text) => [text]);
+    speechRate.set(1.5);
+    try {
+      const said = speaker.speak("Booked.");
+      await vi.waitFor(() => expect(speaker.state.caption).toBe("Booked."));
+      expect(elements[0]).toMatchObject({ playbackRate: 1.5, defaultPlaybackRate: 1.5 });
+
+      speechRate.set(2);
+      expect(elements[0]).toMatchObject({ playbackRate: 2, defaultPlaybackRate: 2 });
+      expect(elements).toHaveLength(1);
+      finish();
+      await said;
+    } finally {
+      speechRate.set(1);
+    }
   });
 
   it("forgets cached disclosure when the server requires current consent", async () => {

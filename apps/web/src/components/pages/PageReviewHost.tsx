@@ -2,7 +2,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import type { PageReview, PageSectionAnchor } from "@paibot/contracts";
 import { pageReviewPath } from "@paibot/contracts";
 import type { PageReviewSections } from "@paibot/core";
-import { pageReviewContent } from "@paibot/core";
+import { followStream, pageReviewContent } from "@paibot/core";
 import { unavailablePageReviewText } from "@paibot/i18n/page-review";
 import {
   Button,
@@ -21,7 +21,6 @@ import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { usePageStateSaver } from "../../lib/pages/page-state";
 import { useMedia, usePageDocument, useReviewedPageContent } from "../../lib/pages/pages";
-import { followStream } from "../../lib/query/follow-stream";
 import { useSave, useSpaceQueries } from "../../lib/query/query";
 import { spaceChanged } from "../../lib/query/space-changes";
 import { errorCode, errorText } from "../../lib/query/user-error";

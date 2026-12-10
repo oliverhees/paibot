@@ -23,22 +23,20 @@ import { fetchFresh } from "@paibot/core/query";
 import { bestEffort } from "@paibot/logging/best-effort";
 import {
   Button,
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogTitle,
   Disclosure,
   Field,
   FieldLabel,
+  FormActions,
   Input,
   OptionSelect,
   Spinner,
   toast,
 } from "@paibot/ui-web";
 import { isCancelledError, useQueryClient } from "@tanstack/react-query";
-import { Play, XIcon } from "lucide-react";
+import { Play } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Notice } from "../../components/Notice";
+import { OverlayDialog } from "../../components/OverlayDialog";
 import {
   SettingsGroup,
   SettingsRow,
@@ -53,7 +51,15 @@ import { preferencesChanges } from "../../lib/query/space-changes";
 import { useBoundSpaceId, useSpaceRpc } from "../../lib/query/space-rpc";
 import { errorText } from "../../lib/query/user-error";
 import { useEventListener } from "../../lib/use-event-listener";
+import { isComposingKey } from "../shell/shell-shortcuts";
+import { HostedVoiceNotice } from "./HostedVoiceNotice";
 import { VoiceModelConnectionActions } from "./voice-model-connection-actions";
+
+function blurOnEnter(event: React.KeyboardEvent<HTMLInputElement>) {
+  if (event.key !== "Enter" || isComposingKey(event.nativeEvent)) return;
+  event.preventDefault();
+  event.currentTarget.blur();
+}
 
 export function VoiceSettingsOverlay({
   onClose,
@@ -163,6 +169,7 @@ export function VoiceSettingsOverlay({
   const [error, setError] = useState<string | null>(null);
   // With a model connection on offer, the key form stays folded until asked for.
   const [keyShownFor, setKeyShownFor] = useState<string | null>(null);
+  const [ownOpen, setOwnOpen] = useState(false);
   // The Models sign-in saves a model connection, which this provider's voice then uses.
   const signIn = useModelOAuthSignIn({
     onClearError: () => setError(null),
@@ -319,6 +326,9 @@ export function VoiceSettingsOverlay({
 
   const selected = catalog.find((entry) => entry.id === provider) ?? catalog[0];
   const credential = credentials.find((entry) => entry.provider === provider);
+  // Speech included in the plan and no connection of the member's own: nothing is missing, so the
+  // provider choice (which would preselect a provider with an empty key field) stays folded.
+  const folded = Boolean(status?.hosted) && !credential && !ownOpen;
   const hiddenSelfHosted =
     !catalog.some((entry) => entry.id === OPENAI_COMPATIBLE_PROVIDER_ID) &&
     credentials.some((entry) => entry.provider === OPENAI_COMPATIBLE_PROVIDER_ID);
@@ -580,9 +590,21 @@ export function VoiceSettingsOverlay({
         </div>
       ) : null}
       {error ? <Notice tone="error">{error}</Notice> : null}
-      {catalog.length || scope === "account" ? (
+      {status?.hosted ? <HostedVoiceNotice hosted={status.hosted} /> : null}
+      {folded ? (
+        // Included speech works without a connection, so an own provider waits behind a fold.
+        <Disclosure
+          className="text-body-sm leading-[1.5] text-muted-foreground"
+          open={false}
+          onOpenChange={() => setOwnOpen(true)}
+          summary={<Trans>Connect your own provider (optional)</Trans>}
+        >
+          {null}
+        </Disclosure>
+      ) : null}
+      {(catalog.length > 0 && !folded) || scope === "account" ? (
         <SettingsGroup>
-          {catalog.length ? (
+          {catalog.length > 0 && !folded ? (
             <SettingsRow
               label={t`Provider`}
               labelFor={providerSelectId}
@@ -795,26 +817,27 @@ export function VoiceSettingsOverlay({
                       </>
                     ) : null}
                     {(keyless && credential) || linked || keyFolded ? null : (
-                      <Button
-                        type="button"
-                        className="mt-3"
-                        variant={offersModelConnection ? "outline" : "default"}
-                        disabled={busy || signingIn || !canConnect}
-                        onClick={() => void connect()}
-                      >
-                        {/* A keyless option has nothing to connect; choosing it turns voice on. */}
-                        {pending === "connect" ? (
-                          <Trans>Connecting…</Trans>
-                        ) : keyless ? (
-                          <Trans>Turn on</Trans>
-                        ) : credential && selfHosted ? (
-                          <Trans>Reconnect</Trans>
-                        ) : credential ? (
-                          <Trans>Replace key</Trans>
-                        ) : (
-                          <Trans>Connect</Trans>
-                        )}
-                      </Button>
+                      <FormActions className="mt-3">
+                        <Button
+                          type="button"
+                          variant={offersModelConnection ? "outline" : "default"}
+                          disabled={busy || signingIn || !canConnect}
+                          onClick={() => void connect()}
+                        >
+                          {/* A keyless option has nothing to connect; choosing it turns voice on. */}
+                          {pending === "connect" ? (
+                            <Trans>Connecting…</Trans>
+                          ) : keyless ? (
+                            <Trans>Turn on</Trans>
+                          ) : credential && selfHosted ? (
+                            <Trans>Reconnect</Trans>
+                          ) : credential ? (
+                            <Trans>Replace key</Trans>
+                          ) : (
+                            <Trans>Connect</Trans>
+                          )}
+                        </Button>
+                      </FormActions>
                     )}
                   </>
                 ) : null}
@@ -844,11 +867,7 @@ export function VoiceSettingsOverlay({
                             const next = voiceId.trim();
                             if (next && next !== credential?.voiceId) void chooseVoice(next);
                           }}
-                          onKeyDown={(event) => {
-                            if (event.key !== "Enter") return;
-                            event.preventDefault();
-                            event.currentTarget.blur();
-                          }}
+                          onKeyDown={blurOnEnter}
                         />
                         <datalist id={`${voiceSelectId}-list`}>
                           {voiceOptions.map((voice) => (
@@ -929,11 +948,7 @@ export function VoiceSettingsOverlay({
                         setSpeechModel(event.target.value);
                       }}
                       onBlur={() => void saveSpeechModel()}
-                      onKeyDown={(event) => {
-                        if (event.key !== "Enter") return;
-                        event.preventDefault();
-                        event.currentTarget.blur();
-                      }}
+                      onKeyDown={blurOnEnter}
                     />
                   )}
                 </div>
@@ -957,40 +972,17 @@ export function VoiceSettingsOverlay({
   }
 
   return (
-    <Dialog
-      open
-      onOpenChange={(open, details) => {
-        if (open) return;
-        if (busy) {
-          details.cancel();
-          return;
-        }
-        onClose();
-      }}
+    <OverlayDialog
+      onClose={onClose}
+      size="xl"
+      testId="voice-settings"
+      title={<Trans>Voice</Trans>}
+      closeLabel={t`Close voice settings`}
+      closeDisabled={busy}
+      contentClassName="bg-dialog"
     >
-      <DialogContent
-        data-testid="voice-settings"
-        aria-describedby={undefined}
-        showCloseButton={false}
-        className="flex h-[min(680px,calc(100%-2rem))] w-[920px] flex-col gap-0 overflow-hidden rounded-2xl p-0 sm:h-[min(680px,calc(100%-5rem))] sm:max-w-[calc(100%-5rem)]"
-      >
-        <div className="flex items-start justify-between px-6 pt-6 sm:px-8 sm:pt-7">
-          <DialogTitle className="text-heading2 font-medium text-foreground">
-            <Trans>Voice</Trans>
-          </DialogTitle>
-          <DialogClose
-            aria-label={t`Close voice settings`}
-            disabled={busy}
-            render={<Button variant="ghost" size="icon-sm" />}
-          >
-            <XIcon />
-          </DialogClose>
-        </div>
-        <div className="rk-scroll min-h-0 flex-1 overflow-y-auto px-6 py-6 sm:px-8">
-          <div className="max-w-xl">{content}</div>
-        </div>
-      </DialogContent>
-    </Dialog>
+      <div className="max-w-xl">{content}</div>
+    </OverlayDialog>
   );
 }
 

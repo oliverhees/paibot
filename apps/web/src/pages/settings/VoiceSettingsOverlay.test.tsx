@@ -43,19 +43,9 @@ vi.mock("../../lib/query/rpc", () => ({
   createSpaceRpc: () => ({ voice, models }),
   selectedSpaceId: () => null,
 }));
-vi.mock("@lingui/react/macro", () => {
-  const t = (parts: TemplateStringsArray, ...values: unknown[]) =>
-    parts.reduce((text, part, index) => text + String(values[index - 1]) + part);
-  return {
-    useLingui: () => ({ t }),
-    Trans: ({ children }: { children: ReactNode }) => children,
-    Plural: ({ one, other, value }: { one: string; other: string; value: number }) =>
-      (value === 1 ? one : other).replace("#", String(value)),
-  };
-});
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("@paibot/ui-web", async (importOriginal) => {
-  const { Disclosure, Label, OptionSelect, Switch, useCopyText } =
+  const { Disclosure, FormActions, Label, OptionSelect, Switch, useCopyText } =
     await importOriginal<typeof UiWeb>();
   const Container = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
   return {
@@ -71,6 +61,7 @@ vi.mock("@paibot/ui-web", async (importOriginal) => {
     DialogContent: Container,
     DialogTitle: Container,
     Disclosure,
+    FormActions,
     Field: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
     FieldLabel: ({ children, htmlFor }: { children?: ReactNode; htmlFor?: string }) => (
       <label htmlFor={htmlFor}>{children}</label>
@@ -1579,4 +1570,175 @@ describe("the API key stays with the server URL it was typed for", () => {
       vi.unstubAllGlobals();
     }
   });
+});
+
+it("shows members the router label and the voice name for the voice included in the plan", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  voice.catalog.mockResolvedValue([
+    { id: "elevenlabs", name: "ElevenLabs", description: "", transcribe: true },
+  ]);
+  voice.credentials.mockResolvedValue([]);
+  voice.voices.mockResolvedValue([]);
+  voice.status.mockResolvedValue({
+    configured: true,
+    ready: true,
+    transcribe: true,
+    provider: "openai-compatible",
+    voiceId: "voice-example",
+    hosted: { providerLabel: "PaiBot Router", voiceLabel: "Heidi" },
+  });
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => {
+      root.render(
+        withQueries(<VoiceSettingsOverlay embedded scope="account" onClose={() => undefined} />),
+      );
+    });
+    expect(container.textContent).toContain("Voice included in your plan");
+    expect(container.textContent).toContain("PaiBot Router");
+    expect(container.textContent).toContain("Heidi");
+    expect(container.textContent).not.toContain("Behind it");
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
+const includedStatus = {
+  configured: true,
+  ready: true,
+  transcribe: true,
+  provider: "openai-compatible",
+  voiceId: "voice-example",
+  hosted: { providerLabel: "PaiBot Router", voiceLabel: "Heidi" },
+};
+
+async function renderIncluded(
+  status: object,
+  credentials: object[] = [],
+): Promise<{ container: HTMLElement; unmount: () => Promise<void> }> {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  voice.catalog.mockResolvedValue([
+    { id: "mistral", name: "Mistral", description: "", transcribe: true },
+  ]);
+  voice.credentials.mockResolvedValue(credentials);
+  voice.voices.mockResolvedValue([]);
+  voice.status.mockResolvedValue(status);
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  await act(async () => {
+    root.render(
+      withQueries(<VoiceSettingsOverlay embedded scope="account" onClose={() => undefined} />),
+    );
+  });
+  return {
+    container,
+    unmount: async () => {
+      await act(async () => root.unmount());
+      container.remove();
+      vi.unstubAllGlobals();
+    },
+  };
+}
+
+describe("speech included in the plan", () => {
+  it("says it is on by default, needs no key, can be replaced, and shows under Usage", async () => {
+    const { container, unmount } = await renderIncluded(includedStatus);
+    try {
+      const text = container.textContent ?? "";
+      expect(text).toContain("on by default");
+      expect(text).toContain("don't need your own API key");
+      expect(text).toContain("connect your own provider instead");
+      expect(text).toContain("under Usage");
+    } finally {
+      await unmount();
+    }
+  });
+
+  it("does not preselect a provider with an empty key field; an own provider waits behind a fold", async () => {
+    const { container, unmount } = await renderIncluded(includedStatus);
+    try {
+      expect(container.textContent).toContain("Connect your own provider (optional)");
+      expect(container.querySelector('input[placeholder="Paste your API key"]')).toBeNull();
+      expect(container.textContent).not.toContain("Mistral");
+    } finally {
+      await unmount();
+    }
+  });
+
+  it("opens the provider choice on request", async () => {
+    const { container, unmount } = await renderIncluded(includedStatus);
+    try {
+      const fold = [...container.querySelectorAll("button")].find((button) =>
+        button.textContent?.startsWith("Connect your own provider"),
+      );
+      if (!fold) throw new Error("Missing fold");
+      await act(async () => fold.click());
+      expect(container.textContent).toContain("Mistral");
+      expect(container.querySelector('input[placeholder="Paste your API key"]')).not.toBeNull();
+      expect(container.textContent).not.toContain("Connect your own provider (optional)");
+    } finally {
+      await unmount();
+    }
+  });
+
+  it("without included speech the provider choice shows as before, with no fold", async () => {
+    const { hosted: _hosted, ...plain } = includedStatus;
+    const { container, unmount } = await renderIncluded({ ...plain, provider: null });
+    try {
+      expect(container.textContent).toContain("Mistral");
+      expect(container.textContent).not.toContain("Connect your own provider");
+      expect(container.textContent).not.toContain("on by default");
+    } finally {
+      await unmount();
+    }
+  });
+
+  it("with an own connection for the shown provider, nothing is folded", async () => {
+    const { container, unmount } = await renderIncluded(includedStatus, [
+      { ...fish, provider: "mistral" },
+    ]);
+    try {
+      expect(container.textContent).not.toContain("Connect your own provider (optional)");
+      expect(container.textContent).toContain("Mistral");
+    } finally {
+      await unmount();
+    }
+  });
+});
+
+it("shows operators the real provider behind the included voice", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  voice.catalog.mockResolvedValue([
+    { id: "elevenlabs", name: "ElevenLabs", description: "", transcribe: true },
+  ]);
+  voice.credentials.mockResolvedValue([]);
+  voice.voices.mockResolvedValue([]);
+  voice.status.mockResolvedValue({
+    configured: true,
+    ready: true,
+    transcribe: true,
+    provider: "openai-compatible",
+    voiceId: "voice-example",
+    hosted: { providerLabel: "PaiBot Router", operatorProvider: "Example Router / Example Voice" },
+  });
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => {
+      root.render(
+        withQueries(<VoiceSettingsOverlay embedded scope="account" onClose={() => undefined} />),
+      );
+    });
+    expect(container.textContent).toContain("Example Router / Example Voice");
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.unstubAllGlobals();
+  }
 });

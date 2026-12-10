@@ -8,9 +8,6 @@ import type { SnoozeChat } from "./use-chat-snooze";
 import { useChatSnooze } from "./use-chat-snooze";
 
 const toast = vi.hoisted(() => ({ error: vi.fn() }));
-vi.mock("@lingui/react/macro", () => ({
-  useLingui: () => ({ t: (parts: TemplateStringsArray) => parts.join("") }),
-}));
 vi.mock("@paibot/ui-web", () => ({ toast }));
 vi.mock("../../../lib/query/rpc", () => ({ rpcForSpace: vi.fn() }));
 

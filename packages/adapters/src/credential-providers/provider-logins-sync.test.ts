@@ -168,6 +168,18 @@ describe("provider logins mirrored from the provider's items", () => {
     ]);
   });
 
+  it("start with the policy ask, and keep a policy the person changed", async () => {
+    const { db, deps } = setup();
+    const items = [item(ITEM, "Bank", [SITE])];
+    const id = await listed(deps, items);
+    await mirrorProviderLogins(deps, scope);
+    expect(db.vaultRows().map((row) => row.policy)).toEqual(["ask"]);
+    db.vaultRows()[0]!.policy = "allow";
+    await relist(deps, id, [{ ...item(ITEM, "Bank", [SITE]), code: true }]);
+    await mirrorProviderLogins(deps, scope);
+    expect(db.vaultRows().map((row) => row.policy)).toEqual(["allow"]);
+  });
+
   it("change nothing when the items did not change", async () => {
     const { db, deps } = setup();
     const items = [item(ITEM, "Bank", [SITE])];

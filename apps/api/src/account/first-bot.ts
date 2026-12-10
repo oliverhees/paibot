@@ -1,7 +1,7 @@
 import type { Actor, Bot, BotAvatarSet } from "@paibot/contracts";
 import { BOT_COLOR_LIST, FIRST_BOT_SPAWN_KEY } from "@paibot/contracts";
 import type { PrismaClient } from "@paibot/db";
-import { runAsSystem } from "@paibot/db";
+import { BotCreationLockedError, runAsSystem } from "@paibot/db";
 import { bestEffort } from "@paibot/logging";
 
 const FIRST_BOT_NAME = "Pai";
@@ -71,16 +71,23 @@ async function existingFirstBot(prisma: PrismaClient, actor: Actor): Promise<str
 
 async function createFirstBot(deps: FirstBotDeps, actor: Actor): Promise<string | null> {
   if (await hasChatHistory(deps.prisma, actor)) return null;
-  const bot = await deps.createBot(actor, {
-    name: FIRST_BOT_NAME,
-    description: "",
-    instructions: "",
-    notifyOnFinish: true,
-    color: BOT_COLOR_LIST.find((color) => color.id === "lime")?.hex,
-    // The one bot that stands for the product wears its mark; every other bot gets a body.
-    avatarSet: "paibot",
-    spawnKey: FIRST_BOT_SPAWN_KEY,
-  });
+  let bot: Bot;
+  try {
+    bot = await deps.createBot(actor, {
+      name: FIRST_BOT_NAME,
+      description: "",
+      instructions: "",
+      notifyOnFinish: true,
+      color: BOT_COLOR_LIST.find((color) => color.id === "lime")?.hex,
+      // The one bot that stands for the product wears its mark; every other bot gets a body.
+      avatarSet: "paibot",
+      spawnKey: FIRST_BOT_SPAWN_KEY,
+    });
+  } catch (error) {
+    // The owner bars members from creating bots, so the invitee opens the Space as it is.
+    if (error instanceof BotCreationLockedError) return null;
+    throw error;
+  }
   // Each runs at most once per thread, and in this order: the focus card waits for an intro run
   // that is already committed, so a concurrent call cannot leave both openers. A bot that is
   // only found is left as it is, since whoever created it greets it.

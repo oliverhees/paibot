@@ -105,6 +105,42 @@ describe("resolveVoiceKey", () => {
     ).resolves.toBe("openrouter-key");
   });
 
+  // PaiBot: Voxtral borrows the key of the account's Mistral model connection.
+  it("uses a linked Mistral connection for Voxtral", async () => {
+    const { deps: d } = deps({
+      credentials: [credential("mistral-model", 1_000, "mistral")],
+      secrets: {
+        "secret-mistral-model": serializeModelSecret({ kind: "api_key", key: "mistral-key" }),
+      },
+    });
+    await expect(resolveVoiceKey(d, scope, "mistral", modelConnectionVoiceSecret())).resolves.toBe(
+      "mistral-key",
+    );
+  });
+
+  it("asks to connect Mistral in Models settings when there is no connection", async () => {
+    const { deps: d } = deps({});
+    await expect(
+      resolveVoiceKey(d, scope, "mistral", modelConnectionVoiceSecret()),
+    ).rejects.toMatchObject({ message: "Connect Mistral in Models settings." });
+  });
+
+  it("refuses a Mistral connection that keeps zero data retention", async () => {
+    const { deps: d } = deps({
+      credentials: [credential("mistral-zdr", 1_000, "mistral")],
+      secrets: {
+        "secret-mistral-zdr": serializeModelSecret({
+          kind: "api_key",
+          key: "mistral-zdr-key",
+          zeroDataRetention: true,
+        }),
+      },
+    });
+    await expect(
+      resolveVoiceKey(d, scope, "mistral", modelConnectionVoiceSecret()),
+    ).rejects.toThrow(/zero data retention/i);
+  });
+
   it("refuses a model connection the deployment allowlist leaves out", async () => {
     vi.stubEnv("PAIBOT_MODEL_PROVIDER_ALLOWLIST", "openrouter");
     try {

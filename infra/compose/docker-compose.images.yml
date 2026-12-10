@@ -42,6 +42,12 @@ x-app-environment: &app-environment # Runtime
   OBJECT_STORAGE_CERTIFICATE:
   OBJECT_STORAGE_FEDERATED_TOKEN_FILE:
   HOME_STORAGE:
+  REMOTE_DISK_PROVIDER:
+  REMOTE_DISK_API_KEY:
+  REMOTE_DISK_REGION:
+  REMOTE_DISK_PREFIX:
+  REMOTE_DISK_ENDPOINT:
+  REMOTE_DISK_OBJECT_ENDPOINT:
   WAKEUP_DRIVER: graphile
   AGENT_RUNTIME: pi
   API_URL: ${API_URL:-http://127.0.0.1:5173}
@@ -130,6 +136,8 @@ x-app-environment: &app-environment # Runtime
   MODEL_STREAM_TIMEOUT_MS:
   MODEL_CONNECT_TIMEOUT_MS:
   MODEL_CREDIT_OFFERINGS:
+  # PaiBot: the name members see for the provider behind the credits.
+  MODEL_CREDIT_PROVIDER_LABEL:
   MODEL_STREAM_IDLE_TIMEOUT_MS:
   PAIBOT_LOCAL_MODELS:
   PAIBOT_LOCAL_MODELS_URL:
@@ -146,6 +154,8 @@ x-app-environment: &app-environment # Runtime
   PAIBOT_OPENAI_COMPAT_ALLOW_PUBLIC:
   PAIBOT_OPENAI_COMPAT_PRIVATE_HOSTS:
   PAIBOT_MODEL_PROVIDER_ALLOWLIST:
+  # PaiBot: providers only the operator may connect; members use them through credits.
+  PAIBOT_OPERATOR_ONLY_PROVIDERS:
   PAIBOT_AUTO_REVIEW_PROVIDER:
   PAIBOT_AUTO_REVIEW_MODEL:
   PAIBOT_AUTO_REVIEW_MIN_CONFIDENCE:
@@ -192,6 +202,8 @@ x-app-environment: &app-environment # Runtime
   PAID_SERVICES_PROVIDER:
   PAID_SERVICES_API_KEY:
   PAID_SERVICES_BASE_URL:
+  CREDENTIAL_PROXY_PROVIDER:
+  CREDENTIAL_PROXY_BASE_URL:
   # Provider keys Pi reads itself when a model has no stored credential
   AI_GATEWAY_API_KEY:
   ANTHROPIC_AUTH_TOKEN:
@@ -261,9 +273,11 @@ x-app-environment: &app-environment # Runtime
   SANDBOX_HOST_TOKEN: ${SANDBOX_HOST_TOKEN:-}
   SANDBOX_COMMAND_TIMEOUT_MS:
   SANDBOX_IDLE_MS:
+  ROUTINE_SANDBOX_IDLE_MS:
   SANDBOX_MAX_COMPUTERS_PER_USER:
   COMPUTER_DEFAULT_MODE:
   COMPUTER_MAX_ACTIVE_MS:
+  COMPUTER_BACKGROUND_WORK_MAX_ACTIVE_MS:
   COMPUTER_MAX_ACTIVE_UNBILLED_MS:
   BROWSER_PROVIDER:
   NOVITA_API_KEY:
@@ -373,6 +387,17 @@ x-app-environment: &app-environment # Runtime
   LARK_VERIFICATION_TOKEN:
   LARK_ENCRYPT_KEY:
   LARK_DOMAIN:
+  LINQ_API_KEY:
+  LINQ_SIGNING_SECRET:
+  LINQ_PHONE_NUMBER:
+  LINQ_API_URL:
+  LINQ_WHATSAPP_API_KEY:
+  LINQ_WHATSAPP_SIGNING_SECRET:
+  LINQ_WHATSAPP_PREVIOUS_SIGNING_SECRET:
+  LINQ_WHATSAPP_PHONE_NUMBER:
+  LINQ_WHATSAPP_ALLOWED_MARKETS:
+  LINQ_WHATSAPP_ALLOWED_RECIPIENTS:
+  LINQ_WHATSAPP_API_URL:
   PHOTON_PROJECT_ID:
   PHOTON_PROJECT_SECRET:
   PHOTON_WEBHOOK_SECRET:
@@ -394,7 +419,7 @@ services:
     security_opt:
       - no-new-privileges:true
     pids_limit: 200
-    mem_limit: 2g
+    mem_limit: ${POSTGRES_MEMORY_LIMIT:-2g}
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-paibot}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
@@ -547,7 +572,7 @@ services:
     cap_drop:
       - ALL
     pids_limit: 256
-    mem_limit: 1536m
+    mem_limit: ${PAIBOT_API_MEMORY_LIMIT:-1536m}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     environment:
@@ -591,13 +616,20 @@ services:
       SIGNUP_ALLOWLIST:
       SCREEN_PROXY_SECRET: ${SCREEN_PROXY_SECRET:?Set SCREEN_PROXY_SECRET in .env}
       PAIBOT_DESKTOP_STACK_TOKEN: ${PAIBOT_DESKTOP_STACK_TOKEN:-}
+      PAIBOT_DESKTOP_PHONE_PAIRING: ${PAIBOT_DESKTOP_PHONE_PAIRING:-}
       PAIBOT_GIT_SHA:
       SENTRY_BROWSER_DSN: ${SENTRY_BROWSER_DSN:-}
       PRIVACY_POLICY_URL:
+      # PaiBot: footer link of system emails (the worker sends them too).
+      IMPRINT_URL:
       INBOUND_EMAIL_SECRET:
       STRIPE_SECRET_KEY:
       STRIPE_WEBHOOK_SECRET:
       STRIPE_PRICE_ID:
+      # PaiBot: credits only in addition to a plan (API).
+      MODEL_CREDITS_REQUIRE_PLAN:
+      # PaiBot: part of a monthly credit plan's price billed as a plan fee (API).
+      MODEL_CREDIT_PLAN_FEE_CENTS:
       DUB_API_KEY:
       CRISP_WEBSITE_ID:
       INTEGRATIONS_CATALOG_URL:
@@ -609,6 +641,9 @@ services:
       PAIBOT_ADMIN_EMAILS:
       CREDIT_CODES:
       DEPLOYMENT_VOICE:
+      DEPLOYMENT_VOICE_OFFERINGS:
+      DEPLOYMENT_VOICE_CONNECTIONS:
+      DEPLOYMENT_VOICE_AUDIENCE:
       VOICE_SUMMARY_MIN_CHARS:
       MAX_API_KEYS_PER_ACCOUNT:
       API_KEY_REQUESTS_PER_MINUTE:
@@ -662,12 +697,15 @@ services:
     cap_drop:
       - ALL
     pids_limit: 512
-    mem_limit: 2g
+    mem_limit: ${PAIBOT_WORKER_MEMORY_LIMIT:-2g}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     environment:
       <<: *app-environment
       WEB_ORIGIN: ${WEB_ORIGIN:-http://127.0.0.1:5173}
+      PRIVACY_POLICY_URL:
+      # PaiBot: footer link of system emails (the worker sends them too).
+      IMPRINT_URL:
       GRAPHILE_WORKER_CONCURRENCY:
       RUN_DRAIN_ENABLED:
     volumes:

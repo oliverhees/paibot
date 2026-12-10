@@ -106,6 +106,18 @@ const GMAIL_TOOLS: SessionTools = [
       ids_only: { type: "boolean" },
     },
   }),
+  // PaiBot: (fake only) the same read under a name that reads as a read, so tests of
+  // unattended reads, which refuse names without get/list/search/find/read, have a tool to use.
+  functionTool("GMAIL_LIST_MESSAGES", "List email messages from the connected Gmail mailbox", {
+    type: "object",
+    properties: {
+      query: { type: "string", description: "Gmail search query" },
+      max_results: { type: "integer", minimum: 1, maximum: 500 },
+      label_ids: { type: "array", items: { type: "string" } },
+      include_spam_trash: { type: "boolean" },
+      ids_only: { type: "boolean" },
+    },
+  }),
   functionTool("GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID", "Fetch a single Gmail message by message id", {
     type: "object",
     properties: {
@@ -270,6 +282,13 @@ export class FakeComposioClient implements ComposioClient {
             items: tools.slice(offset, end),
             next_cursor: end < tools.length ? String(end) : null,
           };
+        },
+        retrieve: async (slug) => {
+          const tool = toolsFor(slug.split("_")[0] ?? "").find(
+            (candidate) => candidate.type === "function" && candidate.function.name === slug,
+          );
+          if (!tool) throw Object.assign(new Error(`Tool ${slug} not found`), { status: 404 });
+          return tool;
         },
       },
     };
@@ -539,6 +558,7 @@ export class FakeComposioClient implements ComposioClient {
   private runGmail(tool: string, args: Record<string, unknown>, userId: string): ToolResult {
     const mailbox = this.ensureMailbox(userId);
     switch (tool) {
+      case "GMAIL_LIST_MESSAGES":
       case "GMAIL_FETCH_EMAILS": {
         const query = asString(args.query);
         const maxResults = Math.min(asPositiveInt(args.max_results, 10), 500);

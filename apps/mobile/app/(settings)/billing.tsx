@@ -17,7 +17,12 @@ import {
 } from "@paibot/contracts";
 import { ownKeySubscriptionCents, subscribedTier, tierPriceCents } from "@paibot/core";
 import { writeSaved } from "@paibot/core/query";
-import { formatBillingAmount, formatBillingDate, formatMonthlyPrice } from "@paibot/i18n/billing";
+import {
+  formatBillingAmount,
+  formatBillingDate,
+  formatMonthlyPrice,
+  planUsageLabel,
+} from "@paibot/i18n/billing";
 import { computerUsageDetails, tierComputerDescription } from "@paibot/i18n/computer-usage";
 import { useIsFocused, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
@@ -29,6 +34,7 @@ import {
 } from "../../components/settings/settings-group";
 import { selectedSpaceId } from "../../lib/api/api";
 import { currentPlan, openBillingPage, planEndsAt } from "../../lib/billing/billing";
+import { creditPlanFeeText } from "../../lib/billing/credit-plan-fee";
 import { rememberReferral } from "../../lib/billing/referral";
 import { useDateLocale } from "../../lib/i18n/i18n";
 import { useSideInsets } from "../../lib/layout/side-insets";
@@ -202,7 +208,9 @@ export default function BillingScreen() {
               : plan === "byok"
                 ? t`Your subscription or API key`
                 : plan === "credits"
-                  ? t`PaiBot credits`
+                  ? status.planUsage
+                    ? t`AI included`
+                    : t`PaiBot credits`
                   : t`None`
           }
         />
@@ -366,9 +374,20 @@ export default function BillingScreen() {
       ) : null}
       {credits ? (
         <SettingsGroup
-          label={t`Credits`}
+          label={status.planUsage ? t`AI usage` : t`Credits`}
           footer={
-            recurring ? t`Monthly credits expire at renewal. Top-ups do not expire.` : undefined
+            recurring
+              ? [
+                  // PaiBot: with a plan fee, only the rest of the price is credit.
+                  creditPlanFeeText(status, status.monthlyAmountCents ?? amount, money),
+                  t`Monthly credits expire at renewal. Top-ups do not expire.`,
+                ]
+                  .filter(Boolean)
+                  .join(" ")
+              : // PaiBot: credits only in addition to a plan, where the deployment requires one.
+                status.canManage && status.creditsNeedPlan
+                ? t`Credits come in addition to a plan.`
+                : undefined
           }
         >
           <SettingsRow
@@ -381,11 +400,18 @@ export default function BillingScreen() {
           {status.canManage && recurring ? (
             <>
               <MenuView
-                actions={creditAmountChoices(amount).map((value) => ({
-                  id: String(value),
-                  title: monthly(value),
-                  state: amount === value ? ("on" as const) : ("off" as const),
-                }))}
+                actions={creditAmountChoices(
+                  HeldCreditAmountSchema.catch(amount).parse(status.monthlyAmountCents),
+                ).map((value) => {
+                  const usage = planUsageLabel(value, locale);
+                  return {
+                    id: String(value),
+                    title: usage
+                      ? t`${ph({ price: monthly(value) })}, ${ph({ usage })}`
+                      : monthly(value),
+                    state: amount === value ? ("on" as const) : ("off" as const),
+                  };
+                })}
                 onPressAction={({ nativeEvent }) =>
                   setAmount(HeldCreditAmountSchema.parse(Number(nativeEvent.event)))
                 }
@@ -417,7 +443,7 @@ export default function BillingScreen() {
               ) : null}
             </>
           ) : null}
-          {status.canManage ? (
+          {status.canManage && !status.creditsNeedPlan ? (
             <MenuView
               actions={MODEL_CREDIT_AMOUNTS.map((value) => ({
                 id: String(value),
@@ -435,7 +461,7 @@ export default function BillingScreen() {
               }
             >
               <SettingsRow
-                title={t`Add credits`}
+                title={status.planUsage ? t`Add extra usage` : t`Add credits`}
                 chevron="right"
                 disabled={pending || !status.creditPurchasesEnabled}
               />

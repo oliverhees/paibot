@@ -37,6 +37,7 @@ import {
   validateCreditOfferingChoice,
 } from "../../models/model-selection.js";
 import { connectionModelSettings } from "../../models/model-settings.js";
+import { personalModelConnectionUsable } from "../../models/operator-model-providers.js";
 import { resolvedModelRunFields, resolveOrganizationModelKey } from "../../runs/turn/run-model.js";
 import {
   cleanLine,
@@ -232,7 +233,7 @@ export class ModelTeamChatEngagementJudge implements TeamChatEngagementJudge {
     const refused = (provider: string | null | undefined) =>
       provider != null && !modelProviderAllowed(allowlist, provider);
     // A member's own key for a refused provider is never read, even for the operator's judge.
-    const overrideCredential =
+    const foundOverride =
       requestedProvider && !refused(requestedProvider)
         ? ((!this.deps.providerOverride && bot.modelCredentialId
             ? await findModelCredentialById(
@@ -243,6 +244,9 @@ export class ModelTeamChatEngagementJudge implements TeamChatEngagementJudge {
               )
             : null) ?? (await findModelCredential(this.deps.prisma, scope, requestedProvider)))
         : null;
+    // PaiBot: a reserved provider's connection that no credit offering uses is not read.
+    const overrideCredential =
+      foundOverride && personalModelConnectionUsable(foundOverride) ? foundOverride : null;
     const explicitJudgeOverride = Boolean(this.deps.providerOverride && this.deps.modelOverride);
     const useOverride = Boolean(
       requestedProvider &&
@@ -433,6 +437,18 @@ export class ModelTeamChatEngagementJudge implements TeamChatEngagementJudge {
           headers: parsed.headers,
           allowPrivateEndpoint: this.deps.allowPrivateEndpoint === true,
 
+          ...limit,
+          ...context,
+        },
+      };
+    }
+    if (parsed.kind === "cli") {
+      if (!(parsed.enabledModelIds ?? []).includes(modelId)) return null;
+      return {
+        model: {
+          provider,
+          id: modelId,
+          billing,
           ...limit,
           ...context,
         },

@@ -1,5 +1,6 @@
 import type { SecretStore } from "@paibot/adapter-kit";
 import { commandVariableName, isPrivateNetworkHost, SecretHttpRequest } from "@paibot/contracts";
+import { withAbort } from "@paibot/core";
 import type { PrismaClient } from "@paibot/db";
 import { bestEffort } from "@paibot/logging";
 import { combineSignals, redactConnectorPayload } from "../integrations/connector-safety.js";
@@ -11,7 +12,7 @@ import {
   RemoteRequestSentError,
 } from "../mcp/remote-mcp.js";
 import { isEgressRefused } from "../network/network-address.js";
-import { readBodyCapped, withAbort } from "../web/web-ssrf.js";
+import { readBodyCapped } from "../web/web-ssrf.js";
 import {
   allowPrivateHttpSecretOrigins,
   credentialHeader,

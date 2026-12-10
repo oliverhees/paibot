@@ -69,12 +69,13 @@ describe("live catalog merge and execution", () => {
     ).resolves.toEqual(new Set(["openai:gpt-saved"]));
     expect(prisma.userModelCredential.findMany).toHaveBeenCalledWith({
       where: { userId: "user-test" },
-      select: { provider: true, userPreferences: { select: { modelId: true } } },
+      // PaiBot: the id tells a reserved provider's unused connection apart.
+      select: { id: true, provider: true, userPreferences: { select: { modelId: true } } },
     });
   });
 
   it("recomputes recommendations for live IDs instead of inheriting a sibling's flag", () => {
-    expect(liveCatalogEntry("openai-codex", "gpt-6.1-sol")?.recommended).toBe(true);
+    expect(liveCatalogEntry("openai-codex", "gpt-6.2-sol")?.recommended).toBe(true);
     expect(liveCatalogEntry("openai-codex", "gpt-future-chat")?.recommended).toBe(false);
   });
 

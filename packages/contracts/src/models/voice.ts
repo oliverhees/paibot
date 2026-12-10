@@ -79,5 +79,16 @@ export const VoiceStatusSchema = z.object({
   transcribe: z.boolean(),
   provider: z.string().nullable(),
   voiceId: z.string(),
+  /**
+   * Set when the voice is included in the plan: the deployment's provider label (members never see
+   * the real provider), the voice's name, and, for the operator only, the real provider.
+   */
+  hosted: z
+    .object({
+      providerLabel: z.string(),
+      voiceLabel: z.string().optional(),
+      operatorProvider: z.string().optional(),
+    })
+    .optional(),
 });
 export type VoiceStatus = z.infer<typeof VoiceStatusSchema>;

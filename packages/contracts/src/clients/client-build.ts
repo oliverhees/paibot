@@ -23,6 +23,7 @@ export const IOS_APP_STORE_URL = "https://app-store.paibot.invalid/paibot";
 export const ANDROID_APK_URL =
   "https://github.com/oliverhees/paibot/releases/download/android/paibot.apk";
 export const ANDROID_APP_STORE_URL = "https://play-store.paibot.invalid/paibot";
+export const CHANGELOG_URL = "https://paibot.de/changelog/";
 
 const BUILD_ID = /^\d{14}$/;
 

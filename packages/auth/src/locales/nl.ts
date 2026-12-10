@@ -1,6 +1,11 @@
 export const NL_MESSAGES: Record<string, string> = {
   "Hi {name},": "Hoi {name},",
   "Hi there,": "Hoi,",
+  // PaiBot: footer line and legal links of the shared email layout.
+  Imprint: "Colofon",
+  "Privacy policy": "Privacy",
+  "You are receiving this email because it relates to your PaiBot account.":
+    "Je ontvangt deze e-mail omdat deze over je PaiBot-account gaat.",
   "Verify your PaiBot email": "Bevestig je e-mailadres voor PaiBot",
   "Verify email": "E-mailadres bevestigen",
   "Then return to PaiBot to sign in.": "Ga daarna terug naar PaiBot om in te loggen.",

@@ -72,7 +72,8 @@ ein strikter Login-Bot ist, denn nur auf so einem werden seine Logins ausgefüll
 nach Zeitplan gelesen.
 
 Ein Eintrag, auf den kein Login zeigt, bekommt einen Login. Dieser heißt wie der Titel des Eintrags
-und füllt auf dessen erster HTTPS-Website aus. Er verschwindet, wenn sein Eintrag oder seine
+und füllt auf dessen erster HTTPS-Website aus, mit der Richtlinie „fragen“, sodass jedes Ausfüllen
+zuerst fragt. Er verschwindet, wenn sein Eintrag oder seine
 Verbindung verschwindet. Ein Login, den die Person gespeichert, umbenannt oder mit einer Notiz versehen
 hat, behält Namen, Website und Notiz. Er bleibt auch, wenn sein Eintrag verschwindet. Dann schlägt
 das Ausfüllen sicher fehl. Felder und Code jedes Logins folgen dem Katalog. Bei einer Änderung bekommen
@@ -88,16 +89,15 @@ braucht es keine eigene Spalte.
 
 Vor der Prüfung des Aufrufs und noch einmal beim Ausfüllen muss alles hier gelten:
 
-1. Die Verbindung des Logins gehört der Person des Laufs, ist gekoppelt und für sie noch erlaubt.
+1. Die Verbindung des Logins gehört der Person des Laufs, ist gekoppelt und für sie noch erlaubt, und
+   der Bot füllt selbst aus, kein Helfer.
 2. Die Person hat den Lauf selbst gestartet, so wie Freigaben das zählen: ihre Nachricht, ihre
    Nachfrage, das Ende ihres Anrufs oder ein Lauf einer ihrer gespeicherten Routinen. Wie beim
    persönlichen Kalender zählt ein Routinenlauf nur zusammen mit der gespeicherten Routine, für die
    er lief. Läufe aus Kanälen, Team-Chat, E-Mail, anderen Bots, Webhooks, Helfern und Gruppenchats
    füllen nie aus.
 3. Der Space wird nicht mit anderen Personen geteilt.
-4. Der Bot ist jetzt ein strikter Login-Bot, und dieser Lauf bietet keines der Werkzeuge an, die ein
-   Login-Bot ausgeschaltet hat.
-5. Nichts von außerhalb der eigenen Websites des Logins ist in den Lauf gelangt. Dazu zählen:
+4. Nichts von außerhalb der eigenen Websites des Logins ist in den Lauf gelangt. Dazu zählen:
    - keine Nachricht von jemand anderem;
    - keine Änderung, die der Auslöser einer Routine gelesen hat (ein MCP-Ereignis, eine geänderte
      Seite);
@@ -128,18 +128,16 @@ Vor der Prüfung des Aufrufs und noch einmal beim Ausfüllen muss alles hier gel
    zählt als fremder Inhalt. Ein Aufruf, der vor dem Ausführen abgelehnt wurde, hat nichts gelesen.
    Ist einmal fremder Inhalt in den Lauf gelangt, wird jedes Ausfüllen abgelehnt. Der Bot soll die
    Person dann bitten, sich mit `request_takeover` selbst anzumelden, oder das Gespräch zu leeren und
-   die Anfrage neu zu senden. Ein neuer Lauf im selben Thread würde das Gelesene wieder abspielen. Ein
-   Bot, der kein strikter Login-Bot ist, bekommt stattdessen genau das gesagt, denn Leeren würde ihm
-   nicht helfen.
-6. Der gespeicherte Zustand des Bots hat in diesem Lauf das Modell nicht erreicht: sein dauerhaftes
-   Gedächtnis, sein Notizblock, abgerufene Erinnerungen, seine Aufgabentafel, gespeicherte Skills
-   oder eine verdichtete Zusammenfassung des früheren Verlaufs. Das gilt, egal ob sie mit dem Lauf
-   geladen oder mit `scratchpad_list`, `skill_read` oder `task_catalog` gelesen wurden. Frühere Läufe
-   können sie aus fremden Inhalten geschrieben haben, und das sieht man ihnen nicht mehr an. Ein
-   Login-Bot, der Logins eines Anbieters ausfüllt, behält nichts davon.
+   die Anfrage neu zu senden. Ein neuer Lauf im selben Thread würde das Gelesene wieder abspielen.
 
-Ein Login des Anbieters verlangt keine eigene Freigabe. Der Aufruf wird wie jeder andere
-`browser_act`-Aufruf geprüft. Ein Aufruf füllt einen Login des Anbieters aus. Ein Aufruf, der sich
+Zusätzlich gilt der Freigabe-Modus wie bei jedem anderen `browser_act`-Aufruf. Ein Login, den PaiBot
+aus den Einträgen des Anbieters abgleicht, startet mit der Richtlinie „fragen“, jedes Ausfüllen fragt
+also zuerst die Person. Stellt sie ihn später auf „erlauben“, bleibt das so, denn nur ein neu
+abgeglichener Login bekommt die Richtlinie. Im Modus „Auto“ wird das Eintippen eines gespeicherten
+Passworts (`fill_secret`) oder eines Einmalcodes (`fill_code`) wie jedes andere Eintippen geprüft,
+sobald fremder Text in den Lauf gelangt ist, außer die Website wurde dem Lauf genannt.
+
+Ein Aufruf füllt einen Login des Anbieters aus. Ein Aufruf, der sich
 anmeldet und zugleich einen Kauf abschließt oder eine gespeicherte Karte eintippt, wird abgelehnt.
 
 `fill_code` mit einem Login des Anbieters fragt den Anbieter unter denselben Prüfungen nach dem
@@ -162,7 +160,7 @@ Website und dem Ergebnis `provided`. Der Wert ging also an den Seiten-Browser, d
 Seite der gespeicherten Website eintippt. Jede Ablehnung, vor der Prüfung oder beim Ausfüllen, ist im
 Prüfprotokoll ein abgelehnter `browser_act`-Aufruf. Dabei stehen die Stufe, die Verbindung, die
 Website und ein Grund wie `credential_provider_not_owner_started`, `_shared_space`,
-`_outside_content`, `_not_strict`, `_not_connected`, `_with_purchase`, `_no_code` oder die Ablehnung
+`_outside_content`, `_not_connected`, `_helper`, `_with_purchase`, `_no_code` oder die Ablehnung
 des Anbieters. Nie ein Wert.
 
 ## Strikte Login-Bots

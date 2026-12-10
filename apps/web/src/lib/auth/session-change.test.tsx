@@ -2,6 +2,7 @@
 
 import type { Bot } from "@paibot/contracts";
 import type * as CoreModule from "@paibot/core";
+import { CALL_HANG_UP_WAIT_MS } from "@paibot/core";
 import { deferred } from "@paibot/core/test-async";
 import type { ReactNode } from "react";
 import { act } from "react";
@@ -20,13 +21,6 @@ const mocks = vi.hoisted(() => ({
   assign: vi.fn(),
 }));
 
-vi.mock("@lingui/core/macro", () => ({ t: (parts: TemplateStringsArray) => parts.join("") }));
-vi.mock("@lingui/react/macro", () => ({
-  useLingui: () => ({
-    t: (parts: TemplateStringsArray | { message: string }, ...values: unknown[]) =>
-      "message" in parts ? parts.message : String.raw(parts, ...values),
-  }),
-}));
 vi.mock("@paibot/ui-web", () => ({
   BotAvatar: () => null,
   defaultBotAvatarValue: () => "",
@@ -41,6 +35,7 @@ vi.mock("@paibot/core", async (importOriginal) => ({
 }));
 vi.mock("../calls/call-pickup.js", () => ({ pickUp: vi.fn(async () => undefined) }));
 vi.mock("../calls/dictation.js", () => ({
+  CALL_ENDPOINT_SILENCE_MS: 700,
   dictation: { listen: mocks.listen, stop: mocks.stop, subscribe: () => () => undefined },
   usesServerDictation: () => false,
 }));
@@ -179,7 +174,7 @@ it.each([
     mocks.signOut.mockResolvedValue(result);
     vi.useFakeTimers();
     const signedOut = signOut("/");
-    await vi.advanceTimersByTimeAsync(calls.SIGN_OUT_HANG_UP_MS);
+    await vi.advanceTimersByTimeAsync(CALL_HANG_UP_WAIT_MS);
     await signedOut;
     expect(mocks[leave]).toHaveBeenCalledOnce();
     // Another window may have installed someone else's cookie by now.

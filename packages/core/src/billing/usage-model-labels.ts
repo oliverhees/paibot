@@ -4,6 +4,7 @@ import type {
   UsageBreakdown,
   UsageBreakdownBot,
 } from "@paibot/contracts";
+import { BILLING_CURRENCY } from "@paibot/contracts";
 import { canonicalPiProviderId } from "@paibot/contracts/model-provider";
 
 type ModelIdentity = UsageBreakdown["modelOptions"][number];
@@ -42,9 +43,24 @@ export function usageHistoryBars<Point extends { totalTokens: number | null }>(
   });
 }
 
-export function usageFormatters(locale: string, overTimeUnit: UsageBreakdown["overTimeUnit"]) {
+/** PaiBot: below half a micro-unit, the precision credits are charged at, a share is nothing. */
+const NOTHING = 0.0000005;
+
+export function usageFormatters(
+  locale: string,
+  overTimeUnit: UsageBreakdown["overTimeUnit"],
+  /** PaiBot: the server bills model use with credits (`creditBilling` of the usage reply). */
+  creditBilling = false,
+) {
   const counts = new Intl.NumberFormat(locale);
   const usd = new Intl.NumberFormat(locale, { style: "currency", currency: "USD" });
+  // PaiBot: credits are charged in the billing currency, so their share is shown in it.
+  const credits = new Intl.NumberFormat(locale, {
+    style: "currency",
+    currency: BILLING_CURRENCY.toUpperCase(),
+  });
+  const amount = (format: Intl.NumberFormat, value: number) =>
+    value > 0 && value < 0.01 ? `<${format.format(0.01)}` : format.format(value);
   const dates = new Intl.DateTimeFormat(
     locale,
     overTimeUnit === "month"
@@ -53,8 +69,22 @@ export function usageFormatters(locale: string, overTimeUnit: UsageBreakdown["ov
   );
   return {
     count: (value: number | null | undefined) => (value == null ? "—" : counts.format(value)),
-    cost: (value: number | null | undefined) =>
-      value == null ? "—" : value > 0 && value < 0.01 ? `<${usd.format(0.01)}` : usd.format(value),
+    /**
+     * PaiBot: the credit-paid share in the billing currency, the rest (a member's own key, priced
+     * from the provider's list) in US dollars, "<0,01 € + 0,02 $" when a cost has both.
+     */
+    cost: (value: number | null | undefined, creditCost?: number | null) => {
+      if (value == null) return "—";
+      const credit = Math.min(Math.max(creditCost ?? 0, 0), value);
+      const list = value - credit;
+      const parts = [
+        ...(credit >= NOTHING ? [amount(credits, credit)] : []),
+        ...(list >= NOTHING ? [amount(usd, list)] : []),
+      ];
+      if (parts.length) return parts.join(" + ");
+      if (value > 0) return amount(credit >= list ? credits : usd, value);
+      return (creditBilling ? credits : usd).format(0);
+    },
     date: (value: string) => dates.format(new Date(`${value}T00:00:00Z`)),
   };
 }

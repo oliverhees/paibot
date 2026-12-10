@@ -269,7 +269,10 @@ describe.each<Provider>(["telegram", "whatsapp"])("a long %s reply's parts", (pr
   });
 
   it("sends a reply nested too deep to render as the text it was written as", async () => {
-    const body = `${"- ".repeat(747)}a`;
+    // PaiBot: the depth that overflows the stack differs by Node version (747 levels no longer overflow on
+    // Node 26.13). This is deep enough to overflow with margin, and still fits one message once
+    // each marker is escaped.
+    const body = `${"- ".repeat(1300)}a`;
     const sends = await deliver(provider, body);
 
     expect(sends).toHaveLength(1);

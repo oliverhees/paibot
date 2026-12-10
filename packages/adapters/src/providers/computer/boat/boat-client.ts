@@ -1,9 +1,9 @@
 import type { BoatApi } from "@boatdev/sdk";
 import { SandboxRateLimitError } from "@paibot/adapter-kit";
-import { abortableDelay, deadlineSignal } from "@paibot/core";
+import { abortableDelay, deadlineSignal, withAbort } from "@paibot/core";
 import { getLogger } from "@paibot/logging";
 import { sandboxNotFoundError } from "../../../computers/sandbox/sandbox-errors.js";
-import { createPublicOnlyFetch, withAbort } from "../../../web/web-ssrf.js";
+import { createPublicOnlyFetch } from "../../../web/web-ssrf.js";
 import type { BoatSecret } from "./boat-errors.js";
 import {
   BoatApiError,
@@ -43,6 +43,7 @@ const BOAT_API_METHODS = [
   "getLatestSandboxSnapshot",
   "getSavedSnapshot",
   "getSnapshotFileRaw",
+  "getSnapshotTree",
   "getStop",
   "hostPort",
   "recover",
@@ -188,6 +189,7 @@ function boatClient(
     getLatestSandboxSnapshot: boatCall(api.getLatestSandboxSnapshot.bind(api), true),
     getSavedSnapshot: boatCall(api.getSavedSnapshot.bind(api), true),
     getSnapshotFileRaw: boatCall(api.getSnapshotFileRaw.bind(api), true),
+    getSnapshotTree: boatCall(api.getSnapshotTree.bind(api), true),
     getStop: boatCall(api.getStop.bind(api), true),
     hostPort: sandboxCall(api.hostPort.bind(api), true),
     recover: startCall("recover", sandboxCall(api.recover.bind(api))),

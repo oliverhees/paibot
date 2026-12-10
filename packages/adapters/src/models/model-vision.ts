@@ -1,5 +1,4 @@
 import type { Models } from "@earendil-works/pi-ai";
-import { builtinModels } from "@earendil-works/pi-ai/providers/all";
 import { canonicalPiProviderId } from "@paibot/contracts";
 import { agentCli, agentCliModel } from "../cli-models/agent-clis.js";
 import {
@@ -8,13 +7,12 @@ import {
 } from "../providers/cli-model/claude-code/provider.js";
 import type { AcpAgentDescriptor } from "../runtime/acp/acp-agent.js";
 import { liveModelSibling, withLiveImageInput } from "../runtime/pi/models/pi-live-model.js";
-import { registerLocalProvider } from "../runtime/pi/models/pi-local-provider.js";
-import { applyPiModelCompatibility } from "../runtime/pi/models/pi-model-compat.js";
 import { CHATGPT_OAUTH_PROVIDER } from "../runtime/pi/models/pi-oauth.js";
 import {
   OPENAI_COMPATIBLE_PROVIDER_ID,
   registerOpenAiCompatibleCatalog,
 } from "../runtime/pi/models/pi-openai-compatible-provider.js";
+import { paibotModels } from "../runtime/pi/models/pi-registry.js";
 import { resolveRuntimeModel } from "../runtime/pi/pi-runtime-models.js";
 import { DEFAULT_OPENROUTER_MODEL_ID } from "./deployment-model.js";
 
@@ -75,9 +73,8 @@ let catalogModelsCache: Models | undefined;
 
 function catalogModels(): Models {
   // Same catalog the runtime calls, including configured compatible providers.
-  catalogModelsCache ??= registerOpenAiCompatibleCatalog(
-    registerLocalProvider(applyPiModelCompatibility(builtinModels())),
-  );
+  // PaiBot: one registry builder (pi-registry.ts) adds the providers pi-ai lacks, e.g. Cortecs.
+  catalogModelsCache ??= registerOpenAiCompatibleCatalog(paibotModels());
   return catalogModelsCache;
 }
 

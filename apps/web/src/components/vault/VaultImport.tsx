@@ -7,7 +7,7 @@ import type {
 } from "@paibot/contracts";
 import { newVaultImportRows, vaultImportCounts, vaultImportProblems } from "@paibot/contracts";
 import { vaultImportProblemLines, vaultImportText } from "@paibot/i18n/vault";
-import { Button } from "@paibot/ui-web";
+import { Button, FormActions } from "@paibot/ui-web";
 import { useState } from "react";
 import { Notice } from "../Notice";
 import { SettingsPageHeader } from "../settings/SettingsPageHeader";
@@ -96,7 +96,7 @@ export function VaultImportPage({
           {error}
         </Notice>
       ) : null}
-      <div className="flex justify-end">
+      <FormActions>
         {result || !plan ? (
           <Button size="sm" onClick={onBack}>
             <Trans>Done</Trans>
@@ -106,7 +106,7 @@ export function VaultImportPage({
             <Trans>Import</Trans>
           </Button>
         )}
-      </div>
+      </FormActions>
     </div>
   );
 }

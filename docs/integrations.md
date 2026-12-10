@@ -75,6 +75,12 @@ Choose an authentication method (**No auth**, **Bearer token** or **API key head
 which bots can use each one.
 
 ![The dialog to add an MCP server](assets/screenshots/en/integrations-manage-mcp.webp)
+- **Multiple accounts**: open a personal remote MCP server's menu and choose **Add account** to
+  connect more than one account (such as Personal and Work).
+- **Per-tool permissions**: open a custom MCP server's **Tool permissions** to set each tool to
+  **Default**, **Allow**, **Ask**, or **Block**.
+- **Pre-registered OAuth**: if an MCP server or plugin doesn't support dynamic client registration,
+  PaiBot prompts inline for your client credentials and shows the copyable Redirect URI upfront.
 
 A tool call can take a few minutes; it stops after six minutes with no answer or progress
 from the server.

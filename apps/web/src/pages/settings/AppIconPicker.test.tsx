@@ -1,14 +1,9 @@
 // @vitest-environment jsdom
-import type { ReactNode } from "react";
 import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { PaiBotDesktop } from "../../lib/platform/desktop";
 import { createQueryRoot } from "../../lib/query/query-root.test-support";
 
-vi.mock("@lingui/react/macro", () => ({
-  Trans: ({ children }: { children: ReactNode }) => children,
-  useLingui: () => ({ t: (parts: TemplateStringsArray) => parts.join("") }),
-}));
 const toastError = vi.hoisted(() => vi.fn());
 vi.mock("@paibot/ui-web", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@paibot/ui-web")>()),

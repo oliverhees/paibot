@@ -133,6 +133,24 @@ Passworts erscheint bei der Anmeldung nur, wenn ein Anbieter für Transaktions-E
 eine anbieterneutrale Schnittstelle mit Adaptern für die Resend-API und für SMTP. Vorlagen werden lokal mit React Email
 zu HTML und reinem Text gerendert, unabhängig vom Versandanbieter.
 
+Jede System-E-Mail (Verifizierung, Passwort zurücksetzen, Anmeldecodes, Einladungen und so weiter) nutzt dasselbe
+PaiBot-Layout: ein dunkler Kopf mit Pai, dem PaiBot-Maskottchen, neben dem Namen PaiBot in Limette, die Aktion als Knopf
+in Limette und eine Fußzeile, die sagt, warum du die E-Mail bekommst. Sie ist in hellen und dunklen Mail-Programmen
+lesbar und lädt keine Schriften von einem Server. Das eine Bild, Pai, ist ein kleines PNG, das dein eigenes PaiBot unter
+`<WEB_ORIGIN>/mail-pai.png` ausliefert; setze deshalb `WEB_ORIGIN` auf die öffentliche Adresse deiner Installation. Ist
+sie nicht gesetzt, zeigt der Kopf nur den Namen. Blockiert ein Mail-Programm Bilder, bleibt der Name sichtbar. Hat ein Konto keinen echten Namen (Konten aus dem Einrichtungsbefehl oder von der Seite für das
+erste Konto), grüßt die E-Mail mit „Hallo,“ statt mit einem Namen.
+
+Für Links zu deinem Impressum und deiner Datenschutzerklärung in der Fußzeile jeder System-E-Mail setze `IMPRINT_URL` und
+`PRIVACY_POLICY_URL` auf deren Web-Adressen (`https://` oder `http://`), bei der API und beim Worker. Jeder Link
+(„Impressum“, „Datenschutz“, in der Sprache der E-Mail) erscheint nur, wenn seine Adresse gesetzt ist; ohne beide bleibt
+die Fußzeile wie bisher. In der Nur-Text-Fassung stehen die Links als Text mit ihren Adressen.
+
+Der Absendername kommt aus `EMAIL_FROM`. Schreibe ihn als `PaiBot <no-reply@example.com>`; PaiBot gibt den ganzen Wert an
+die Mail-Bibliothek weiter, die „PaiBot“ als Absender anzeigt. Zeigt dein Mail-Programm trotzdem nur die Adresse, ging
+der Name unterwegs verloren (zum Beispiel schreibt dein SMTP-Anbieter den Absender um) oder das Programm blendet ihn bei
+noch unbekannten Absendern aus; prüfe den Quelltext der Nachricht.
+
 Um die HTTP-API von Resend zu nutzen, verifiziere eine Versanddomain und erstelle einen API-Schlüssel nur zum Senden,
 der auf diese Domain beschränkt ist. Richte dann ein:
 

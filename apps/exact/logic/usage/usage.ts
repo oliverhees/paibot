@@ -84,7 +84,11 @@ export const usageSources: Pick<Sources, "usageNames" | "usageReport" | "usageAl
     };
     try {
       const report = await rpc(store, "usage/breakdown", input);
-      const { count, cost, date } = usageFormatters("en-US", report.overTimeUnit);
+      const { count, cost, date } = usageFormatters(
+        "en-US",
+        report.overTimeUnit,
+        report.creditBilling,
+      );
       return {
         selection,
         loaded: true,
@@ -92,7 +96,7 @@ export const usageSources: Pick<Sources, "usageNames" | "usageReport" | "usageAl
         error: "",
         runs: count(report.totals.runs),
         tokens: `${count(report.totals.totalTokens)}${report.totals.tokensPartial ? "+" : ""}`,
-        cost: cost(report.totals.costUsd),
+        cost: cost(report.totals.costUsd, report.totals.creditCost),
         bots: report.bots.map((bot) => ({
           key: bot.id,
           label: usageBotLabel(bot, "Deleted bot", (name) => `${name} (deleted)`),
@@ -106,7 +110,7 @@ export const usageSources: Pick<Sources, "usageNames" | "usageReport" | "usageAl
           provider: row.provider,
           model: row.model,
           count: `${count(row.modelCalls)} calls, ${count(row.inputTokens)} input, ${count(row.cachedTokens)} cached, ${count(row.outputTokens)} output`,
-          cost: cost(row.costUsd),
+          cost: cost(row.costUsd, row.creditCost),
         })),
         routines: report.routines.some((row) => row.id)
           ? report.routines.map((row) => ({
@@ -114,7 +118,7 @@ export const usageSources: Pick<Sources, "usageNames" | "usageReport" | "usageAl
               label: row.id ? row.name || "Deleted routine" : "Chats and other work",
               detail: row.botName ?? "",
               count: `${count(row.runs)} runs, ${count(row.totalTokens)} tokens`,
-              cost: cost(row.costUsd),
+              cost: cost(row.costUsd, row.creditCost),
             }))
           : [],
         history: usageHistoryBars(report.overTime).map((point) => ({
@@ -123,7 +127,7 @@ export const usageSources: Pick<Sources, "usageNames" | "usageReport" | "usageAl
             label: date(point.date),
             detail: "",
             count: `${count(point.totalTokens)} tokens`,
-            cost: cost(point.costUsd),
+            cost: cost(point.costUsd, point.creditCost),
           },
           height: point.barHeight,
           unknown: point.unknownTokens,

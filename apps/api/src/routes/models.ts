@@ -7,7 +7,9 @@ import {
 import type { CatalogReads, PiOAuthPersist } from "@paibot/adapters";
 import {
   assertModelProviderAllowed,
+  assertPersonalCliAvailable,
   compatibleEndpointPreset,
+  connectablePersonalCli,
   listModelCredentials,
   listPiCatalog,
   ModelSignInError,
@@ -16,6 +18,7 @@ import {
   prepareStoredModelAuth,
   probeCatalogProviderModels,
   probeOpenAiCompatibleModels,
+  probePersonalCliModels,
   providerCatalogCache,
   selectDefaultCredentialId,
   serializeModelSecret,
@@ -80,6 +83,10 @@ import {
   saveConnectionModelSettings,
   throwIfAborted,
 } from "../models/model-credentials.js";
+import {
+  assertMayConnectModelProvider,
+  assertMayUseModelEndpoint,
+} from "../models/operator-model-providers.js";
 import type { RouterContext } from "./context.js";
 import { organizationModelConnectionRoutes } from "./organization-model-connections.js";
 
@@ -201,7 +208,7 @@ export function modelsRoutes(ctx: RouterContext) {
           modelRoleTarget(deps.prisma, actor, scope).then((target) =>
             getModelRole(deps.prisma, target, role),
           ),
-          deploymentDefault(actor, role),
+          deploymentDefault(actor, role, scope),
         ]);
         return withImageInput(actor, role, { ...settings, ...deployment });
       }),
@@ -210,13 +217,11 @@ export function modelsRoutes(ctx: RouterContext) {
           throw new ORPCError("FORBIDDEN");
         const { role, primary, backups, scope } = input;
         const reads: CatalogReads = new Map();
-        await validateRoleChoices(
-          context.actor,
-          role,
-          [...(primary ? [primary] : []), ...(backups ?? [])],
-          reads,
-        );
-        const deployment = await deploymentDefault(context.actor, role);
+        if (primary) await validateRoleChoices(context.actor, role, [primary], reads);
+        if (backups?.length) {
+          await validateRoleChoices(context.actor, role, backups, reads, { allowCli: false });
+        }
+        const deployment = await deploymentDefault(context.actor, role, scope);
         const settings = await updateModelRole(
           deps.prisma,
           {
@@ -241,7 +246,7 @@ export function modelsRoutes(ctx: RouterContext) {
         if (input.expectedUserId && input.expectedUserId !== actor.userId)
           throw new ORPCError("FORBIDDEN");
         const { role, scope, key, choice } = input;
-        await validateRoleChoices(actor, role, [choice]);
+        await validateRoleChoices(actor, role, [choice], undefined, { allowCli: false });
         await updateModelRole(
           deps.prisma,
           {
@@ -309,7 +314,7 @@ export function modelsRoutes(ctx: RouterContext) {
             ...(saved?.creditOfferingId ? { creditOfferingId: saved.creditOfferingId } : {}),
           };
         });
-        await validateRoleChoices(context.actor, "main", backups);
+        await validateRoleChoices(context.actor, "main", backups, undefined, { allowCli: false });
         await updateModelRole(
           deps.prisma,
           { userId: context.actor.userId, spaceId: context.actor.spaceId },
@@ -346,6 +351,13 @@ export function modelsRoutes(ctx: RouterContext) {
       probeOpenAiCompatible: authed.models.probeOpenAiCompatible.handler(
         async ({ context, input }) => {
           assertModelProviderAllowed(OPENAI_COMPATIBLE_PROVIDER_ID);
+          // PaiBot: a provider only the operator may connect is not probed for anyone else.
+          await assertMayConnectModelProvider(
+            deps,
+            context.actor.userId,
+            OPENAI_COMPATIBLE_PROVIDER_ID,
+          );
+          await assertMayUseModelEndpoint(deps, context.actor.userId, input.baseUrl);
           const preset = compatibleEndpointPreset(input.baseUrl);
           let apiKey = input.apiKey;
           let headers = input.headers;
@@ -413,6 +425,8 @@ export function modelsRoutes(ctx: RouterContext) {
       ),
       probeCatalog: authed.models.probeCatalog.handler(async ({ context, input }) => {
         assertModelProviderAllowed(input.provider);
+        // PaiBot: a provider only the operator may connect is not probed for anyone else.
+        await assertMayConnectModelProvider(deps, context.actor.userId, input.provider);
         try {
           const models = await probeCatalogProviderModels(
             { provider: input.provider, apiKey: input.apiKey },
@@ -424,8 +438,25 @@ export function modelsRoutes(ctx: RouterContext) {
           throw probeRefusal(error, input);
         }
       }),
+      probeCli: authed.models.probeCli.handler(async ({ context, input }) => {
+        try {
+          return await probePersonalCliModels(
+            input.provider,
+            {
+              prisma: deps.prisma,
+              billingEnabled: deps.billing?.modelCreditsEnabled,
+              ...deps.personalCli,
+            },
+            context.signal,
+          );
+        } catch (error) {
+          throw probeRefusal(error, {});
+        }
+      }),
       beginOAuth: authed.models.beginOAuth.handler(async ({ context, input }) => {
         assertModelProviderAllowed(input.provider);
+        // PaiBot: nor is a sign-in to a provider only the operator may connect.
+        await assertMayConnectModelProvider(deps, context.actor.userId, input.provider);
         // An older app's sign-in renews the provider's newest connection, bound now so a
         // disconnect of that connection retires it and it never lands on another one.
         const target = await modelConnectionTarget(
@@ -520,6 +551,14 @@ export function modelsRoutes(ctx: RouterContext) {
         assertModelProviderAllowed(input.provider);
         const modelId = usableModelId(input.modelId);
         if (!modelId) throw new ORPCError("BAD_REQUEST", { message: "Choose a model" });
+        const isPersonalCli = connectablePersonalCli(input.provider) !== undefined;
+        if (isPersonalCli) {
+          await assertPersonalCliAvailable(input.provider, {
+            prisma: deps.prisma,
+            billingEnabled: deps.billing?.modelCreditsEnabled,
+            ...deps.personalCli,
+          });
+        }
         // An omitted level keeps the one this model already has in the main list: on the
         // chosen connection first, then on another, as writeModelRole does.
         const savedChoices = async (
@@ -660,7 +699,7 @@ export function modelsRoutes(ctx: RouterContext) {
                 readyIds,
                 savedModelId: (credentialId) => savedModelId.get(credentialId),
               });
-              const fallbackId = !sawReadable ? candidates[0]?.id : undefined;
+              const fallbackId = !sawReadable && !isPersonalCli ? candidates[0]?.id : undefined;
               const credentialId = chosenId ?? fallbackId;
               if (!credentialId) {
                 throw new ORPCError("BAD_REQUEST", {

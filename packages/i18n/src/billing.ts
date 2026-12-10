@@ -35,6 +35,15 @@ export function formatMonthlyPrice(cents: number, locale: string): string {
   );
 }
 
+/**
+ * "2.5× usage" beside a monthly plan, against the smallest one; none for the smallest.
+ * PaiBot: none at all. With a plan fee (`MODEL_CREDIT_PLAN_FEE_CENTS`) the credit does not grow in
+ * step with the price, so a multiple of the price would promise the wrong usage.
+ */
+export function planUsageLabel(_cents: number, _locale: string): string | null {
+  return null;
+}
+
 function billingPeriod(interval: Price["interval"], count: number): string {
   if (count === 1) {
     if (interval === "day") return i18n._({ id: "/ITcnz", message: "day" });

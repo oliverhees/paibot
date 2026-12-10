@@ -5,7 +5,7 @@ import {
   meetingMediaSignature,
 } from "@paibot/adapters/meeting-media";
 import type { Actor } from "@paibot/contracts";
-import { pollUntil, requestDeadline } from "@paibot/core";
+import { isAbortError, isTimeoutError, pollUntil, requestDeadline } from "@paibot/core";
 import { timingSafeStringEqual } from "@paibot/core/node/secrets-guard";
 import { getLogger } from "@paibot/logging";
 import type { Hono } from "hono";
@@ -210,9 +210,7 @@ export function createMeetingMediaBridge(deps: {
         } catch (error) {
           if (
             signal.aborted &&
-            (error === signal.reason ||
-              (error instanceof Error &&
-                (error.name === "AbortError" || error.name === "TimeoutError")))
+            (error === signal.reason || isAbortError(error) || isTimeoutError(error))
           ) {
             return c.body(null, 204, NO_STORE);
           }

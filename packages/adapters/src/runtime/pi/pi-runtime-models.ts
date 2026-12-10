@@ -7,7 +7,6 @@ import type {
   ThinkingLevelMap,
 } from "@earendil-works/pi-ai";
 import { clampThinkingLevel } from "@earendil-works/pi-ai";
-import { builtinModels } from "@earendil-works/pi-ai/providers/all";
 import type { AgentRunRequest } from "@paibot/adapter-kit";
 import {
   canonicalPiProviderId,
@@ -24,15 +23,15 @@ import {
   withLiveImageInput,
   withModelCapabilities,
 } from "./models/pi-live-model.js";
-import { registerLocalProvider } from "./models/pi-local-provider.js";
-import { applyPiModelCompatibility } from "./models/pi-model-compat.js";
 import { CHATGPT_OAUTH_PROVIDER } from "./models/pi-oauth.js";
 import {
   OPENAI_COMPATIBLE_PROVIDER_ID,
   registerOpenAiCompatibleCatalog,
   registerOpenAiCompatibleRuntime,
 } from "./models/pi-openai-compatible-provider.js";
+import { paibotModels } from "./models/pi-registry.js";
 import {
+  effectiveContextWindow,
   operatorMaxTokens,
   REASONING_MODEL_MAX_TOKENS,
   resolveCompletionMaxTokens,
@@ -44,9 +43,8 @@ import { scopedRuntimeModels } from "./pi-runtime-scope.js";
 // would run before .env is loaded and miss the local provider entirely.
 let catalogModelsCache: Models | undefined;
 export function createRuntimeModels(): MutableModels {
-  return registerOpenAiCompatibleCatalog(
-    registerLocalProvider(applyPiModelCompatibility(builtinModels())),
-  );
+  // PaiBot: one registry builder (pi-registry.ts) adds the providers pi-ai lacks, e.g. Cortecs.
+  return registerOpenAiCompatibleCatalog(paibotModels());
 }
 function catalogModels(): Models {
   catalogModelsCache ??= createRuntimeModels();
@@ -178,18 +176,16 @@ export function modelsForRequest(
 ): Models {
   const store = credentials ?? credentialStoreForRequest(request, provider);
   if (store) {
-    return registerOpenAiCompatibleCatalog(
-      registerLocalProvider(applyPiModelCompatibility(builtinModels({ credentials: store }))),
-    );
+    // PaiBot: see createRuntimeModels.
+    return registerOpenAiCompatibleCatalog(paibotModels({ credentials: store }));
   }
   if (
     provider === OPENAI_COMPATIBLE_PROVIDER_ID &&
     request.model.baseUrl &&
     request.model.id.trim()
   ) {
-    const models = registerOpenAiCompatibleCatalog(
-      registerLocalProvider(applyPiModelCompatibility(builtinModels())),
-    );
+    // PaiBot: see createRuntimeModels.
+    const models = registerOpenAiCompatibleCatalog(paibotModels());
     return registerOpenAiCompatibleRuntime(models, {
       modelId: request.model.id,
       baseUrl: request.model.baseUrl,
@@ -200,12 +196,18 @@ export function modelsForRequest(
       acceptsImages: request.model.acceptsImages,
       maxTokens: request.model.maxTokens,
       contextWindow: request.model.contextWindow,
+      cost: request.model.cost,
     });
   }
   return scopedRuntimeModels() ?? catalogModels();
 }
 
-export function modelForCompletion(model: Model<Api>, configuredMaxTokens?: number): Model<Api> {
+export function modelForCompletion(
+  model: Model<Api>,
+  configuredMaxTokens?: number,
+  contextBudgetTokens?: number,
+): Model<Api> {
+  const contextWindow = effectiveContextWindow(model.contextWindow, contextBudgetTokens);
   const maxTokens = resolveCompletionMaxTokens(
     model.maxTokens,
     configuredMaxTokens,
@@ -214,8 +216,8 @@ export function modelForCompletion(model: Model<Api>, configuredMaxTokens?: numb
     undefined,
     operatorMaxTokens(model),
   );
-  if (maxTokens === model.maxTokens) return model;
-  return { ...model, maxTokens };
+  if (maxTokens === model.maxTokens && contextWindow === model.contextWindow) return model;
+  return { ...model, maxTokens, contextWindow };
 }
 
 export interface RuntimeModelTarget {

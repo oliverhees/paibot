@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { i18n } from "@lingui/core";
 import { deferred } from "@paibot/core/test-async";
 import { notifyManager } from "@tanstack/react-query";
 import type { ReactNode } from "react";
@@ -47,7 +48,12 @@ vi.mock("@expo/ui/community/menu", () => ({
 }));
 vi.mock("../../components/settings/settings-group", () => ({
   useStackedSettings: () => false,
-  SettingsGroup: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+  SettingsGroup: ({ children, footer }: { children?: ReactNode; footer?: string }) => (
+    <div>
+      {children}
+      {footer ? <small>{footer}</small> : null}
+    </div>
+  ),
   SettingsRow: ({
     title,
     value,
@@ -189,4 +195,43 @@ it("does not alert over another page when the status read fails after leaving", 
   await act(async () => read.reject(new Error("offline")));
   await act(async () => queryClient.cancelQueries());
   expect(mocks.alert).not.toHaveBeenCalled();
+});
+
+// PaiBot: credits only in addition to a plan, where the deployment requires one.
+it("offers no top-up when the server says credits need a plan first", async () => {
+  mocks.rpc.mockImplementation(async (method: string) => {
+    if (method === "billing/status") return { ...status, state: "none", creditsNeedPlan: true };
+    throw new Error(`Unexpected ${method}`);
+  });
+  await render();
+  await vi.waitFor(() => expect(container.textContent).toContain("Available credits"));
+  expect(container.textContent).not.toContain("Add credits");
+  expect(container.textContent).toContain("Change plan");
+});
+
+// PaiBot: a monthly plan with a plan fee says how its price splits.
+i18n.loadAndActivate({ locale: "en", messages: {} });
+it("says how a monthly plan with a plan fee splits its price", async () => {
+  const plan = { ...status, monthlyAmountCents: 3000, creditOfferingsEuResident: false };
+  mocks.rpc.mockImplementation(async (method: string) => {
+    if (method === "billing/status") return { ...plan, creditPlanFeeCents: 1500 };
+    throw new Error(`Unexpected ${method}`);
+  });
+  await render();
+  await vi.waitFor(() => expect(container.textContent).toContain("Available credits"));
+  expect(container.querySelector("small")?.textContent).toBe(
+    "€30 / month: €15 plan fee + €15 credit for AI models, computer hours included. Monthly credits expire at renewal. Top-ups do not expire.",
+  );
+});
+
+it("says only when monthly credits expire without a plan fee", async () => {
+  mocks.rpc.mockImplementation(async (method: string) => {
+    if (method === "billing/status") return { ...status, monthlyAmountCents: 3000 };
+    throw new Error(`Unexpected ${method}`);
+  });
+  await render();
+  await vi.waitFor(() => expect(container.textContent).toContain("Available credits"));
+  expect(container.querySelector("small")?.textContent).toBe(
+    "Monthly credits expire at renewal. Top-ups do not expire.",
+  );
 });

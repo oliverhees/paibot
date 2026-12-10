@@ -133,6 +133,44 @@ describe("synthesizeVoice through a model connection", () => {
     expect(synthesize.mock.calls[0]?.[0]).toMatchObject({ apiKey: "xai-linked-key" });
   });
 
+  it("logs how long a spoken clip took, without the words, and says it in Server-Timing", async () => {
+    const synthesize = vi
+      .fn()
+      .mockResolvedValue({ bytes: new Uint8Array(1_234), mimeType: "audio/mpeg" });
+    vi.spyOn(adapters, "createVoiceProvider").mockReturnValue({ synthesize } as never);
+    const deps = modelConnectionDeps(
+      { "voice-secret": adapters.modelConnectionVoiceSecret(), "model-secret": "xai-model-key" },
+      voicePrisma,
+    ) as unknown as VoiceDeps;
+    const app = new Hono();
+    mountVoiceHttpRoutes(app, deps, async () => actor, {
+      webOrigin: "https://app.example.test",
+      apiUrl: "https://api.example.test",
+      authUrl: "https://app.example.test",
+    });
+    const sink = createTestSink();
+    installLogger(createLogger({ service: "test", level: "info", sinks: [sink] }));
+    try {
+      const response = await app.request("/api/voice/speak", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "Private words here", callId: "call-secret-1" }),
+      });
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get("server-timing")).toMatch(/^voice;dur=\d+$/);
+      const logged = JSON.stringify(sink.events);
+      expect(logged).toContain("voice.request");
+      expect(logged).toContain('"voice.input_size":18');
+      expect(logged).toContain('"voice.output_size":1234');
+      expect(logged).toContain('"voice.call":true');
+      expect(logged).not.toContain("Private words");
+      expect(logged).not.toContain("call-secret-1");
+    } finally {
+      installLogger(createLogger({ service: "test", level: "off", sinks: [] }));
+    }
+  });
+
   it("asks to reconnect the model provider once that connection is gone", async () => {
     const synthesize = vi.fn();
     vi.spyOn(adapters, "createVoiceProvider").mockReturnValue({ synthesize } as never);

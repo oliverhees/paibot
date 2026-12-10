@@ -4,7 +4,7 @@ import { createReadStream } from "node:fs";
 import { rm } from "node:fs/promises";
 import path from "node:path";
 
-/** Public half of the key the release workflow signs Linux AppImages with. */
+/** Public half of the key the release workflow signs Linux AppImages and the Windows installer with. */
 // PaiBot: PaiBot's own update key; its releases are signed with the matching private key.
 export const LINUX_UPDATE_PUBLIC_KEY = `-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEAwolCFe4JJCXqGt8DrLov9VveuwKUWKYExzRIEckFqUk=
@@ -13,7 +13,8 @@ MCowBQYDK2VwAyEAwolCFe4JJCXqGt8DrLov9VveuwKUWKYExzRIEckFqUk=
 
 const RELEASES = "https://github.com/oliverhees/paibot/releases/download";
 const MAX_SIGNATURE_BYTES = 1_024;
-const UPDATE_FILE = /^[A-Za-z0-9][A-Za-z0-9._-]*\.AppImage$/;
+// PaiBot: the Windows installer (.exe) is signed with the same key and format as the Linux AppImage.
+const UPDATE_FILE = /^[A-Za-z0-9][A-Za-z0-9._-]*\.(?:AppImage|exe)$/;
 const VERSION = /^\d+\.\d+\.\d+$/;
 const SIGNATURE = /^[A-Za-z0-9+/]{86}==$/;
 
@@ -60,7 +61,7 @@ export class SignatureUnreachableError extends Error {
   }
 }
 
-/** Reads the `.sig` published beside the AppImage in the official release. */
+/** Reads the `.sig` published beside the AppImage or installer in the official release. */
 export async function fetchLinuxUpdateSignature(
   version: string,
   fileName: string,
@@ -68,7 +69,7 @@ export async function fetchLinuxUpdateSignature(
   timeoutMs = 30_000,
 ) {
   if (!VERSION.test(version) || !UPDATE_FILE.test(fileName)) {
-    throw new Error("Linux update signature cannot be located.");
+    throw new Error("Update signature cannot be located.");
   }
   const signal = AbortSignal.timeout(timeoutMs);
   let response: Response;
@@ -79,7 +80,7 @@ export async function fetchLinuxUpdateSignature(
   }
   if (response.status === 404 || (response.ok && response.body === null)) {
     await response.body?.cancel();
-    throw new Error("Linux update signature is missing.");
+    throw new Error("Update signature is missing.");
   }
   if (!response.ok || response.body === null) {
     await response.body?.cancel();
@@ -87,14 +88,14 @@ export async function fetchLinuxUpdateSignature(
   }
   if (Number(response.headers.get("content-length") ?? 0) > MAX_SIGNATURE_BYTES) {
     await response.body.cancel();
-    throw new Error("Linux update signature is too large.");
+    throw new Error("Update signature is too large.");
   }
   const chunks: Uint8Array[] = [];
   let size = 0;
   try {
     for await (const chunk of response.body) {
       size += chunk.byteLength;
-      if (size > MAX_SIGNATURE_BYTES) throw new Error("Linux update signature is too large.");
+      if (size > MAX_SIGNATURE_BYTES) throw new Error("Update signature is too large.");
       chunks.push(chunk);
       if (signal.aborted) throw signal.reason;
     }
@@ -118,11 +119,19 @@ export async function verifyDownloadedLinuxUpdate(
       fetchUrl,
     );
     if (!(await verifyLinuxUpdate(payload.downloadedFile, signature, payload.version, publicKey))) {
-      throw new Error("Linux update signature is invalid.");
+      throw new Error("Update signature is invalid.");
     }
   } catch (error) {
     if (!(error instanceof SignatureUnreachableError))
       await rm(payload.downloadedFile, { force: true }).catch(() => undefined);
     throw error;
   }
+}
+
+/** The same check under its general name; Windows installers are verified like Linux AppImages. */
+export const verifyDownloadedUpdate = verifyDownloadedLinuxUpdate;
+
+/** Linux AppImages and Windows installers are checked against PaiBot's update key; macOS cannot install this way. */
+export function verifiesDownloadedUpdates(platform: NodeJS.Platform) {
+  return platform === "linux" || platform === "win32";
 }

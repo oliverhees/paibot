@@ -77,7 +77,11 @@ async function threadsForDecision(
     where: {
       id: input.threadId,
       spaceId: actor.spaceId,
-      OR: [{ botId: input.botId }, { group: { members: { some: { botId: input.botId } } } }],
+      OR: [
+        { botId: input.botId },
+        { memberBotId: input.botId, memberUserId: actor.userId },
+        { group: { members: { some: { botId: input.botId } } } },
+      ],
     },
     select: { id: true, botId: true },
   });
@@ -110,7 +114,11 @@ async function threadsForBot(
   return db.thread.findMany({
     where: {
       spaceId: actor.spaceId,
-      OR: [{ botId }, { groupId: { not: null }, messages: { some: { botId } } }],
+      OR: [
+        { botId },
+        { memberBotId: botId, memberUserId: actor.userId },
+        { groupId: { not: null }, messages: { some: { botId } } },
+      ],
     },
     select: { id: true, botId: true },
   });
@@ -321,13 +329,14 @@ export async function queueMcpConnectedRun(
       spaceId: actor.spaceId,
       OR: [
         { botId: input.botId },
+        { memberBotId: input.botId, memberUserId: actor.userId },
         { group: { archivedAt: null, members: { some: { botId: input.botId } } } },
       ],
     },
     select: { id: true },
   });
   if (!thread) return null;
-  const [bot, busy, server] = await Promise.all([
+  const [bot, busy, server, user] = await Promise.all([
     tx.bot.findFirst({
       where: { id: input.botId, spaceId: actor.spaceId, archivedAt: null },
       select: { id: true },
@@ -345,12 +354,13 @@ export async function queueMcpConnectedRun(
       where: { id: input.serverId, ...personalOrOrganizationItemIn(actor) },
       select: { name: true },
     }),
+    tx.user.findUnique({ where: { id: actor.userId }, select: { locale: true } }),
   ]);
   if (!bot || busy || !server) return null;
   return queueConnectionFollowUp(tx, actor, {
     botId: input.botId,
     threadId: thread.id,
-    prompt: mcpConnectedPrompt(server.name),
+    prompt: mcpConnectedPrompt(server.name, user?.locale),
     trigger: "user",
   });
 }

@@ -120,12 +120,51 @@ unset OWNER_EMAIL OWNER_PASSWORD
 For a source checkout, use `-f infra/compose/docker-compose.yml` instead. This creates an ordinary verified account and a personal workspace, with no server privileges. For an existing unverified account, its password must match before it can be verified; an existing verified account is left unchanged.
 Keep an installation without email on a trusted local network.
 
+### Reset a password without email
+
+To reset any account's password from the server (including accounts that previously used only SSO or passkeys), run `admin.js account password-reset` in the `api` container with the account's email or user ID:
+
+```bash
+# Interactive hidden prompt
+docker compose --env-file .env -f docker-compose.images.yml exec api \
+  node dist/cli/admin.js account password-reset person@example.com
+
+# Generate a random password and print it once (add --json for scripts)
+docker compose --env-file .env -f docker-compose.images.yml exec api \
+  node dist/cli/admin.js account password-reset person@example.com --generate
+
+# Read the new password from stdin (no echo, nothing in argv or shell history)
+printf '%s\n' "$NEW_PASSWORD" | docker compose --env-file .env -f docker-compose.images.yml exec -T api \
+  node dist/cli/admin.js account password-reset person@example.com --stdin
+```
+
+Resetting a password revokes the account's active sessions, paired devices, and installed page apps, and records an `auth.password.changed` security and audit event with `by: operator`. On standalone or panel installations that use the secret wrapper, prefix the command with `sh /run/paibot-secrets/start`.
+
 ## Verification and password recovery email
 
 Password changes for signed-in users require no email configuration. Forgotten-password recovery
 appears on sign-in only when a transactional email provider is available. PaiBot uses a
 provider-neutral contract with Resend API and SMTP adapters. Templates render locally with React
 Email into HTML and plain text, independent of the sending provider.
+
+Every system email (verification, password reset, sign-in codes, invitations and so on) uses one
+PaiBot layout: a dark header with Pai, the PaiBot mascot, next to the PaiBot name in lime, the action
+as a lime button, and a footer that says why you got the email. It reads well in light and dark mail
+apps and loads no fonts from any server. The one picture, Pai, is a small PNG that your own PaiBot
+serves at `<WEB_ORIGIN>/mail-pai.png`, so set `WEB_ORIGIN` to the public address of your install;
+while it is unset the header shows only the name. If a mail app blocks images, the name still shows. When an account has no real name (accounts made by the setup command or the
+first-account page), the email greets with "Hi there," instead of a name.
+
+To add links to your imprint and privacy policy in the footer of every system email, set
+`IMPRINT_URL` and `PRIVACY_POLICY_URL` to their web addresses (`https://` or `http://`) on the API
+and the worker. Each link ("Imprint", "Privacy policy", translated into the email's language)
+appears only when its address is set; with neither set, the footer is unchanged. In the plain-text
+version the links are listed as text with their addresses.
+
+The sender name comes from `EMAIL_FROM`. Write it as `PaiBot <no-reply@example.com>`; PaiBot hands
+the whole value to the mail library, which shows "PaiBot" as the sender. If your mail app still
+shows only the address, the name was lost on the way (for example your SMTP provider rewrites the
+From header) or the app hides it for senders it does not know yet; check the raw message source.
 
 To use the Resend HTTP API, verify a sending domain and create a sending-only API key restricted
 to that domain, then configure:

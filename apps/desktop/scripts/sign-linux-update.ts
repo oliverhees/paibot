@@ -1,4 +1,4 @@
-// Writes `<AppImage>.sig` for each AppImage in argv[4..], signed for release version argv[3] with
+// Writes `<file>.sig` for each AppImage or Windows installer in argv[4..], signed for release version argv[3] with
 // the Ed25519 key at argv[2], then
 // checks it against the public key the app embeds.
 import { createPrivateKey, sign } from "node:crypto";
@@ -17,7 +17,9 @@ if (
   !/^\d+\.\d+\.\d+$/.test(version) ||
   images.length === 0
 ) {
-  console.error("Usage: sign-linux-update.ts <ed25519-key.pem> <version> <file.AppImage>...");
+  console.error(
+    "Usage: sign-linux-update.ts <ed25519-key.pem> <version> <file.AppImage|file.exe>...",
+  );
   process.exit(1);
 }
 for (const image of images) {

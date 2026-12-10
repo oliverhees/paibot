@@ -2,7 +2,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import type { Bot, Group, RunActivityRow } from "@paibot/contracts";
 import { activitySections } from "@paibot/core";
 import { ACTIVITY_STATUSES } from "@paibot/core/activity-filters";
-import { activityPreview, runStatusLabel } from "@paibot/i18n/activity";
+import { activityBrowserRouteLabel, activityPreview, runStatusLabel } from "@paibot/i18n/activity";
 import {
   BotAvatar,
   Button,
@@ -426,11 +426,12 @@ function ActivityRow({
   const title = run.groupName ? `${run.botName}, ${run.groupName}` : run.botName;
   const label = runStatusLabel(run.status);
   const activityLabel = t`${title}, ${label}`;
+  const route = activityBrowserRouteLabel(run.browserEgressRoute);
   const preview = activityPreview(run);
   return (
     <button
       type="button"
-      aria-label={activityLabel}
+      aria-label={route ? `${activityLabel}, ${route}` : activityLabel}
       onClick={onOpen}
       className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-start hover:bg-accent"
     >

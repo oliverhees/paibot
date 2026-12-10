@@ -216,6 +216,7 @@ export class BillingEmulator implements BillingProvider {
     const chosen = pickBillingSubscription(this.forCustomer(customerId));
     if (!chosen?.creditAmountCents || !holdsBillingSubscription(chosen.status))
       throw new BillingNoMonthlyCreditsError();
+    if (amountCents <= (chosen.creditPlanFeeCents ?? 0)) throw new Error("Invalid credit amount");
     if (amountCents > chosen.creditAmountCents) {
       this.creditPurchases.set(customerId, [
         ...(this.creditPurchases.get(customerId) ?? []),
@@ -233,9 +234,11 @@ export class BillingEmulator implements BillingProvider {
     const checkout = this.creditCheckouts.get(customerId);
     if (!checkout) throw new Error("No credit checkout");
     this.creditCheckouts.delete(customerId);
+    // PaiBot: a monthly plan's fee is billed beside its credit, not granted.
+    const fee = (checkout.monthly && checkout.planFeeCents) || 0;
     const purchase = {
       id: `credit_${this.namespace}_${++this.sequence}`,
-      amountCents: checkout.amountCents,
+      amountCents: checkout.amountCents - fee,
       ...(checkout.monthly
         ? { expiresAt: new Date(this.now() + 30 * 86400000).toISOString() }
         : {}),
@@ -256,6 +259,7 @@ export class BillingEmulator implements BillingProvider {
         paidAt: new Date(this.now()),
         seats: 1,
         creditAmountCents: checkout.amountCents,
+        ...(fee ? { creditPlanFeeCents: fee } : {}),
         trialEndsAt: null,
         currentPeriodStartsAt: new Date(this.now()),
         currentPeriodEndsAt: new Date(this.now() + 30 * 86400000),
@@ -423,7 +427,7 @@ export class BillingEmulator implements BillingProvider {
         const purchases = this.creditPurchases.get(customerId) ?? [];
         purchases.push({
           id: `renewal_${this.namespace}_${++this.sequence}`,
-          amountCents: subscription.creditAmountCents,
+          amountCents: subscription.creditAmountCents - (subscription.creditPlanFeeCents ?? 0),
           expiresAt: subscription.currentPeriodEndsAt.toISOString(),
         });
         this.creditPurchases.set(customerId, purchases);

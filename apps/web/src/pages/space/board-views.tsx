@@ -1,7 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { Bot, Ticket, TicketPriority, TicketStatus } from "@paibot/contracts";
 import { isTicketCompletedStatus, TICKET_STATUSES } from "@paibot/contracts";
-import { Badge, Button } from "@paibot/ui-web";
+import { Badge, Button, SectionHeading } from "@paibot/ui-web";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -143,9 +143,14 @@ export function BoardColumns({
                 onMove(dragged.id, status);
               }}
             >
-              <h2 id={`board-column-${status}`} className="flex px-1 py-1">
+              <SectionHeading
+                as="h2"
+                variant="label"
+                id={`board-column-${status}`}
+                className="flex px-1 py-1"
+              >
                 <TicketBadge tone={statusTones[status]}>{statuses[status]}</TicketBadge>
-              </h2>
+              </SectionHeading>
               {tickets
                 .filter((ticket) => ticket.status === status)
                 .map((ticket) => (

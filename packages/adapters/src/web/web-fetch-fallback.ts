@@ -1,7 +1,7 @@
 import { StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { AdapterContext, WebFetchProvider, WebProvider } from "@paibot/adapter-kit";
 import { WebProviderBusyError } from "@paibot/adapter-kit";
-import { isRetryableError, MAX_RETRY_AFTER_MS } from "@paibot/core";
+import { isRetryableError, isTimeoutError, MAX_RETRY_AFTER_MS } from "@paibot/core";
 import { getLogger } from "@paibot/logging";
 import { WebHttpError } from "./web-ssrf.js";
 
@@ -117,11 +117,7 @@ function withFallback<
             : providerCooldowns && error instanceof WebHttpError
               ? webProviderBusy(error.status, { cause: error, retryAfterMs: error.retryAfterMs })
               : undefined;
-        if (
-          !busy &&
-          !(providerCooldowns && error instanceof Error && error.name === "TimeoutError")
-        )
-          throw error;
+        if (!busy && !(providerCooldowns && isTimeoutError(error))) throw error;
         lastError = busy ?? error;
         // A slow or busy page origin does not make the direct reader unavailable for other URLs.
         if (!attempt.originReader) {

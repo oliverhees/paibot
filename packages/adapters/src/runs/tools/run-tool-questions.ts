@@ -1,7 +1,7 @@
 import type { ToolAsk } from "@paibot/adapter-kit";
 import type { ToolQuestion, ToolQuestionAnswer } from "@paibot/contracts";
 import { checkToolQuestionValues } from "@paibot/contracts";
-import { deadlineSignal, displayName } from "@paibot/core";
+import { deadlineSignal, displayName, isAbortError } from "@paibot/core";
 import { createSealedBoxKey } from "@paibot/core/node/sealed-box";
 import { takeToolQuestionAnswer } from "@paibot/db";
 import { bestEffort, getLogger } from "@paibot/logging";
@@ -100,7 +100,7 @@ async function askInRun(
       throw error;
     }
     // The wait ended; a failure that is not that ending still leaves a trace.
-    if (error !== wait.reason && !(error instanceof DOMException && error.name === "AbortError"))
+    if (error !== wait.reason && !(error instanceof DOMException && isAbortError(error)))
       getLogger().warn("tool_question.wait_failed", { "run.id": run.id, error });
   }
   // The wait ended, the server withdrew the question or the run stopped: the card closes as

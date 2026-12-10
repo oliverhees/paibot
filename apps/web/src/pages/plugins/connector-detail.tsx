@@ -4,7 +4,7 @@ import { CONNECTION_LABEL_MAX_LENGTH } from "@paibot/contracts";
 import type { ConnectionOwnerChoice } from "@paibot/core";
 import { catalogItemAccounts, catalogItemKey } from "@paibot/core";
 import { Button, FieldGroup, Input, Spinner } from "@paibot/ui-web";
-import { ChevronLeft, Plus } from "lucide-react";
+import { ArrowLeft, Plus } from "lucide-react";
 import { useState } from "react";
 import { ConnectionOwnerPicker } from "../../components/integrations/connection-owner-picker";
 import { ChatAppLink } from "./parts";
@@ -59,7 +59,7 @@ export function ConnectorDetail({
             aria-label={t`Back`}
             onClick={onBack}
           >
-            <ChevronLeft />
+            <ArrowLeft className="rtl:rotate-180" />
           </Button>
           {item.logo ? (
             <img

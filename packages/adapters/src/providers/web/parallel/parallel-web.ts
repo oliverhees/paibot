@@ -6,6 +6,7 @@ import type {
   WebSearchHit,
   WebSearchRequest,
 } from "@paibot/adapter-kit";
+import { withAbort } from "@paibot/core";
 import { z } from "zod";
 import { combineSignals } from "../../../integrations/connector-safety.js";
 import type { RemoteTransportDependencies } from "../../../mcp/remote-mcp.js";
@@ -17,7 +18,7 @@ import {
   clampOffset,
   pageWindow,
 } from "../../../web/web-limits.js";
-import { assertSafeWebUrl, withAbort } from "../../../web/web-ssrf.js";
+import { assertSafeWebUrl } from "../../../web/web-ssrf.js";
 
 const ENDPOINT = "https://mcp.parallel.ai/mcp";
 const USER_AGENT = "PaiBot/0.1 (+https://github.com/oliverhees/paibot; web tools)";

@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 
 import { i18n } from "@lingui/core";
-import { flush } from "@paibot/core/test-async";
+import type { BillingStatus } from "@paibot/contracts";
+import { deferred, flush } from "@paibot/core/test-async";
+import { toast } from "@paibot/ui-web";
 import type { ComponentProps, ReactNode } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -9,6 +11,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const billing = vi.hoisted(() => ({
   checkout: vi.fn(),
+  portal: vi.fn(),
   selectFunding: vi.fn(),
   purchaseCredits: vi.fn(),
 }));
@@ -27,14 +30,6 @@ vi.mock("../account/AccountMenu", () => ({
     return <div data-testid="account-menu" />;
   },
 }));
-vi.mock("@lingui/react/macro", () => {
-  const t = (strings: TemplateStringsArray, ...values: unknown[]) =>
-    strings.flatMap((part, index) => [part, values[index] ?? ""]).join("");
-  return {
-    useLingui: () => ({ t, i18n: { locale: "en" } }),
-    Trans: ({ children }: { children?: ReactNode }) => children,
-  };
-});
 vi.mock("@paibot/ui-web", () => {
   const Button = ({
     variant: _variant,
@@ -165,3 +160,72 @@ it.each([
     container.remove();
   },
 );
+
+it.each([
+  { name: "every offering has EU evidence", flag: true, eu: true },
+  { name: "one offering lacks it", flag: false, eu: false },
+  { name: "there are no offerings (flag absent)", flag: undefined, eu: false },
+])("credit plan text when $name", async ({ flag, eu }) => {
+  const { container } = await renderChoice({ ...status, creditOfferingsEuResident: flag });
+  const text = container.textContent ?? "";
+  expect(text).toContain("AI models, pay as you go");
+  expect(text.includes("EU-hosted AI models, pay as you go")).toBe(eu);
+});
+
+function manageBillingButton(container: HTMLElement) {
+  return Array.from(container.querySelectorAll("button")).find(
+    (button) => button.textContent === "Manage billing",
+  );
+}
+
+const portalStatus = { ...status, hasCustomer: true, state: "canceled" };
+
+it("opens the billing portal for an owner of a canceled plan", async () => {
+  const url = "https://billing.example/portal";
+  billing.portal.mockResolvedValue({ url });
+  const { container, root } = await renderChoice(portalStatus);
+
+  await settle(() => manageBillingButton(container)?.click());
+
+  expect(billing.portal).toHaveBeenCalledOnce();
+  expect(assign).toHaveBeenCalledWith(url);
+  act(() => root.unmount());
+  container.remove();
+});
+
+it.each<Partial<BillingStatus>>([
+  { canManage: false },
+  { hasCustomer: false },
+  { state: "none" },
+  { state: "trialing" },
+  { state: "active" },
+])("hides Manage billing with %o", async (overrides) => {
+  const { container, root } = await renderChoice({ ...portalStatus, ...overrides });
+
+  expect(manageBillingButton(container)).toBeUndefined();
+
+  act(() => root.unmount());
+  container.remove();
+});
+
+it("disables billing actions while opening the portal and re-enables them on failure", async () => {
+  const portal = deferred<{ url: string }>();
+  billing.portal.mockReturnValue(portal.promise);
+  const { container, root } = await renderChoice(portalStatus);
+  const manage = manageBillingButton(container);
+
+  await settle(() => manage?.click());
+  expect(manage?.disabled).toBe(true);
+  expect(buttonByLabel(container, "Subscribe to credits").disabled).toBe(true);
+  expect(buttonByLabel(container, "Subscribe with your own AI").disabled).toBe(true);
+
+  await settle(() => portal.reject(new Error("Portal unavailable")));
+  expect(toast.error).toHaveBeenCalledWith("Could not open billing");
+  expect(assign).not.toHaveBeenCalled();
+  expect(manage?.disabled).toBe(false);
+  expect(buttonByLabel(container, "Subscribe to credits").disabled).toBe(false);
+  expect(buttonByLabel(container, "Subscribe with your own AI").disabled).toBe(false);
+
+  act(() => root.unmount());
+  container.remove();
+});

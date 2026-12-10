@@ -141,6 +141,29 @@ describe("explicit model credit funding", () => {
     expect(result.callObserver).toBeUndefined();
     expect(findUnique).not.toHaveBeenCalled();
   });
+  it("never meters a personal Cortecs call, even when an operator offering exists for the same model", async () => {
+    const cortecsOffering = { ...offering, provider: "cortecs", modelId: "mistral-medium-3.5" };
+    const { deps, personal, findUnique } = setup();
+    vi.stubEnv(
+      "MODEL_CREDIT_OFFERINGS",
+      JSON.stringify({ defaultOfferingId: cortecsOffering.id, offerings: [cortecsOffering] }),
+    );
+    const result = await resolveModelKey(
+      deps,
+      scope.userId,
+      scope.spaceId,
+      { ...personal, provider: "cortecs" },
+      cortecsOffering.provider,
+      cortecsOffering.modelId,
+    );
+    expect(result).toMatchObject({
+      apiKey: "fake-personal-key",
+      ownCredential: true,
+      billing: "api_key",
+    });
+    expect(result.callObserver).toBeUndefined();
+    expect(findUnique).not.toHaveBeenCalled();
+  });
   it.each([
     { model: "unapproved-model", id: offering.id },
     { model: offering.modelId, id: "withdrawn-offering" },

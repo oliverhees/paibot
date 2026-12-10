@@ -36,7 +36,11 @@ const copyDir = writeEmailCopyDir({
   "agent-import": true,
 });
 beforeEach(() => {
+  vi.unstubAllEnvs();
   vi.stubEnv("EMAIL_COPY_DIR", copyDir);
+  vi.stubEnv("WEB_ORIGIN", "");
+  vi.stubEnv("IMPRINT_URL", "");
+  vi.stubEnv("PRIVACY_POLICY_URL", "");
 });
 
 describe("account email templates", () => {
@@ -67,8 +71,7 @@ describe("account email templates", () => {
   );
 });
 
-// Every template must retain the same layout and a text alternative.
-it("shares the layout across account, product and marketplace emails", async () => {
+async function renderEveryTemplate() {
   const user = { id: "user-1", name: "Alex", email: "alex@example.com" };
   const url = "https://app.example.com";
   const messages = await Promise.all([
@@ -108,12 +111,134 @@ it("shares the layout across account, product and marketplace emails", async () 
       reason: "Example reason",
     }),
   ]);
+  return messages;
+}
+
+// Every template must retain the same layout and a text alternative.
+it("shares the layout across account, product and marketplace emails", async () => {
+  const messages = await renderEveryTemplate();
   for (const message of messages) {
     expect(message.html!.match(/class="email-card"/g)).toHaveLength(1);
     expect(message.html).toContain('role="presentation"');
     expect(message.text.length).toBeGreaterThan(0);
     expect(message.text).not.toContain("<table");
+    // PaiBot: brand header, lime accent and footer.
+    // The brand header, the lime accent, the footer and no remote fonts.
+    expect(message.html).toContain('class="email-wordmark"');
+    expect(message.html).toMatch(/>PaiBot<\/p>/);
+    expect(message.html).not.toContain(">paibot<");
+    expect(message.html).toContain("#C8F250");
+    expect(message.html).not.toMatch(/\.(woff2?|ttf|otf)|fonts\.googleapis/);
+    expect(message.text).toContain("because it relates to your PaiBot account");
   }
+});
+
+describe("header mascot and legal links", () => {
+  const mascot = "https://app.example.test/mail-pai.png";
+
+  it("puts Pai in the header of every template, by an absolute https address", async () => {
+    vi.stubEnv("WEB_ORIGIN", "https://app.example.test");
+    for (const message of await renderEveryTemplate()) {
+      const img = message.html!.match(
+        /<img[^>]*src="https:\/\/app\.example\.test\/mail-pai\.png"[^>]*>/,
+      );
+      expect(img?.[0], message.subject).toBeDefined();
+      expect(img![0]).toContain('alt="PaiBot"');
+      expect(img![0]).toMatch(/width="48"/);
+      expect(img![0]).toMatch(/height="48"/);
+      // The wordmark stays text, so the header reads with images blocked.
+      expect(message.html).toMatch(/>PaiBot<\/p>/);
+      expect(message.html).toContain(mascot);
+    }
+  });
+
+  it("sends no mascot while WEB_ORIGIN is unset", async () => {
+    vi.stubEnv("WEB_ORIGIN", "");
+    for (const message of await renderEveryTemplate()) {
+      expect(message.html).not.toContain("mail-pai.png");
+    }
+  });
+
+  it("links Imprint and Privacy policy only where set, in HTML and text", async () => {
+    vi.stubEnv("IMPRINT_URL", "https://example.test/imprint");
+    vi.stubEnv("PRIVACY_POLICY_URL", "https://example.test/privacy");
+    for (const message of await renderEveryTemplate()) {
+      expect(message.html).toContain('href="https://example.test/imprint"');
+      expect(message.html).toContain('href="https://example.test/privacy"');
+      expect(message.html).toContain(">Imprint</a>");
+      expect(message.html).toContain(">Privacy policy</a>");
+      expect(message.text).toContain("https://example.test/imprint");
+      expect(message.text).toContain("https://example.test/privacy");
+    }
+  });
+
+  it("links only the one that is set", async () => {
+    vi.stubEnv("IMPRINT_URL", "https://example.test/imprint");
+    vi.stubEnv("PRIVACY_POLICY_URL", "");
+    const [only] = await renderEveryTemplate();
+    expect(only!.html).toContain(">Imprint</a>");
+    expect(only!.html).not.toContain("Privacy policy");
+    vi.stubEnv("IMPRINT_URL", "");
+    vi.stubEnv("PRIVACY_POLICY_URL", "https://example.test/privacy");
+    const [other] = await renderEveryTemplate();
+    expect(other!.html).toContain(">Privacy policy</a>");
+    expect(other!.html).not.toContain("Imprint");
+  });
+
+  it("ignores values that are not web addresses and leaves the footer as before", async () => {
+    vi.stubEnv("IMPRINT_URL", "javascript:alert(1)");
+    vi.stubEnv("PRIVACY_POLICY_URL", "not a url");
+    for (const message of await renderEveryTemplate()) {
+      expect(message.html).not.toContain("javascript:");
+      expect(message.html).not.toContain("Imprint");
+      expect(message.html).not.toContain("Privacy policy");
+    }
+  });
+
+  it("translates the link texts in every language", async () => {
+    vi.stubEnv("IMPRINT_URL", "https://example.test/imprint");
+    vi.stubEnv("PRIVACY_POLICY_URL", "https://example.test/privacy");
+    for (const [locale, catalog] of Object.entries(CATALOGS)) {
+      expect(catalog.Imprint, locale).toBeTruthy();
+      expect(catalog["Privacy policy"], locale).toBeTruthy();
+      const message = await passwordResetEmail(
+        { id: "u", email: "a@example.test", name: "Test" },
+        "https://app.example.test/reset",
+        locale,
+      );
+      expect(message.html).toContain(`>${catalog.Imprint}</a>`);
+      expect(message.html).toContain(`>${catalog["Privacy policy"]}</a>`);
+    }
+  });
+});
+
+describe("greeting", () => {
+  const user = (name: string) => ({ id: "user-1", email: "a@example.test", name });
+  const url = "https://app.example.test/reset?token=x";
+
+  it.each(["Account", "account", " ACCOUNT ", "", "   ", "***"])(
+    "greets without a name when the name is %j",
+    async (name) => {
+      const message = await passwordResetEmail(user(name), url);
+      expect(message.text).toMatch(/Hi there,/);
+      expect(message.text).not.toMatch(/Hi Account|Hi ACCOUNT/i);
+    },
+  );
+
+  it("greets a real name, also one that only contains the word", async () => {
+    expect((await passwordResetEmail(user("Alex"), url)).text).toContain("Hi Alex,");
+    expect((await passwordResetEmail(user("Account Manager"), url)).text).toContain(
+      "Hi Account Manager,",
+    );
+  });
+
+  it("uses the neutral greeting in every language", async () => {
+    for (const locale of Object.keys(CATALOGS)) {
+      const message = await passwordResetEmail(user("Account"), url, locale);
+      expect(message.text, locale).not.toContain("Account,");
+      expect(message.text, locale).toContain(CATALOGS[locale]?.["Hi there,"]);
+    }
+  });
 });
 
 describe("email languages", () => {

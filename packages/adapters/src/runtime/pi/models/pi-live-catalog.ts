@@ -6,6 +6,8 @@ import type { ModelSettings, ThinkingLevel } from "@paibot/contracts";
 import { canonicalPiProviderId, MediaModelRoleSchema } from "@paibot/contracts";
 import type { PrismaClient } from "@paibot/db";
 import { parseModelSecret } from "../../../models/model-secret.js";
+import { personalModelConnectionUsable } from "../../../models/operator-model-providers.js";
+import { registerCortecsProvider } from "../../../providers/model/cortecs/provider.js";
 import type { ModelCredentialAuthKind } from "./pi-catalog-availability.js";
 import { LiveCatalogCache, liveModelCatalogEnabled } from "./pi-live-cache.js";
 import { isChatModelId, liveModelSibling, withModelCapabilities } from "./pi-live-model.js";
@@ -62,7 +64,8 @@ export function trustedProviderModels(provider: string, ids: readonly string[]):
   );
 }
 
-const siblingModels = builtinModels();
+// PaiBot: Cortecs is not in pi-ai; without it no live Cortecs id finds a sibling to borrow limits from.
+const siblingModels = registerCortecsProvider(builtinModels());
 
 export function liveCatalogEntry(
   provider: string,
@@ -332,7 +335,7 @@ export async function savedCatalogSelections(
     // A concurrent disconnect can remove preferences while Prisma loads the relation.
     prisma.userModelCredential.findMany({
       where: { userId },
-      select: { provider: true, userPreferences: { select: { modelId: true } } },
+      select: { id: true, provider: true, userPreferences: { select: { modelId: true } } },
     }),
     prisma.bot.findMany({ where: { userId }, select: { modelProvider: true, modelId: true } }),
     prisma.routine.findMany({ where: { userId }, select: { modelProvider: true, modelId: true } }),
@@ -355,11 +358,14 @@ export async function savedCatalogSelections(
     }),
   ]);
   return new Set([
-    ...credentials.flatMap(({ provider, userPreferences }) =>
-      userPreferences.flatMap(({ modelId }) =>
-        modelId ? [`${canonicalPiProviderId(provider)}:${modelId}`] : [],
+    // PaiBot: a reserved provider's connection that no credit offering uses keeps nothing listed.
+    ...credentials
+      .filter(personalModelConnectionUsable)
+      .flatMap(({ provider, userPreferences }) =>
+        userPreferences.flatMap(({ modelId }) =>
+          modelId ? [`${canonicalPiProviderId(provider)}:${modelId}`] : [],
+        ),
       ),
-    ),
     ...bots.map(
       (p) => `${p.modelProvider ? canonicalPiProviderId(p.modelProvider) : ""}:${p.modelId}`,
     ),

@@ -182,7 +182,9 @@ test("choose your own key or monthly credits, then add a one-time top-up", async
   expect(optionsBox!.y).toBeGreaterThanOrEqual(triggerBox!.y + triggerBox!.height);
   await captureScreenshot(page, testInfo, "billing-credit-options");
   await page.keyboard.press("Escape");
-  await expect(page.getByText("All €30 goes to model usage.", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("All €30 is available to you as credit.", { exact: true }),
+  ).toBeVisible();
   await captureScreenshot(page, testInfo, "billing-credit-choice");
   // Leaving before choosing a plan: log out or delete the account, without reaching settings.
   await page.getByRole("button", { name: "Account", exact: true }).click();
@@ -366,6 +368,47 @@ test("switch from your own key to existing credits", async ({ page }, testInfo) 
   await expect(
     reactivated.getByRole("button", { name: "Use PaiBot credits", exact: true }),
   ).toHaveCount(0);
+});
+
+test("only the owner can open billing from a canceled plan", async ({ page }, testInfo) => {
+  await signup(page, `billing-portal-${Date.now()}@paibot.test`, "password12", "Test Owner");
+  await completeOnboarding(page);
+  await page.route("**/api/auth/capabilities", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), billing: true } });
+  });
+  await page.route("**/rpc/me", (route) => enableBilling(route, "me"));
+  await page.route("**/rpc/bootstrap", (route) => enableBilling(route, "bootstrap"));
+  const status = billingStatus({
+    state: "canceled",
+    funding: "byok",
+    hasCustomer: true,
+    byokPriceCents: 1000,
+    trialAvailable: false,
+    creditPurchasesEnabled: true,
+  });
+  await page.route("**/rpc/billing/status", (route) => route.fulfill({ json: { json: status } }));
+  await page.route("**/rpc/billing/portal", (route) =>
+    route.fulfill({ json: { json: { url: new URL("/app?portal-return", page.url()).href } } }),
+  );
+  await page.reload();
+
+  const plans = page.getByRole("heading", { name: "Choose how to use PaiBot" });
+  const manage = page.getByRole("button", { name: "Manage billing", exact: true });
+  await expect(plans).toBeVisible();
+  await expect(manage).toBeVisible();
+  await captureScreenshot(page, testInfo, "billing-paywall-manage-billing");
+  const [portalResponse] = await Promise.all([
+    page.waitForResponse("**/rpc/billing/portal"),
+    manage.click(),
+  ]);
+  expect(portalResponse.ok()).toBe(true);
+  await expect(page).toHaveURL(/\?portal-return$/);
+
+  status.canManage = false;
+  await page.reload();
+  await expect(plans).toBeVisible();
+  await expect(manage).toHaveCount(0);
 });
 
 test("delete an unpaid organization from the plan choice", async ({ page }, testInfo) => {

@@ -12,6 +12,7 @@ installation, then pages for developers.
 - [Getting started](getting-started.md): start your first bot, connect apps, set a schedule and decide what it may do alone.
 - [Account](account.md): sign-in, settings, organizations, usage and your data.
 - [Desktop app](desktop-app.md): the app for Mac, Windows and Linux that can also work on your own computer.
+- [First start of the desktop app](desktop-first-start.md): open the Mac and Windows downloads past the system warning, and how updates differ.
 - [Mobile app](mobile-app.md): chat with your bots from your phone, answer questions and take calls.
 - [Import an agent](import-an-agent.md): bring an assistant from OpenClaw, Hermes, Grok Bot, ChatGPT or PaiBot over as a new bot.
 - [Troubleshooting](troubleshooting.md): causes and steps for errors PaiBot shows with a "Troubleshooting" link.
@@ -85,3 +86,7 @@ installation, then pages for developers.
 - [Agent verification](agent-verification.md): test layers from scripted regressions to real-model quality and live flows.
 - [Conversation context and model eval tasks](context-and-evals-tasks.md)
 - [Settings from chat, product help, and lazy tool loading](settings-from-chat-tasks.md)
+- [Voice provider Mistral (Voxtral)](entwickler/sprache-mistral.md): how speech and transcription with Mistral are built.
+- [Model provider Cortecs](entwickler/modell-cortecs.md): how the Cortecs model provider is built.
+- [System emails](entwickler/system-mails.md): how the shared email layout, the greeting and the sender name are built.
+- [Desktop without code signature](entwickler/desktop-ohne-signatur.md): how the unsigned Mac and Windows release, its update check and the guard are built.

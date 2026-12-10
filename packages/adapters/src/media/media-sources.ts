@@ -10,6 +10,8 @@ import {
 } from "@paibot/db";
 import { getLogger } from "@paibot/logging";
 import { z } from "zod";
+import { aiRecipient } from "../models/ai-consent.js";
+import { declinedAiRecipientKeys } from "../models/model-ai-recipient.js";
 import {
   modelProviderAllowed,
   modelProviderAllowlist,
@@ -17,6 +19,7 @@ import {
 import type { ModelProviderDefinition } from "../models/model-provider-registry.js";
 import { modelProviderDefinition, modelProviders } from "../models/model-provider-registry.js";
 import { parseModelSecret } from "../models/model-secret.js";
+import { personalModelConnectionUsable } from "../models/operator-model-providers.js";
 import type { MediaKind } from "./media-models.js";
 
 /**
@@ -103,6 +106,8 @@ export async function mediaConnections(
     select: { id: true, provider: true, label: true },
   });
   return connections.flatMap((connection) => {
+    // PaiBot: a reserved provider's connection that no credit offering uses makes no media.
+    if (!personalModelConnectionUsable(connection)) return [];
     const media = connectionMedia(connection.provider);
     return media ? [{ ...connection, media }] : [];
   });
@@ -213,4 +218,33 @@ export async function resolveRunMediaSources(
     };
   };
   return { image: source("image", image), video: source("video", video) };
+}
+
+/** The provider a member's pictures go to when their bots edit one, where it is their own connection. */
+export async function imageConnectionProvider(
+  prisma: MediaSourceDeps["prisma"],
+  scope: { userId: string; spaceId: string },
+): Promise<string | undefined> {
+  const connections = await mediaConnections(prisma, scope.userId);
+  if (!connections.length) return undefined;
+  const chosen = await appliedModelRole(prisma, scope, "image");
+  return mediaChoice("image", connections, chosen?.primary ?? null)?.connection.provider;
+}
+
+/** Whether this member declined the service a saved media source sends their pictures to. */
+export async function mediaRecipientDeclined(
+  prisma: PrismaClient,
+  scope: { userId: string; spaceId: string },
+  source: MediaSourceRecord,
+  hostedProvider: string,
+): Promise<boolean> {
+  const connection =
+    source.kind === "connection"
+      ? await prisma.userModelCredential.findFirst({
+          where: { id: source.connectionId, userId: scope.userId },
+          select: { provider: true },
+        })
+      : { provider: hostedProvider };
+  const recipient = connection && aiRecipient({ provider: connection.provider, use: "model" });
+  return recipient ? (await declinedAiRecipientKeys(prisma, scope)).has(recipient.key) : false;
 }

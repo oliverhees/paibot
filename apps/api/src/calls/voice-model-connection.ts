@@ -3,7 +3,9 @@ import {
   listVoiceCatalog,
   modelProviderAllowed,
   modelProviderAllowlist,
+  modelProviderOperatorOnly,
   parseModelConnectionVoiceSecret,
+  personalModelConnectionUsable,
   voiceCatalogEntry,
 } from "@paibot/adapters";
 import type { Actor, VoiceCatalogEntry } from "@paibot/contracts";
@@ -26,11 +28,15 @@ export async function accountVoiceCatalog(
     catalog.map(async ({ modelConnection, ...entry }) => {
       // A model provider the deployment refuses can't lend voice a connection or a sign-in.
       if (!modelConnection || !modelProviderAllowed(allowlist, entry.id)) return entry;
-      const rows = await deps.prisma.userModelCredential.findMany({
+      const found = await deps.prisma.userModelCredential.findMany({
         where: { userId: actor.userId, provider: modelCredentialProviderFilter(entry.id) },
         orderBy: newestModelCredentialOrder,
         select: { id: true, provider: true, label: true },
       });
+      // PaiBot: a provider only the operator may connect lends voice only the connections its
+      // credit offerings use, and offers no sign-in.
+      const rows = found.filter(personalModelConnectionUsable);
+      if (!rows.length && modelProviderOperatorOnly(entry.id)) return entry;
       const models = listPiCatalog().filter((model) => model.provider === entry.id);
       if (rows.length) {
         // Named as Models names them, so a connection reads the same in both places.

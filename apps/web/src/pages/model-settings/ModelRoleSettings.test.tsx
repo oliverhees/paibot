@@ -2,7 +2,7 @@
 import { i18n } from "@lingui/core";
 import type { ModelCatalogEntry, ModelRoleView as Settings } from "@paibot/contracts";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { ComponentProps, ReactNode } from "react";
+import type { ComponentProps } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -25,13 +25,6 @@ vi.mock("../../lib/query/space-rpc", () => {
 vi.mock("../../lib/query/rpc", async (original) => ({
   ...(await original<typeof import("../../lib/query/rpc")>()),
   rpcForSpace: () => ({ models: api, me: vi.fn(), spaceSettings }),
-}));
-vi.mock("@lingui/react/macro", () => ({
-  useLingui: () => ({
-    t: (parts: TemplateStringsArray, ...values: string[]) =>
-      parts.reduce((text, part, i) => text + part + (values[i] ?? ""), ""),
-  }),
-  Trans: ({ children }: { children?: ReactNode }) => children,
 }));
 
 import { ModelRoleSettings } from "./ModelRoleSettings";
@@ -444,7 +437,7 @@ describe("shared role editor", () => {
       document.querySelector<HTMLInputElement>('input[aria-label="Search models"]')?.value,
     ).toBe("deepseek");
   });
-  it("manages a connected row's provider and shows thinking only on the main primary", async () => {
+  it("manages a connected row's provider and offers thinking only for models that think", async () => {
     api.forRole.mockResolvedValue(
       catalog.map((entry) =>
         entry.id === "chat" ? { ...entry, thinkingLevels: ["off", "low", "high"] } : entry,
@@ -480,6 +473,31 @@ describe("shared role editor", () => {
         expectedUserId: "user",
         scope: "account",
         primary: { ...chat, thinkingLevel: "low" },
+      },
+      expect.anything(),
+    );
+  });
+  it("saves a fallback's thinking in its place in the list", async () => {
+    api.forRole.mockResolvedValue(
+      catalog.map((entry) =>
+        entry.id === "chat" ? { ...entry, thinkingLevels: ["off", "low", "high"] } : entry,
+      ),
+    );
+    saved = { primary: jev, backups: [{ ...chat, thinkingLevel: "high" }] };
+    await render({ thinking: true });
+    expect(container.textContent).toContain("Thinking: High");
+    await menu("Chat", "Thinking");
+    await click(
+      [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(
+        (entry) => entry.textContent === "Low",
+      ),
+    );
+    expect(api.setRole).toHaveBeenLastCalledWith(
+      {
+        role: "main",
+        expectedUserId: "user",
+        scope: "account",
+        backups: [{ ...chat, thinkingLevel: "low" }],
       },
       expect.anything(),
     );
@@ -617,14 +635,14 @@ it("saves credit and personal routes to the same model without mixing their iden
   const credit = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
     (entry) =>
       optionName(entry) === "Chat" &&
-      entry.closest("[cmdk-group]")?.textContent?.startsWith("PaiBot credits"),
+      entry.closest("[cmdk-group]")?.textContent?.startsWith("Included"),
   );
   await click(credit);
   expect(saved).toEqual({
     primary: pin(chat),
     backups: [{ ...chat, creditOfferingId: "offering-example" }],
   });
-  expect(rows()).toEqual(["ChatOpenRouter", "ChatPaiBot credits"]);
+  expect(rows()).toEqual(["ChatOpenRouter", "ChatIncluded"]);
   await click(
     container.querySelectorAll<HTMLButtonElement>('button[aria-label="Chat options"]')[1],
   );
@@ -665,4 +683,31 @@ it("names a managed OAuth-only role by its catalog name without a credential", a
   expect(rows()).toEqual(["ModelExample"]);
   await click(trigger("Change Model"));
   expect(document.body.textContent).not.toContain("Example subscription");
+});
+
+// PaiBot: the server names the provider behind the credits (MODEL_CREDIT_PROVIDER_LABEL).
+describe("a credit model the deployment chose", () => {
+  it.each(["main", "approval"] as const)(
+    "names the provider as the server does, as %s model",
+    async (modelRole) => {
+      const router = { provider: "cortecs", modelId: "mistral-large-4-0" };
+      api.forRole.mockResolvedValue([
+        ...catalog,
+        {
+          provider: "cortecs",
+          id: "mistral-large-4-0",
+          label: "mistral-large-4-0",
+          providerName: "PaiBot Router",
+          billing: "Uses PaiBot credits",
+          managed: true,
+          creditOfferingId: "offering-example",
+        },
+      ]);
+      saved = { primary: null, backups: [], deploymentPrimary: router };
+      await render({ modelRole, title: "Main model" });
+      const row = container.querySelector('[data-testid="model-role-default"]')?.textContent;
+      expect(row).toBe("mistral-large-4-0PaiBot Router");
+      expect(container.textContent).not.toMatch(/cortecs/i);
+    },
+  );
 });

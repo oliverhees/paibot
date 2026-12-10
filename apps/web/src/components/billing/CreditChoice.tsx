@@ -2,6 +2,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import type { BillingStatus, ByokInterval, ByokTier } from "@paibot/contracts";
 import {
   BILLING_CURRENCY,
+  billingPortalOffered,
   DEFAULT_MONTHLY_CREDIT_AMOUNT,
   ModelCreditAmountSchema,
   SELF_HOST_URL,
@@ -26,6 +27,7 @@ import type { RpcClient } from "../../lib/query/rpc";
 import { rpc } from "../../lib/query/rpc";
 import { AccountMenu } from "../account/AccountMenu";
 import { InfoTooltip } from "../InfoTooltip";
+import { useCreditPlanFeeText } from "./CreditPlanFee";
 import type { CreditAmount } from "./PlanControls";
 import { ByokIntervalToggle, ByokTierSelect, CreditAmountSelect } from "./PlanControls";
 
@@ -128,6 +130,8 @@ export function CreditChoice({
   // A tier offered monthly only bills monthly whatever was picked before.
   const interval = annualCents ? chosenInterval : "month";
   const credit = formatBillingAmount(amount, BILLING_CURRENCY, i18n.locale);
+  // PaiBot: with a plan fee, only the rest of the price is credit.
+  const feeText = useCreditPlanFeeText(status, amount);
   const [pending, setPending] = useState(false);
   const { logOut, signingOut } = useSignOut("/sign-in", toast.error);
   // A choice that answers after the plans were closed must not leave the app.
@@ -175,6 +179,16 @@ export function CreditChoice({
       toast.error(t`Could not open billing`);
     } finally {
       // Desktop opens the URL in the system browser and this page stays, so re-enable.
+      setPending(false);
+    }
+  }
+  async function openPortal() {
+    setPending(true);
+    try {
+      go((await client.billing.portal()).url);
+    } catch {
+      toast.error(t`Could not open billing`);
+    } finally {
       setPending(false);
     }
   }
@@ -282,20 +296,43 @@ export function CreditChoice({
               onChange={(next) => setAmount(ModelCreditAmountSchema.parse(next))}
             />
           }
-          detail={<Trans>All {credit} goes to model usage.</Trans>}
-          features={[...features, t`Models at provider cost`]}
+          detail={feeText ?? <Trans>All {credit} is available to you as credit.</Trans>}
+          features={[
+            ...features,
+            // PaiBot: "EU" only when the server reports evidence for every credit offering.
+            status.creditOfferingsEuResident
+              ? t`EU-hosted AI models, pay as you go`
+              : t`AI models, pay as you go`,
+          ]}
           action={
-            <Button
-              className="w-full"
-              disabled={pending || !status.canManage || !status.creditPurchasesEnabled}
-              aria-label={t`Subscribe to credits`}
-              onClick={() => void choose(false)}
-            >
-              <Trans>Subscribe</Trans>
-            </Button>
+            // PaiBot: where the deployment sells credits only in addition to a plan.
+            status.creditsNeedPlan ? (
+              <p className="w-full text-center text-body text-muted-foreground">
+                <Trans>Credits come in addition to a plan.</Trans>
+              </p>
+            ) : (
+              <Button
+                className="w-full"
+                disabled={pending || !status.canManage || !status.creditPurchasesEnabled}
+                aria-label={t`Subscribe to credits`}
+                onClick={() => void choose(false)}
+              >
+                <Trans>Subscribe</Trans>
+              </Button>
+            )
           }
         />
       </div>
+      {billingPortalOffered(status) ? (
+        <Button
+          className="self-center"
+          variant="ghost"
+          disabled={pending}
+          onClick={() => void openPortal()}
+        >
+          <Trans>Manage billing</Trans>
+        </Button>
+      ) : null}
     </div>
   );
 }

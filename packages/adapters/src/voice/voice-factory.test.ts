@@ -52,6 +52,7 @@ describe("createVoiceProvider", () => {
       "cartesia",
       "fish-audio",
       "xai",
+      "mistral", // PaiBot: Mistral Voxtral
       "openrouter",
       "openai-compatible",
     ]);
@@ -61,6 +62,7 @@ describe("createVoiceProvider", () => {
       "cartesia",
       "fish-audio",
       "xai",
+      "mistral", // PaiBot: Mistral Voxtral
       "openrouter",
     ]);
     expect(createVoiceProvider("elevenlabs").describe().id).toBe("elevenlabs");

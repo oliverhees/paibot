@@ -9,7 +9,7 @@ import {
   THREAD_LOCK_TRANSACTION_OPTIONS,
 } from "@paibot/db";
 import { bestEffort } from "@paibot/logging";
-import { McpReauthorizationRequiredError } from "./mcp-oauth.js";
+import { McpReauthorizationRequiredError } from "./mcp-oauth-errors.js";
 
 const RECENT_MESSAGES = 50;
 

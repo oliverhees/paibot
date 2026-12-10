@@ -87,7 +87,11 @@ describe("resolveMcpApprovalCards", () => {
       where: {
         id: "group-thread",
         spaceId: "space",
-        OR: [{ botId: "bot" }, { group: { members: { some: { botId: "bot" } } } }],
+        OR: [
+          { botId: "bot" },
+          { memberBotId: "bot", memberUserId: "user" },
+          { group: { members: { some: { botId: "bot" } } } },
+        ],
       },
       select: { id: true, botId: true },
     });
@@ -246,7 +250,11 @@ describe("resolveMcpApprovalCards", () => {
     expect(deps.prisma.thread.findMany).toHaveBeenCalledWith({
       where: {
         spaceId: "space",
-        OR: [{ botId: "bot" }, { groupId: { not: null }, messages: { some: { botId: "bot" } } }],
+        OR: [
+          { botId: "bot" },
+          { memberBotId: "bot", memberUserId: "user" },
+          { groupId: { not: null }, messages: { some: { botId: "bot" } } },
+        ],
       },
       select: { id: true, botId: true },
     });
@@ -322,6 +330,7 @@ describe("queueMcpConnectedRun", () => {
       },
       mcpServer: { findFirst: vi.fn(async () => ({ name: "Axiom" })) },
       task: { create: vi.fn(async () => ({ id: "task" })) },
+      user: { findUnique: vi.fn(async () => ({ locale: "de" })) },
     };
     return tx as typeof tx & Parameters<typeof queueMcpConnectedRun>[0];
   }
@@ -333,7 +342,7 @@ describe("queueMcpConnectedRun", () => {
       data: expect.objectContaining({
         botId: "bot",
         threadId: "thread",
-        prompt: expect.stringContaining('"Axiom"'),
+        prompt: expect.stringMatching(/"Axiom"[\s\S]*Write in German/),
       }),
     });
     expect(tx.run.create).toHaveBeenCalledWith({

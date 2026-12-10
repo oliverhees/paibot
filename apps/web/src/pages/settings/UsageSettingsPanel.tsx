@@ -35,6 +35,7 @@ import { useOwnSpaces } from "../../components/integrations/space-availability";
 import { Notice } from "../../components/Notice";
 import { SettingsCard } from "../../components/settings/SettingsRows";
 import { useSpaceQueries } from "../../lib/query/query";
+import { SpeechUsageCard } from "./SpeechUsageCard";
 
 export function UsageSettingsPanel({ panelRef }: { panelRef?: RefObject<HTMLDivElement | null> }) {
   const { t, i18n } = useLingui();
@@ -83,7 +84,7 @@ export function UsageSettingsPanel({ panelRef }: { panelRef?: RefObject<HTMLDivE
     count: number,
     cost,
     date: dayLabel,
-  } = usageFormatters(i18n.locale, data?.overTimeUnit ?? "day");
+  } = usageFormatters(i18n.locale, data?.overTimeUnit ?? "day", data?.creditBilling);
 
   const ranges: { id: UsageDateRange; label: string }[] = [
     { id: "today", label: t`Today` },
@@ -205,7 +206,7 @@ export function UsageSettingsPanel({ panelRef }: { panelRef?: RefObject<HTMLDivE
             label: t`Tokens`,
             value: `${number(totals?.totalTokens)}${totals?.tokensPartial ? "+" : ""}`,
           },
-          { label: t`Cost`, value: cost(totals?.costUsd) },
+          { label: t`Cost`, value: cost(totals?.costUsd, totals?.creditCost) },
         ].map((stat) => (
           <SettingsCard key={stat.label} className="py-3">
             <dt className="text-body-sm text-muted-foreground">{stat.label}</dt>
@@ -216,6 +217,8 @@ export function UsageSettingsPanel({ panelRef }: { panelRef?: RefObject<HTMLDivE
         ))}
       </dl>
 
+      <SpeechUsageCard />
+
       {overTime.length > 0 ? (
         <SettingsCard className="py-3">
           <SectionHeading variant="label" className="mb-3">
@@ -223,7 +226,7 @@ export function UsageSettingsPanel({ panelRef }: { panelRef?: RefObject<HTMLDivE
           </SectionHeading>
           <div data-testid="usage-bars" className="flex h-24 items-end gap-1">
             {usageHistoryBars(overTime).map((point) => {
-              const label = t`${dayLabel(point.date)}: ${number(point.totalTokens)} tokens, ${cost(point.costUsd)}`;
+              const label = t`${dayLabel(point.date)}: ${number(point.totalTokens)} tokens, ${cost(point.costUsd, point.creditCost)}`;
               return (
                 <Tooltip key={point.date}>
                   <TooltipTrigger
@@ -312,7 +315,9 @@ export function UsageSettingsPanel({ panelRef }: { panelRef?: RefObject<HTMLDivE
                     <TableCell className="text-right tabular-nums">
                       {number(row.outputTokens)}
                     </TableCell>
-                    <TableCell className="text-right tabular-nums">{cost(row.costUsd)}</TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {cost(row.costUsd, row.creditCost)}
+                    </TableCell>
                   </TableRow>
                 );
               })}
@@ -365,7 +370,9 @@ export function UsageSettingsPanel({ panelRef }: { panelRef?: RefObject<HTMLDivE
                   <TableCell className="text-right tabular-nums">
                     {number(row.totalTokens)}
                   </TableCell>
-                  <TableCell className="text-right tabular-nums">{cost(row.costUsd)}</TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {cost(row.costUsd, row.creditCost)}
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>

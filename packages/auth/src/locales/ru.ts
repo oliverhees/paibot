@@ -1,6 +1,11 @@
 export const RU_MESSAGES: Record<string, string> = {
   "Hi {name},": "Здравствуйте, {name}!",
   "Hi there,": "Здравствуйте!",
+  // PaiBot: footer line and legal links of the shared email layout.
+  Imprint: "Выходные данные",
+  "Privacy policy": "Конфиденциальность",
+  "You are receiving this email because it relates to your PaiBot account.":
+    "Вы получили это письмо, потому что оно связано с вашей учётной записью PaiBot.",
   "Verify your PaiBot email": "Подтвердите адрес электронной почты для PaiBot",
   "Verify email": "Подтвердить адрес",
   "Then return to PaiBot to sign in.": "Затем вернитесь в PaiBot, чтобы войти.",

@@ -12,6 +12,7 @@ eigenen Installation und zuletzt Seiten für Entwickler.
 - [Erste Schritte](getting-started.md): den ersten Bot starten, Apps verbinden, einen Zeitplan setzen und festlegen, was er allein tun darf.
 - [Konto](account.md): Anmeldung, Einstellungen, Organisationen, Nutzung und deine Daten.
 - [Desktop-App](desktop-app.md): die App für Mac, Windows und Linux, die auch auf deinem eigenen Computer arbeiten kann.
+- [Erster Start der Desktop-App](desktop-first-start.md): die Downloads für Mac und Windows an der Systemwarnung vorbei öffnen und was bei Updates anders ist.
 - [Mobile App](mobile-app.md): mit den Bots vom Handy aus chatten, Fragen beantworten und Anrufe annehmen.
 - [Einen Agenten importieren](import-an-agent.md): einen Assistenten von OpenClaw, Hermes, Grok Bot, ChatGPT oder PaiBot als neuen Bot übernehmen.
 - [Fehlerbehebung](troubleshooting.md): Ursachen und Schritte zu Fehlern, die PaiBot mit dem Link „Fehlerbehebung“ anzeigt.
@@ -85,3 +86,7 @@ eigenen Installation und zuletzt Seiten für Entwickler.
 - [Agenten prüfen](agent-verification.md): Testebenen von festen Regressionstests bis zur Qualität mit echten Modellen.
 - [Gesprächskontext und Modell-Eval-Aufgaben](context-and-evals-tasks.md)
 - [Einstellungen aus dem Chat, Produkthilfe und verzögertes Laden von Werkzeugen](settings-from-chat-tasks.md)
+- [Sprachanbieter Mistral (Voxtral)](../entwickler/sprache-mistral.md): wie Sprechen und Transkribieren mit Mistral gebaut sind.
+- [Modell-Anbieter Cortecs](../entwickler/modell-cortecs.md): wie der Modell-Anbieter Cortecs gebaut ist.
+- [System-E-Mails](../entwickler/system-mails.md): wie das gemeinsame E-Mail-Layout, die Anrede und der Absendername gebaut sind (Englisch).
+- [Desktop ohne Code-Signatur](../entwickler/desktop-ohne-signatur.md): wie das unsignierte Mac- und Windows-Release, seine Update-Prüfung und die Sperre gebaut sind (Englisch).

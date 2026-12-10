@@ -4,12 +4,19 @@ import {
   ACCOUNT_EXPORT_PAGE_PATH,
   ACCOUNT_IMPORT_PAGE_PATH,
   attachmentMaxBytes,
+  attachmentMaxCount,
 } from "@paibot/contracts";
 import { AttachmentValidationError, ClientError } from "@paibot/core";
-import { IsolationError, LISTED_ARTIFACT } from "@paibot/db";
+import {
+  IsolationError,
+  LISTED_ARTIFACT,
+  MEDIA_OPERATION_KINDS,
+  memberVisibleWhere,
+  readUsageBreakdown,
+} from "@paibot/db";
 import { requireIdentityConfirmation } from "../auth/identity-confirmation.js";
-import { MEDIA_OPERATION_KINDS, readUsageBreakdown } from "../billing/usage-breakdown.js";
 import { exportBotManifest } from "../bots/bot-export.js";
+import { markUpArtifact } from "../content/artifact-markup.js";
 import {
   createOwnedArtifact,
   deleteArtifactFamily,
@@ -20,7 +27,9 @@ import {
   listSpaceArtifacts,
 } from "../content/artifacts.js";
 import { querySpaceSearch } from "../content/search.js";
+import { assertShownThread } from "../threads/chat-moved.js";
 import { listSpaceRuns } from "../threads/runs.js";
+import { readSpeechUsage } from "../voice/speech-usage.js";
 import type { RouterContext } from "./context.js";
 
 export function contentRoutes(ctx: RouterContext) {
@@ -34,6 +43,7 @@ export function contentRoutes(ctx: RouterContext) {
             botId: input.botId,
             groupId: null,
             spaceId: context.actor.spaceId,
+            AND: [memberVisibleWhere(context.actor.userId)],
             ...LISTED_ARTIFACT,
           },
         });
@@ -58,10 +68,12 @@ export function contentRoutes(ctx: RouterContext) {
         return listArtifactVersions(deps, context.actor, input);
       }),
       create: authed.artifacts.create.handler(async ({ context, input }) => {
-        const botId = input.botId
-          ? (await repos.getBot(context.actor, input.botId)).id
-          : (await groupRepos.getGroupTarget(context.actor, input.groupId!)).members[0]?.bot.id;
+        const target = input.botId
+          ? await repos.getBot(context.actor, input.botId)
+          : await groupRepos.getGroupTarget(context.actor, input.groupId!);
+        const botId = "members" in target ? target.members[0]?.bot.id : target.id;
         if (!botId) throw new IsolationError();
+        assertShownThread({ threadId: target.thread?.id ?? "" }, input.expectedThreadId);
         try {
           return await createOwnedArtifact(
             { ...deps, maxUploadSizeBytes: attachmentMaxBytes(deps.env) },
@@ -96,6 +108,24 @@ export function contentRoutes(ctx: RouterContext) {
           if (error instanceof IsolationError) throw error;
           throw error;
         }
+      }),
+      markUp: authed.artifacts.markUp.handler(async ({ context, input }) => {
+        const target = input.botId
+          ? await repos.getBot(context.actor, input.botId)
+          : await groupRepos.getGroupTarget(context.actor, input.groupId!);
+        const botId = "members" in target ? target.members[0]?.bot.id : target.id;
+        if (!botId) throw new IsolationError();
+        assertShownThread({ threadId: target.thread?.id ?? "" }, input.expectedThreadId);
+        return markUpArtifact(
+          {
+            ...deps,
+            maxUploadSizeBytes: attachmentMaxBytes(deps.env),
+            maxAttachmentsPerMessage: attachmentMaxCount(deps.env),
+          },
+          context.actor,
+          { ...input, botId },
+          context.signal,
+        );
       }),
       getById: authed.artifacts.getById.handler(async ({ context, input }) => {
         return getSpaceArtifactById(deps, context.actor, input);
@@ -140,13 +170,20 @@ export function contentRoutes(ctx: RouterContext) {
           createdAt: row.createdAt.toISOString(),
         }));
       }),
-      limits: authed.usage.limits.handler(({ context }) =>
+      limits: authed.usage.limits.handler(({ context, input }) =>
         readMemberPlanLimits(
           deps.prisma,
           deps.secrets,
           context.actor.userId,
           deps.planLimits ?? planLimitsReader,
           (secretId, provider) => refreshExpiredCredential(context.actor, secretId, provider),
+          input
+            ? {
+                refresh: input.refresh,
+                credentialId: input.credentialId,
+                includeUnavailable: input.includeUnavailable,
+              }
+            : undefined,
         ),
       ),
       summary: authed.usage.summary.handler(async ({ context }) => {
@@ -162,21 +199,33 @@ export function contentRoutes(ctx: RouterContext) {
           costUsd: true,
         } as const;
         const counts = { _all: true, ...sums } as const;
-        const [result, modelGroups, runGroups, mediaGroups] = await Promise.all([
-          deps.prisma.usageRecord.aggregate({ where, _sum: sums, _count: counts }),
-          deps.prisma.usageRecord.groupBy({
-            by: ["provider", "model"],
-            where,
-            _sum: sums,
-            _count: counts,
-          }),
-          deps.prisma.usageRecord.groupBy({ by: ["runId", "parentRunId"], where }),
-          deps.prisma.usageRecord.groupBy({
-            by: ["provider", "model"],
-            where: { ...where, operationKind: { in: MEDIA_OPERATION_KINDS } },
-            _count: { _all: true, costUsd: true },
-          }),
-        ]);
+        // PaiBot: the part model credits paid, which is charged in the billing currency.
+        const credited = {
+          ...where,
+          OR: [{ billing: "credits" }, { pricingVersion: { startsWith: "deployment-tariff:" } }],
+        };
+        const [result, modelGroups, runGroups, mediaGroups, creditTotal, creditGroups] =
+          await Promise.all([
+            deps.prisma.usageRecord.aggregate({ where, _sum: sums, _count: counts }),
+            deps.prisma.usageRecord.groupBy({
+              by: ["provider", "model"],
+              where,
+              _sum: sums,
+              _count: counts,
+            }),
+            deps.prisma.usageRecord.groupBy({ by: ["runId", "parentRunId"], where }),
+            deps.prisma.usageRecord.groupBy({
+              by: ["provider", "model"],
+              where: { ...where, operationKind: { in: MEDIA_OPERATION_KINDS } },
+              _count: { _all: true, costUsd: true },
+            }),
+            deps.prisma.usageRecord.aggregate({ where: credited, _sum: { costUsd: true } }),
+            deps.prisma.usageRecord.groupBy({
+              by: ["provider", "model"],
+              where: credited,
+              _sum: { costUsd: true },
+            }),
+          ]);
         // Media counts no tokens, and one without a known cost leaves the cost total to the others.
         const mediaCalls = (group?: { provider: string; model: string }) =>
           mediaGroups
@@ -199,6 +248,7 @@ export function contentRoutes(ctx: RouterContext) {
             _count: Record<keyof typeof counts, number>;
           },
           media: { all: number; unpriced: number },
+          credit: number | null = null,
         ) => {
           // A measured field with nothing in it is a group of media only, which has no such figure.
           const complete = (field: keyof typeof sums) =>
@@ -206,31 +256,46 @@ export function contentRoutes(ctx: RouterContext) {
             group._count._all
               ? (group._sum[field] ?? (group._count._all ? null : 0))
               : null;
+          const costUsd = complete("costUsd");
           return {
             inputTokens: complete("inputTokens"),
             outputTokens: complete("outputTokens"),
             totalTokens: complete("totalTokens"),
-            costUsd: complete("costUsd"),
+            costUsd,
+            // PaiBot: known exactly when the cost is.
+            creditCost: costUsd === null ? null : (credit ?? 0),
             modelCalls: group._count._all,
           };
         };
+        const creditFor = (group: { provider: string; model: string }) =>
+          creditGroups.find((row) => row.provider === group.provider && row.model === group.model)
+            ?._sum.costUsd ?? null;
         return {
-          ...completeSums(result, mediaCalls()),
+          ...completeSums(result, mediaCalls(), creditTotal._sum.costUsd),
           runs,
+          ...(deps.billing?.modelCreditsEnabled ? { creditBilling: true } : {}),
           models: modelGroups
             .map((group) => ({
               provider: group.provider,
               model: group.model,
-              ...completeSums(group, mediaCalls(group)),
+              ...completeSums(group, mediaCalls(group), creditFor(group)),
             }))
             .sort(
               (a, b) => (b.totalTokens ?? 0) - (a.totalTokens ?? 0) || b.modelCalls - a.modelCalls,
             ),
         };
       }),
-      breakdown: authed.usage.breakdown.handler(({ context, input }) =>
-        readUsageBreakdown(deps.prisma, context.actor, input),
+      speech: authed.usage.speech.handler(({ context }) =>
+        readSpeechUsage(
+          { prisma: deps.prisma, deploymentVoice: deps.env.deploymentVoice },
+          context.actor,
+        ),
       ),
+      breakdown: authed.usage.breakdown.handler(async ({ context, input }) => ({
+        ...(await readUsageBreakdown(deps.prisma, context.actor, input)),
+        // PaiBot: a cost of nothing reads in the billing currency where credits are billed.
+        ...(deps.billing?.modelCreditsEnabled ? { creditBilling: true } : {}),
+      })),
     },
     export: {
       bot: authed.export.bot.handler(async ({ context, input }) =>

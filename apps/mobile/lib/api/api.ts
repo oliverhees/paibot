@@ -29,9 +29,8 @@ import { promptAiConsent, promptPageRevisionConsent } from "../settings/ai-conse
 import { clearUnsentSends } from "../thread/send/thread-feedback";
 import type { EndpointResult } from "./endpoint";
 import { defaultApiBase, normalizeApiBase } from "./endpoint";
-import { setServerChosen } from "./server-chosen";
 import { fetchServer } from "./server-headers";
-import { forgetServerSession } from "./server-sessions";
+import { forgetServerSession, noteSessionAccount } from "./server-sessions";
 import {
   clearSessionToken,
   currentSessionGeneration,
@@ -57,10 +56,9 @@ export function subscribeApiBase(listener: () => void): () => void {
     apiBaseListeners.delete(listener);
   };
 }
-export function setCachedApiBase(url: string, chosen = true): void {
+export function setCachedApiBase(url: string): void {
   if (cachedApiBase !== undefined && cachedApiBase !== url) clearUnsentSends();
   cachedApiBase = url;
-  setServerChosen(chosen); // PaiBot: see server-chosen.ts
   for (const listener of apiBaseListeners) listener();
 }
 let cachedSpaceId = "";
@@ -902,12 +900,13 @@ async function request(
         { data: error?.data },
       );
     }
-    const verifiedUser = parsed.json as { userId?: unknown; spaceId?: unknown } | null;
+    const verifiedUser = parsed.json as Record<string, unknown> | null;
     if (
       proc === "me" &&
       typeof verifiedUser?.userId === "string" &&
       typeof verifiedUser.spaceId === "string"
     ) {
+      noteSessionAccount(requestSessionGeneration, requestApiBase, verifiedUser);
       await saveVerifiedScope(requestSessionGeneration, {
         apiBase: requestApiBase,
         userId: verifiedUser.userId,

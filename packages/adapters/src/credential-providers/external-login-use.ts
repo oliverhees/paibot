@@ -58,6 +58,8 @@ import { isExternalLoginValueText } from "./external-login-value.js";
  * pages.
  */
 
+// PaiBot: the four checks of a provider fill (owner started, no shared Space, no outside content)
+// stay from before an earlier update dropped them; see the developer doc docs/external-credentials.md.
 /**
  * Whether this run's owner started it, as a provider fill requires (see the module comment). A
  * routine run counts only as one of the owner's saved routines, as the personal calendar counts it.
@@ -108,6 +110,7 @@ function fillEvent(
   });
 }
 
+// PaiBot: the outside-content check below, with the page origins it reads.
 /**
  * Calls whose results count only when they came from another site: the page tools a sign-in
  * itself needs, and find_tool (see noteToolLookup).
@@ -519,15 +522,24 @@ export async function findProviderLogin(deps: ReaderDeps, scope: BotSecretScope,
   return login?.reference ? { row: login.row, reference: login.reference } : undefined;
 }
 
-const CatalogAnswer = z.object({ items: z.array(z.unknown()).max(500) });
+const CatalogAnswer = z.object({
+  items: z.array(z.unknown()).max(500),
+  saves: z.literal(true).optional(),
+});
 
 /**
- * The usable items of a provider's catalog payload; throws when the payload is not a catalog. An
- * item that breaks the rules, such as two field labels that differ only in case, is left out.
+ * The usable items of a provider's catalog payload, and whether it takes new logins; throws when
+ * the payload is not a catalog. An item that breaks the rules, such as two field labels that
+ * differ only in case, is left out.
  */
-export function parseProviderCatalog(plaintext: string | undefined): ProviderCatalogItem[] {
-  return CatalogAnswer.parse(JSON.parse(plaintext ?? "")).items.flatMap((item) => {
+export function parseProviderCatalog(plaintext: string | undefined): {
+  items: ProviderCatalogItem[];
+  saves: boolean;
+} {
+  const answer = CatalogAnswer.parse(JSON.parse(plaintext ?? ""));
+  const items = answer.items.flatMap((item) => {
     const parsed = ProviderCatalogItemSchema.safeParse(item);
     return parsed.success ? [parsed.data] : [];
   });
+  return { items, saves: answer.saves === true };
 }

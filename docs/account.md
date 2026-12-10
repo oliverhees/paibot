@@ -30,6 +30,10 @@ trust; those sites are listed under **Trusted sites**, where you can remove them
 Under **Security** you can **Change password** and **Add passkey** to sign in with your device
 instead of a password. Some actions, such as exporting data, ask you to confirm it's you first.
 
+You can stay signed in to multiple accounts at once (up to 10 on web and desktop) and switch
+between accounts and saved servers from the account menu on web and desktop, or from the inbox
+title menu and Settings on mobile.
+
 ![Settings, General, Security section with Change password](assets/screenshots/en/account-security.webp)
 
 ## Credentials
@@ -56,8 +60,10 @@ The owner and admins invite people, change roles and remove members.
 
 ## Usage
 
-On web and desktop, **Settings → Usage** shows runs, tokens and cost by model. On mobile,
-**Settings** shows a **Usage** summary. For a breakdown by model, type `/` at the start of a draft
+On web and desktop, **Settings → Usage** shows runs, tokens and cost by model, along with
+remaining allowance and reset times for connected ChatGPT and Claude subscriptions (with a refresh
+button per connection). On mobile, **Settings** shows a **Usage** summary and subscription
+allowances under **Account**. For a breakdown by model, type `/` at the start of a draft
 in a bot chat and choose **Settings: Usage**.
 
 ![Settings, Usage, with runs, tokens and cost by model](assets/screenshots/en/account-usage.webp)
@@ -66,9 +72,11 @@ in a bot chat and choose **Settings: Usage**.
 
 In **Settings → General**:
 
-- **Export data** downloads a zip of your account: every space's chats, files and bot workspaces.
-- **Import data** loads an export, for example to move to another PaiBot server.
-- **Import an agent** brings in an OpenClaw, Hermes or ChatGPT assistant. See
+- **Export data** downloads a zip of your account: every space's chats, files and bot workspaces,
+  including your private per-member chats and memory in shared spaces.
+- **Import data** loads an export, for example to move to another PaiBot server (private
+  per-member chats are restored for bots you created).
+- **Import an agent** brings in an OpenClaw, Hermes, ChatGPT, Grok Bot or PaiBot `.zip` export. See
   [Import an agent](./import-an-agent.md).
 - **Delete account** emails you a code, then permanently deletes your account and data.
 

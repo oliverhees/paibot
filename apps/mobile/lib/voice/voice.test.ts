@@ -7,7 +7,9 @@ import * as Speech from "expo-speech";
 import { Platform } from "react-native";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { allowPromptedAiConsent, captureApiRequestContext, currentApiBase, rpc } from "../api/api";
+import { saveSpeechRate } from "../calls/speech-rate-preference";
 import { promptAiConsent } from "../settings/ai-consent";
+import { setVoiceForBot } from "./bot-voices";
 import { DEVICE_VOICE_KEY, saveDeviceVoiceEnabled } from "./device-voice";
 import {
   activateVoiceAudio,
@@ -33,24 +35,32 @@ import {
 vi.mock("expo-localization", () => ({ getLocales: () => [{ languageTag: "en-US" }] }));
 
 vi.mock("../settings/ai-consent", () => ({ promptAiConsent: vi.fn() }));
+const storedFiles = vi.hoisted(() => new Map<string, string>());
 vi.mock("expo-file-system", () => ({
   File: class {
     uri = "file:///cache/paibot-voice.mp3";
+    private readonly key: string;
+    constructor(...parts: string[]) {
+      this.key = parts.join("/");
+    }
+    get exists() {
+      return storedFiles.has(this.key);
+    }
     create() {}
-    writeSync() {}
+    writeSync(content: string) {
+      storedFiles.set(this.key, content);
+    }
+    async text() {
+      return storedFiles.get(this.key) ?? "";
+    }
     delete() {}
   },
-  Paths: { cache: "cache" },
+  Paths: { cache: "cache", document: "document" },
 }));
 vi.mock("expo-audio", () => ({
   createAudioPlayer: vi.fn(),
   setAudioModeAsync: vi.fn(async () => undefined),
   setIsAudioActiveAsync: vi.fn(async () => undefined),
-}));
-vi.mock("expo-secure-store", () => ({
-  getItemAsync: vi.fn(),
-  setItemAsync: vi.fn(),
-  deleteItemAsync: vi.fn(),
 }));
 vi.mock("expo-speech", () => ({
   speak: vi.fn(),
@@ -210,6 +220,26 @@ describe("mobile speech", () => {
       expect(init?.headers).toMatchObject(requestContext.headers);
       expect(JSON.parse(init?.body as string)).toMatchObject({ callId: "call-1" });
     }
+  });
+
+  it.each([
+    ["outside a call", {}, 1],
+    ["on a call", { callId: "call-1" }, 2],
+  ])("renders a long first sentence in two clips only %s", async (_name, extra, clips) => {
+    const text = "Das habe ich gefunden, und es ist heute noch gültig für dich.";
+    // Speech queued by an earlier test would take this text into its feed, which has had its first clip.
+    stopVoicePlayback();
+    const original = vi.mocked(rpc).getMockImplementation();
+    vi.mocked(rpc).mockImplementation(async (proc, ...rest) => {
+      if (proc === "voice/prepare") return { ready: true, utterances: [text] } as never;
+      return (original as (...args: unknown[]) => Promise<never>)(proc, ...rest);
+    });
+    await expect(queueSpeech(text, { botId: "bot-1", ...extra })).resolves.toBe(true);
+    const spoken = vi
+      .mocked(fetch)
+      .mock.calls.map(([, init]) => JSON.parse(init?.body as string).text as string);
+    expect(spoken).toHaveLength(clips);
+    expect(spoken.join(" ")).toBe(text);
   });
 
   it("plays WAV from a server that renders speech itself and MP3 otherwise", () => {
@@ -402,6 +432,40 @@ describe("hosted voice playback controls", () => {
     await expect(queueSpeech("The hotel is close.", { botId: "bot-1", owner })).resolves.toBe(true);
     expect(spokenOnDevice).toEqual(["The hotel is close."]);
     expect(requested).toEqual(["Booked."]);
+  });
+
+  it("speaks a call's later text in the bot's device voice picked mid-call", async () => {
+    vi.mocked(SecureStore.getItemAsync).mockImplementation(async (key) =>
+      key === DEVICE_VOICE_KEY ? "1" : null,
+    );
+    const voices: (string | undefined)[] = [];
+    vi.mocked(Speech.speak).mockImplementation((_text, options) => {
+      voices.push(options?.voice);
+      options?.onDone?.();
+    });
+    vi.mocked(Speech.getAvailableVoicesAsync).mockResolvedValue(
+      ["voice-ada", "voice-grace"].map((identifier) => ({
+        identifier,
+        name: identifier,
+        language: "en-US",
+        quality: "Default" as Speech.VoiceQuality,
+      })),
+    );
+    await setVoiceForBot("bot-1", "voice-ada");
+    const owner = createSpeechOwner();
+    try {
+      await expect(queueSpeech("Booked.", { botId: "bot-1", owner })).resolves.toBe(true);
+
+      await setVoiceForBot("bot-1", "voice-grace");
+      await expect(queueSpeech("The hotel is close.", { botId: "bot-1", owner })).resolves.toBe(
+        true,
+      );
+      expect(voices).toEqual(["voice-ada", "voice-grace"]);
+    } finally {
+      storedFiles.clear();
+      vi.mocked(Speech.getAvailableVoicesAsync).mockResolvedValue([]);
+      vi.mocked(Speech.speak).mockReset();
+    }
   });
 
   it("reports idle with no control before anything is speaking", () => {
@@ -934,6 +998,8 @@ describe("hosted voice playback controls", () => {
 
       release() {}
 
+      setPlaybackRate() {}
+
       addListener(_event: string, listener: (status: Record<string, unknown>) => void) {
         this.listeners.add(listener);
         return { remove: () => this.listeners.delete(listener) };
@@ -953,7 +1019,7 @@ describe("hosted voice playback controls", () => {
       expect(setAudioModeAsync).toHaveBeenCalledWith({
         playsInSilentMode: true,
         interruptionMode: "mixWithOthers",
-        shouldPlayInBackground: false,
+        shouldPlayInBackground: true,
       });
 
       pauseVoicePlayback();
@@ -1001,6 +1067,7 @@ describe("call audio", () => {
       }),
       pause: vi.fn(),
       release: vi.fn(),
+      setPlaybackRate: vi.fn(),
       addListener: (_event: string, listener: (status: Record<string, unknown>) => void) => {
         listeners.push(listener);
         return { remove: () => undefined };
@@ -1037,7 +1104,7 @@ describe("call audio", () => {
     expect(setAudioModeAsync).toHaveBeenCalledExactlyOnceWith({
       playsInSilentMode: true,
       interruptionMode: "mixWithOthers",
-      shouldPlayInBackground: false,
+      shouldPlayInBackground: true,
     });
     expect(setIsAudioActiveAsync).toHaveBeenCalledWith(false);
 
@@ -1058,6 +1125,7 @@ describe("call audio", () => {
       play: vi.fn(() => onPlay(report)),
       pause: vi.fn(),
       release: vi.fn(),
+      setPlaybackRate: vi.fn(),
       addListener: (_event: string, listener: (status: Record<string, unknown>) => void) => {
         listeners.add(listener);
         return { remove: () => listeners.delete(listener) };
@@ -1090,6 +1158,65 @@ describe("call audio", () => {
     }
   });
 
+  it("keeps the startup deadline when a speed changes before the clip starts", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.stubGlobal("Audio", undefined);
+    try {
+      const { player } = reportingPlayer((report) =>
+        report({ playing: true, currentTime: 0, duration: 6 }),
+      );
+      const failed = expect(playSpeechClip(new Uint8Array([1, 2, 3]))).rejects.toThrow(
+        "Could not play that clip.",
+      );
+      await vi.advanceTimersByTimeAsync(500);
+      await saveSpeechRate(1.25);
+      await vi.advanceTimersByTimeAsync(2_400);
+      expect(player.release).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(100);
+      await failed;
+      expect(player.release).toHaveBeenCalledOnce();
+    } finally {
+      await saveSpeechRate(1);
+      vi.useRealTimers();
+    }
+  });
+
+  it("waits for a long clip played fast rather than cutting it at a fixed ceiling", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.stubGlobal("Audio", undefined);
+    await saveSpeechRate(2);
+    try {
+      const { player, report } = reportingPlayer((report) =>
+        report({ playing: true, currentTime: 0, duration: 130 }),
+      );
+      const played = playSpeechClip(new Uint8Array([1, 2, 3]));
+      await vi.advanceTimersByTimeAsync(500);
+      report({ playing: true, currentTime: 0.5, duration: 130 });
+      // 130 seconds of audio at double speed still needs 65.
+      await vi.advanceTimersByTimeAsync(70_000);
+      expect(player.release).not.toHaveBeenCalled();
+
+      report({ playing: false, currentTime: 130, duration: 130, didJustFinish: true });
+      await played;
+      expect(player.release).toHaveBeenCalledOnce();
+    } finally {
+      await saveSpeechRate(1);
+      vi.useRealTimers();
+    }
+  });
+
+  it("releases the player when the native speed cannot be set", async () => {
+    vi.stubGlobal("Audio", undefined);
+    const { player } = reportingPlayer(() => undefined);
+    player.setPlaybackRate.mockImplementation(() => {
+      throw new Error("Native module unavailable.");
+    });
+    await expect(playSpeechClip(new Uint8Array([1, 2, 3]))).rejects.toThrow(
+      "Native module unavailable.",
+    );
+    expect(player.release).toHaveBeenCalledOnce();
+  });
+
   it("fails a clip at once when the player reports an error", async () => {
     vi.stubGlobal("Audio", undefined);
     const { player } = reportingPlayer((report) =>
@@ -1117,6 +1244,60 @@ describe("call audio", () => {
       await played;
       expect(player.release).toHaveBeenCalledOnce();
     } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("plays a clip at the chosen speed, changes it mid-clip, and waits longer for a slow one", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.stubGlobal("Audio", undefined);
+    await saveSpeechRate(1.25);
+    try {
+      const { player, report } = reportingPlayer((report) =>
+        report({ playing: true, currentTime: 0, duration: 6 }),
+      );
+      const played = playSpeechClip(new Uint8Array([1, 2, 3]));
+      await vi.advanceTimersByTimeAsync(500);
+      expect(player.setPlaybackRate).toHaveBeenLastCalledWith(1.25, "high");
+      report({ playing: true, currentTime: 0.5, duration: 6 });
+      // Faster than normal, but the deadline must still be later than at double speed.
+      await vi.advanceTimersByTimeAsync(12_000);
+      expect(player.release).not.toHaveBeenCalled();
+
+      await saveSpeechRate(2);
+      expect(player.setPlaybackRate).toHaveBeenLastCalledWith(2, "high");
+      report({ playing: false, currentTime: 6, duration: 6, didJustFinish: true });
+      await played;
+      expect(player.release).toHaveBeenCalledOnce();
+    } finally {
+      await saveSpeechRate(1);
+      vi.useRealTimers();
+    }
+  });
+
+  it("re-arms the playback watchdog when a clip slows after it started", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.stubGlobal("Audio", undefined);
+    await saveSpeechRate(2);
+    try {
+      const { player, report } = reportingPlayer((report) =>
+        report({ playing: true, currentTime: 0, duration: 6 }),
+      );
+      const played = playSpeechClip(new Uint8Array([1, 2, 3]));
+      await vi.advanceTimersByTimeAsync(500);
+      report({ playing: true, currentTime: 0.5, duration: 6 });
+      // At the fast speed the watchdog is armed for half the clip's length.
+      await saveSpeechRate(1);
+      expect(player.setPlaybackRate).toHaveBeenLastCalledWith(1, "high");
+      // The original double-speed deadline is 11 seconds; normal speed gets 14.
+      await vi.advanceTimersByTimeAsync(11_500);
+      expect(player.release).not.toHaveBeenCalled();
+
+      report({ playing: false, currentTime: 6, duration: 6, didJustFinish: true });
+      await played;
+      expect(player.release).toHaveBeenCalledOnce();
+    } finally {
+      await saveSpeechRate(1);
       vi.useRealTimers();
     }
   });
@@ -1191,7 +1372,7 @@ describe("call audio", () => {
     await Promise.all([starting, ending]);
     expect(applied).toEqual([
       expect.objectContaining({ allowsRecording: true }),
-      expect.objectContaining({ shouldPlayInBackground: false }),
+      expect.objectContaining({ shouldPlayInBackground: true }),
     ]);
     vi.mocked(setAudioModeAsync).mockImplementation(async () => undefined);
   });
@@ -1203,6 +1384,15 @@ describe("call audio", () => {
     await setDictationAudio(false);
     expect(setAudioModeAsync).not.toHaveBeenCalled();
     await setCallAudio(false);
+  });
+
+  it("keeps a dictation recording when a reply is read aloud during it", async () => {
+    vi.mocked(Speech.speak).mockImplementation((_text, options) => options?.onDone?.());
+    await setDictationAudio(true);
+    vi.mocked(setAudioModeAsync).mockClear();
+    await speakWithDeviceVoice("Hello");
+    expect(setAudioModeAsync).not.toHaveBeenCalled();
+    await setDictationAudio(false);
   });
 
   it("keeps a dictation recording when a call ends under it, then releases audio after it", async () => {
@@ -1218,7 +1408,7 @@ describe("call audio", () => {
     vi.mocked(setAudioModeAsync).mockClear();
     await setDictationAudio(false);
     expect(setAudioModeAsync).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ allowsRecording: false }),
+      expect.objectContaining({ allowsRecording: false, shouldPlayInBackground: true }),
     );
     expect(setIsAudioActiveAsync).toHaveBeenCalledWith(false);
   });
@@ -1294,6 +1484,59 @@ describe("on-device speech", () => {
       expect(rpc).not.toHaveBeenCalled();
       expect(fetch).not.toHaveBeenCalled();
       vi.mocked(Speech.speak).mockReset();
+    }
+  });
+
+  it.each([false, true])(
+    "retimes the remaining words unless playback was stopped (stop: %s)",
+    async (cancel) => {
+      vi.mocked(Speech.stop).mockResolvedValue(undefined);
+      const spoken = speakWithDeviceVoice("Hello again");
+      await flushDeviceSpeechImport();
+      const first = vi.mocked(Speech.speak).mock.lastCall?.[1];
+      try {
+        await saveSpeechRate(2);
+        const boundary = first?.onBoundary as (event: {
+          charIndex: number;
+          charLength: number;
+        }) => void;
+        boundary({ charIndex: 6, charLength: 5 });
+        expect(Speech.stop).toHaveBeenCalledTimes(2);
+        if (cancel) stopVoicePlayback();
+        first?.onStopped?.();
+        await flush();
+        if (cancel) {
+          expect(Speech.speak).toHaveBeenCalledOnce();
+        } else {
+          expect(Speech.speak).toHaveBeenLastCalledWith(
+            "again",
+            expect.objectContaining({ rate: 2 }),
+          );
+          vi.mocked(Speech.speak).mock.lastCall?.[1]?.onDone?.();
+        }
+        await expect(spoken).resolves.toBe(true);
+      } finally {
+        await saveSpeechRate(1);
+      }
+    },
+  );
+
+  it("gives every utterance the chosen speed, the normal one included", async () => {
+    vi.mocked(SecureStore.getItemAsync).mockResolvedValue("1");
+    const rates: Array<number | undefined> = [];
+    vi.mocked(Speech.speak).mockImplementation((_text, options) => {
+      rates.push(options?.rate);
+      options?.onDone?.();
+    });
+    try {
+      await saveSpeechRate(1.5);
+      await expect(speakWithDeviceVoice("Hello")).resolves.toBe(true);
+      // Android keeps the last rate it was given, so the normal speed is sent too.
+      await saveSpeechRate(1);
+      await expect(speakWithDeviceVoice("Hello")).resolves.toBe(true);
+      expect(rates).toEqual([1.5, 1]);
+    } finally {
+      await saveSpeechRate(1);
     }
   });
 
@@ -1439,6 +1682,16 @@ describe("on-device speech", () => {
     expect(Speech.speak).toHaveBeenCalledWith("Read this", expect.any(Object));
     expect(rpc).not.toHaveBeenCalled();
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("speaks in the read-aloud audio mode so a screen lock does not cut it off", async () => {
+    vi.mocked(Speech.speak).mockImplementation((_text, options) => options?.onDone?.());
+
+    await expect(speakWithDeviceVoice("Hello")).resolves.toBe(true);
+
+    expect(setAudioModeAsync).toHaveBeenCalledWith(
+      expect.objectContaining({ shouldPlayInBackground: true }),
+    );
   });
 
   it("resolves false on empty text without calling the OS engine", async () => {

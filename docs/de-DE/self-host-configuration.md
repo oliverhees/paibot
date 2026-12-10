@@ -87,6 +87,7 @@ Jeder Eintrag muss ein reiner Origin sein (Schema, Host, optional Port; kein Pfa
 | `USER_DEVICES_ENABLED`    | an                | `false` verhindert, dass angemeldete Desktop-Apps Bots Befehle auf dem eigenen Computer des Nutzers ausführen lassen. Setze es bei API und Worker.                                                 |
 | `PI_SESSION_RECORDING`    | aus               | `true` zeichnet Agent-Sitzungen als JSONL unter `DATA_DIR/pi-sessions` auf. Die Dateien sind nicht verschlüsselt; nutze es nicht auf einer gemeinsam genutzten oder mandantenfähigen Installation. |
 | `PRIVACY_POLICY_URL`      | PaiBots Erklärung | Die Datenschutzerklärung, auf die der Hinweis zur KI-Datenweitergabe verlinkt. Setze sie bei der API.                                                                                              |
+| `IMPRINT_URL`             | nicht gesetzt     | Die Seite, die in der Fußzeile der System-E-Mails als „Impressum“ verlinkt wird. Setze sie bei API und Worker; setze dort auch `PRIVACY_POLICY_URL` für den Link „Datenschutz“. |
 | `AUTH_RATE_LIMIT_ENABLED` | in Produktion an  | Begrenzt die Rate bei Anmeldung und anderen Zugangsdaten-Routen. `true` schaltet es für eine Installation ein, die ohne `NODE_ENV=production` läuft. Setze es bei der API.                         |
 
 ## Aufbewahrung des Chat-Verlaufs

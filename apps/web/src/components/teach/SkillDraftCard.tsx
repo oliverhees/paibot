@@ -4,7 +4,7 @@ import { formatSkillRunPrompt } from "@paibot/core";
 import { bestEffort } from "@paibot/logging/best-effort";
 import { Button, Field, FieldGroup, FieldLabel, Input, Textarea } from "@paibot/ui-web";
 import { useEffect, useId, useRef, useState } from "react";
-import { rpc } from "../../lib/query/rpc";
+import { useSpaceRpc } from "../../lib/query/space-rpc";
 import { errorText } from "../../lib/query/user-error";
 import { BuiCard } from "../ai/primitives";
 
@@ -47,6 +47,7 @@ export function SkillDraftCard({
   onAddRoutine: (name: string, prompt: string) => void;
 }) {
   const { t } = useLingui();
+  const rpc = useSpaceRpc();
   const id = useId();
   const [name, setName] = useState(block.name);
   const [playbook, setPlaybook] = useState(block.playbook);

@@ -251,9 +251,12 @@ system prompt rather than replacing it. PaiBot never reads or refreshes your Goo
 
 What it needs:
 
-- The API and worker running from a source checkout on your own computer, as the same OS user as
-  the CLI. As with OpenCode, this is only for your own machine.
-- A current `agy` on that user's `PATH`. Its `agy acp --help` must list `--gemini-dir` and
+- The API and worker running directly on your own computer as the same OS user as the CLI — either
+  the desktop app's native **This computer** stack on Apple Silicon macOS or a source checkout. As
+  with OpenCode, this is only for your own machine: hosted PaiBot, multi-account servers, and
+  Docker-based stacks do not include or offer it.
+- A current `agy` on that user's `PATH` (including `~/.local/bin`, `~/.antigravity/antigravity/bin`,
+  `/opt/homebrew/bin`, or `/usr/local/bin`). Its `agy acp --help` must list `--gemini-dir` and
   `--process-per-session`.
 - One account on the server, as with the other CLI routes.
 
@@ -271,6 +274,12 @@ On Windows, run the same `agy` command in PowerShell. PaiBot starts the CLI with
 and lets the CLI manage its own sign-in, settings and sessions. The profile keeps your everyday
 Antigravity hooks, MCP servers and skills separate from the bots.
 
+Once signed in, open **Settings → Models**, choose **Add provider → Gemini (Antigravity CLI)**,
+pick a model from the list the CLI offers, and choose **Connect**. PaiBot verifies the CLI and
+lists its models without sending a prompt or enabling any CLI tools.
+
+For a source-checkout deployment default, you can also configure it in `.env`:
+
 ```env
 PI_DEFAULT_PROVIDER=antigravity-cli
 PI_DEFAULT_CREDENTIALS=host
@@ -282,6 +291,55 @@ Antigravity can use their computer's screen and see the images people send, as o
 counts against your Google plan, and PaiBot shows no cost for these runs. Your use is covered by
 [Google's Antigravity terms](https://antigravity.google/terms).
 
+## Kimi Code CLI
+
+A server that only you use can run its bots through Moonshot AI's official Kimi Code CLI (`kimi`),
+so a Kimi Code membership, or any provider you add to Kimi Code, works for your bots. For each turn
+PaiBot starts `kimi acp` on the server and talks to it over the Agent Client Protocol, as described
+for [OpenCode](#opencode-cli). Kimi Code gets the bot's instructions as its whole system prompt
+and only PaiBot's tools: its own tools, MCP servers and skills are off, and a turn in which it
+tries to use one is stopped. PaiBot never reads or refreshes your Kimi sign-in.
+
+What it needs:
+
+- The API and worker running from a source checkout on your own computer, as the same OS user as
+  the CLI. As with OpenCode, this is only for your own machine.
+- Kimi Code on that user's `PATH`.
+- One account on the server, as with the other CLI routes.
+
+PaiBot runs Kimi Code with its own profile, `.paibot-kimi-code` in that user's home, so your
+everyday Kimi Code settings stay out of the bots. Sign in to it once as that user. If
+`.paibot-kimi-code` already exists, check that it is a private directory owned by that user before
+signing in: use mode `700` on macOS and Linux and replace any symlink with a directory. On macOS or
+Linux, run:
+
+```sh
+mkdir -p -m 700 "$HOME/.paibot-kimi-code"
+KIMI_CODE_HOME="$HOME/.paibot-kimi-code" kimi login
+```
+
+On Windows, in PowerShell:
+
+```powershell
+$env:KIMI_CODE_HOME = "$HOME\.paibot-kimi-code"; kimi login
+```
+
+To use an API key instead, add a provider and model to `.paibot-kimi-code/config.toml` as
+[Kimi Code's provider docs](https://www.kimi.com/code/docs/en/kimi-code-cli/configuration/providers.html)
+describe, with the key written in the file: the CLI gets no environment variables from PaiBot.
+
+```env
+PI_DEFAULT_PROVIDER=kimi-code-cli
+PI_DEFAULT_CREDENTIALS=host
+PI_DEFAULT_MODEL=<a model alias from the profile, such as kimi-code/k3>
+```
+
+Each turn takes only the profile's model settings (its providers, models and thinking), so hooks
+and other settings in the profile do not run in a bot's turn, and the chat continues Kimi Code's session from its previous turn. If the model id is not one the profile
+defines, the run's error lists the ones it does. Bots on Kimi Code can use their computer's screen
+and see the images people send when the model takes images. Usage counts against your Kimi plan or
+provider, and PaiBot shows no cost for these runs. Your use is covered by Kimi's own terms.
+
 ## Ollama Cloud
 
 In **Settings → Models**, choose **Ollama Cloud**, paste an API key from ollama.com, then choose a model from the list that loads. This uses an OpenAI-compatible connection with no environment configuration, and stays available when `PAIBOT_OPENAI_COMPAT_ALLOW_PUBLIC=0`. `PAIBOT_MODEL_PROVIDER_ALLOWLIST` without `ollama-cloud` removes the preset, and with `PAIBOT_OPENAI_COMPAT_ALLOW_PUBLIC=0` its host exemption too; see [Limiting model providers](#limiting-model-providers).
@@ -291,6 +349,13 @@ In **Settings → Models**, choose **Ollama Cloud**, paste an API key from ollam
 Each user can also connect their own OpenAI-compatible endpoint from **Connect a model** /
 **Settings → Models** on web and mobile. Choose **OpenAI-compatible**, enter the server base URL
 (for example `http://127.0.0.1:8000/v1`), the exact model id, and an optional API key.
+A remote gateway that serves the OpenAI API connects the same way:
+
+- **Server URL**: the gateway's API root, for example `https://gateway.example.com/v1`.
+- **API key**: the key the gateway issued.
+- **Model**: pick from the list the gateway returns, or choose **Other model…** and enter the
+  exact model id from the gateway's catalog.
+
 Add optional request headers under **Advanced**; values are stored encrypted, and only their names
 are shown afterwards.
 Public hosts and ordinary hostnames need HTTPS when they receive an API key or custom headers,
@@ -334,6 +399,40 @@ Hosted OpenAI-compatible presets include Ollama Cloud (`ollama-cloud`), Concentr
 a model. PaiBot loads the list automatically. Their HTTPS hosts remain available with `PAIBOT_OPENAI_COMPAT_ALLOW_PUBLIC=0`.
 If you set a provider allowlist, include `openai-compatible` and the ids of the presets you
 want to keep. Leaving out a preset id hides it and removes its host exemption.
+
+<!-- PaiBot: providers only the operator may connect. -->
+
+### Providers only the operator may connect
+
+A server that sells credits can keep a provider for its credit offerings alone. Set
+`PAIBOT_OPERATOR_ONLY_PROVIDERS=provider1,provider2` for both API and worker and recreate those
+containers. Entries are the same provider ids as above, for example `cortecs`. For every provider
+on the list:
+
+- Members cannot add, change, test or probe a connection of their own. The server refuses with
+  "This model provider is available on this server only through its credits, not with your own
+  key." The same holds for organization connections, and for an OpenAI-compatible connection
+  whose server URL points at the provider's host or a subdomain of it (for Cortecs
+  `api.cortecs.ai`); such a connection saved earlier does not run either.
+- The provider is left out of the list of providers to connect in **Settings → Models** and in
+  onboarding. Its credit offerings stay listed under **PaiBot credits**.
+- A connection a member saved earlier is no longer used: it does not take precedence over credits,
+  and its key is never sent. It stays listed so the member can remove it.
+- The credit offerings in `MODEL_CREDIT_OFFERINGS` work unchanged.
+
+Who may still connect the provider: server admins (`PAIBOT_ADMIN_EMAILS`, verified email) and the
+owner of a connection an offering's `connectionId` points at. As an admin, sign in, add the
+provider in **Settings → Models**, copy the connection's id into `connectionId` of the offering and
+restart API and worker. From then on, only the connections the offerings name run with their own
+key. An unset or empty list means no provider is reserved, exactly the behavior without it.
+`PAIBOT_MODEL_PROVIDER_ALLOWLIST` still applies on top: a provider it leaves out is refused for
+everyone, credits included.
+
+To show members your own name for such a provider, set `MODEL_CREDIT_PROVIDER_LABEL`, for example
+`MODEL_CREDIT_PROVIDER_LABEL="PaiBot Router"`, for API and worker. Members then see that name
+instead of the provider's in model settings, model pickers and usage; the people who may still
+connect the provider (see above) keep seeing the real one. The data-sharing consent still names the
+real recipient. Unset keeps the provider's name.
 
 ## Thinking
 

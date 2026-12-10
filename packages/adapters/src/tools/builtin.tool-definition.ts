@@ -1,9 +1,14 @@
 import type { ConnectorTool } from "@paibot/adapter-kit";
 import { FLEET_TOOL_NAMES } from "@paibot/contracts";
+import { readUsageTool } from "../billing/read-usage.tool-definition.js";
+import { connectCredentialProxyTool } from "../credential-proxy/credential-proxy.tool-definition.js";
 import { phoneAppUsageTool } from "../devices/tools/phone-app-usage.tool-definition.js";
 import { meetingTranscriptTool } from "../meetings/meeting-chat.tool-definition.js";
+import { teamChatTools } from "../messaging/team-chat/team-chat-tools.tool-definition.js";
 import { paibotDocsTools } from "../paibot-docs/paibot-docs.tool-definition.js";
 import { personalCalendarTools } from "../personal-calendar/personal-calendar.tool-definition.js";
+import { routineItemsTool } from "../routines/items/routine-items.tool-definition.js";
+import { collectionToolDefinitions } from "./builtin-collections.tool-definition.js";
 import { computerTools } from "./builtin-computer.tool-definition.js";
 import { conversationTools } from "./builtin-conversation.tool-definition.js";
 import { fleetTools } from "./builtin-fleet.tool-definition.js";
@@ -24,11 +29,16 @@ export const builtinAgentTools: ConnectorTool[] = [
   ...computerTools,
   ...conversationTools,
   meetingTranscriptTool,
+  ...teamChatTools,
+  routineItemsTool,
   ...serviceTools,
+  connectCredentialProxyTool(),
   ...memoryTools,
   ...workTools,
+  ...collectionToolDefinitions,
   ...personalCalendarTools,
   phoneAppUsageTool,
+  readUsageTool,
   ...fleetTools,
   // PaiBot: look things up in the docs PaiBot ships.
   ...paibotDocsTools,

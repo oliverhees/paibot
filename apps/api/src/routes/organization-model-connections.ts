@@ -1,4 +1,8 @@
-import { validateModelAuthAvailability } from "@paibot/adapters";
+import {
+  modelProviderOperatorOnly,
+  OperatorOnlyModelProviderError,
+  validateModelAuthAvailability,
+} from "@paibot/adapters";
 import { ClientError } from "@paibot/core";
 import {
   accountPreferencesChangesScope,
@@ -111,6 +115,8 @@ export function organizationModelConnectionRoutes({ deps, authed, codexCatalog }
         () => managedOrganizationId(deps.prisma, actor),
       );
       if (!organizationId) throw new OrganizationAdminRequiredError();
+      // PaiBot: an organization never shares a key to a provider only the operator may connect.
+      if (modelProviderOperatorOnly(input.provider)) throw new OperatorOnlyModelProviderError();
 
       const { plaintext } = await verifyModelConnection(
         actor,

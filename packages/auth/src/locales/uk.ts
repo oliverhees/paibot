@@ -1,6 +1,11 @@
 export const UK_MESSAGES: Record<string, string> = {
   "Hi {name},": "Вітаємо, {name}!",
   "Hi there,": "Вітаємо!",
+  // PaiBot: footer line and legal links of the shared email layout.
+  Imprint: "Вихідні дані",
+  "Privacy policy": "Конфіденційність",
+  "You are receiving this email because it relates to your PaiBot account.":
+    "Ви отримали цей лист, оскільки він стосується вашого облікового запису PaiBot.",
   "Verify your PaiBot email": "Підтвердьте свою електронну пошту в PaiBot",
   "Verify email": "Підтвердити пошту",
   "Then return to PaiBot to sign in.": "Потім поверніться в PaiBot, щоб увійти.",

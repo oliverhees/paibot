@@ -12,6 +12,7 @@ import {
   OPENAI_COMPATIBLE_PROVIDER_ID,
 } from "@paibot/contracts";
 import { MISSING_MODEL_RUN_ERROR, savedThinkingLevel } from "@paibot/core";
+import { readSpacePolicy } from "@paibot/db";
 import {
   approvedModelCreditOffering,
   modelCreditOfferings,
@@ -71,6 +72,12 @@ import {
   validateModelAuthAvailability,
 } from "../../models/model-selection.js";
 import { connectionModelSettings } from "../../models/model-settings.js";
+import {
+  modelEndpointOperatorOnly,
+  modelProviderOperatorOnly,
+  OPERATOR_ONLY_MODEL_PROVIDER_ERROR,
+  personalModelConnectionUsable,
+} from "../../models/operator-model-providers.js";
 import { codexLiveModel } from "../../runtime/pi/models/pi-codex-catalog.js";
 import { LOCAL_PROVIDER_ID } from "../../runtime/pi/models/pi-local-provider.js";
 import {
@@ -185,6 +192,9 @@ export async function modelCreditBillingEnabled(
 
 export async function resolveModelKey(...args: Parameters<typeof resolveModelKeyMaterial>) {
   const [deps, userId, spaceId, , provider] = args;
+  // PaiBot: a reserved provider's own key is never called; the run goes on as if there were
+  // no connection, so funded credits serve it.
+  if (args[3] && !personalModelConnectionUsable(args[3])) args[3] = null;
   const selectedConnection = args[7]?.connectionId;
   if (selectedConnection?.startsWith(ORGANIZATION_MODEL_CONNECTION_PREFIX)) {
     return resolveOrganizationModelKey(
@@ -232,6 +242,7 @@ export async function resolveModelKey(...args: Parameters<typeof resolveModelKey
   const keyless =
     provider === LOCAL_PROVIDER_ID ||
     (provider === OPENAI_COMPATIBLE_PROVIDER_ID && Boolean(material.baseUrl)) ||
+    material.cliConnection === true ||
     (provider === "scripted" && deps.runtime?.describe().capabilities.scripted) ||
     (!credential && deployment.provider === provider && deployment.hostCredentials);
   // Match Pi's OpenRouter fallback only when no explicit key overrides it.
@@ -279,6 +290,9 @@ export async function resolveOrganizationModelKey(
 > {
   if (!modelProviderAllowed(modelProviderAllowlist(), provider))
     throw new UnavailableModelForAuthError(MODEL_PROVIDER_NOT_ALLOWED_ERROR);
+  // PaiBot: an organization's own key to a reserved provider is refused like a member's.
+  if (modelProviderOperatorOnly(provider))
+    throw new UnavailableModelForAuthError(OPERATOR_ONLY_MODEL_PROVIDER_ERROR);
   const row = await selectedOrganizationModelConnection(
     deps.prisma,
     scope,
@@ -294,7 +308,7 @@ export async function resolveOrganizationModelKey(
   const secret = parseModelSecret(plaintext);
   const redact = secretValuesToRedact(secret);
   registerSecrets?.(redact);
-  if (secret.kind === "oauth")
+  if (secret.kind === "oauth" || secret.kind === "cli")
     throw new UnavailableModelForAuthError("The organization model requires an API key.");
   const authError = validateModelAuthAvailability(provider, modelId, plaintext);
   if (authError) throw new UnavailableModelForAuthError(authError);
@@ -323,6 +337,9 @@ function storedModelRunFields(
   const apiKeySecret = secret.kind === "api_key" ? secret : undefined;
   const baseUrl = endpoint?.baseUrl;
   const allowPrivateEndpoint = baseUrl ? deps.mcpAllowPrivateEndpoint === true : undefined;
+  // PaiBot: an endpoint on a reserved provider's host never runs with a stored key.
+  if (modelEndpointOperatorOnly(baseUrl))
+    throw new UnavailableModelForAuthError(OPERATOR_ONLY_MODEL_PROVIDER_ERROR);
   if (baseUrl) {
     try {
       // The public gate stays with the request-time fetch guard.
@@ -402,6 +419,7 @@ async function resolveModelKeyMaterial(
   allowPrivateEndpoint?: boolean;
   cacheCapabilities?: AgentRunRequest["model"]["cacheCapabilities"];
   contextWindow?: number;
+  cost?: AgentRunRequest["model"]["cost"];
   reasoning?: boolean;
   /** The level for runs that pick none: the model's own, else its connection's for that model. */
   thinkingLevel?: string | null;
@@ -418,6 +436,8 @@ async function resolveModelKeyMaterial(
   ) => Promise<boolean | undefined>;
   /** The key is the user's own stored connection, not the deployment's. */
   ownCredential?: true;
+  /** The connection runs through a personal local CLI rather than an API key or OAuth token. */
+  cliConnection?: true;
   billing?: ModelBilling;
   redact: string[];
 }> {
@@ -426,6 +446,9 @@ async function resolveModelKeyMaterial(
       throw new UnavailableModelForAuthError("Model connection does not match provider");
     if (!modelProviderAllowed(modelProviderAllowlist(), credential.provider))
       throw new UnavailableModelForAuthError(MODEL_PROVIDER_NOT_ALLOWED_ERROR);
+    // PaiBot: kept as a second gate behind resolveModelKey.
+    if (!personalModelConnectionUsable(credential))
+      throw new UnavailableModelForAuthError(OPERATOR_ONLY_MODEL_PROVIDER_ERROR);
     return withModelCredentialLock(credential.secretId, async () => {
       const row = await deps.prisma.secret.findFirst({
         where: { id: credential.secretId, userId, spaceId: null },
@@ -522,6 +545,7 @@ async function resolveModelKeyMaterial(
           : undefined,
         retireOAuth: retire,
         ownCredential: true,
+        ...(resolved.secret.kind === "cli" ? { cliConnection: true as const } : {}),
         billing: modelBilling({ secret: resolved.secret }),
         redact: [...secretValuesToRedact(resolved.secret), resolved.apiKey].filter(
           (value): value is string => Boolean(value),
@@ -581,6 +605,7 @@ export function resolvedModelRunFields(
     allowPrivateEndpoint: resolved.allowPrivateEndpoint,
     cacheCapabilities: resolved.cacheCapabilities,
     contextWindow: resolved.contextWindow,
+    ...(resolved.cost ? { cost: resolved.cost } : {}),
     reasoning: resolved.reasoning,
     maxTokens: resolved.maxTokens,
     acceptsImages: resolved.acceptsImages,
@@ -734,7 +759,7 @@ export async function resolveRunModel(
   },
 ): Promise<AgentRunRequest["model"]> {
   // The bot's model is shared config; the credential that runs it stays the run user's.
-  const override = scope.botId
+  const saved = scope.botId
     ? await deps.prisma.bot.findFirst({
         where: { id: scope.botId, spaceId: scope.spaceId },
         select: {
@@ -745,6 +770,20 @@ export async function resolveRunModel(
         },
       })
     : null;
+  // A model the Space locks wins here too, so background work reaches the same provider as turns.
+  const locked = (await readSpacePolicy(deps.prisma, scope.spaceId)).model;
+  const override = locked
+    ? {
+        modelProvider: locked.provider,
+        modelId: locked.modelId,
+        modelCredentialId: null,
+        thinkingLevel:
+          !saved?.modelProvider ||
+          (saved.modelProvider === locked.provider && saved.modelId === locked.modelId)
+            ? (saved?.thinkingLevel ?? null)
+            : null,
+      }
+    : saved;
   const hasOverride = Boolean(override?.modelProvider && override.modelId);
   const [overrideCredential, main, settings] = await Promise.all([
     hasOverride
@@ -785,6 +824,9 @@ export async function resolveRunModel(
     id ??= runtimeFallback?.id ?? null;
   }
   if (!provider || !id) throw new Error(MISSING_MODEL_RUN_ERROR);
+  // Under a lock, work the locked model can't run fails rather than reaching another provider.
+  if (locked && (provider !== locked.provider || id !== locked.modelId))
+    throw new Error(MISSING_MODEL_RUN_ERROR);
   // The key is resolved for the provider that won above, not before it is known.
   const resolved = await resolveModelKey(
     deps,

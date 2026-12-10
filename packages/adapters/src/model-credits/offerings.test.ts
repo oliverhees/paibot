@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { approvedModelCreditOffering, modelCreditOfferings, offeringUsage } from "./offerings.js";
+import {
+  approvedModelCreditOffering,
+  modelCreditOfferings,
+  modelCreditOfferingsEuResident,
+  offeringUsage,
+} from "./offerings.js";
 
 const entry = {
   id: "offering-a",
@@ -32,6 +37,48 @@ describe("deployment model credit offerings", () => {
     expect(
       modelCreditOfferings({ MODEL_CREDIT_OFFERINGS: '{"defaultOfferingId":null,"offerings":[]}' }),
     ).toEqual({ defaultOfferingId: null, offerings: [] });
+  });
+  describe("EU evidence", () => {
+    const env = (offerings: object[]) => ({
+      MODEL_CREDIT_OFFERINGS: JSON.stringify({ defaultOfferingId: entry.id, offerings }),
+    });
+    const other = { ...entry, id: "offering-b", modelId: "model-b" };
+    it("is true only when every offering carries the evidence", () => {
+      const eu = { ...entry, euResidency: true };
+      expect(modelCreditOfferingsEuResident(env([eu, { ...other, euResidency: true }]))).toBe(true);
+      expect(modelCreditOfferingsEuResident(env([eu]))).toBe(true);
+    });
+    it("is false when one offering lacks it, has it false, or there are none", () => {
+      const eu = { ...entry, euResidency: true };
+      expect(modelCreditOfferingsEuResident(env([eu, other]))).toBe(false);
+      expect(modelCreditOfferingsEuResident(env([eu, { ...other, euResidency: false }]))).toBe(
+        false,
+      );
+      expect(modelCreditOfferingsEuResident(env([entry]))).toBe(false);
+      expect(modelCreditOfferingsEuResident({})).toBe(false);
+      expect(
+        modelCreditOfferingsEuResident({
+          MODEL_CREDIT_OFFERINGS: '{"defaultOfferingId":null,"offerings":[]}',
+        }),
+      ).toBe(false);
+      expect(modelCreditOfferingsEuResident({ MODEL_CREDIT_OFFERINGS: "nonsense" })).toBe(false);
+    });
+    it("refuses a non-boolean value", () => {
+      expect(() => modelCreditOfferings(env([{ ...entry, euResidency: "yes" }]))).toThrow();
+    });
+  });
+  it("keeps an offering's display name", () => {
+    const pinned = { ...entry, modelId: "host-a/model-a", label: "Model A" };
+    const raw = (offering: object) =>
+      JSON.stringify({ defaultOfferingId: entry.id, offerings: [offering] });
+    expect(modelCreditOfferings({ MODEL_CREDIT_OFFERINGS: raw(pinned) })?.offerings).toEqual([
+      pinned,
+    ]);
+    // PaiBot: a display name does not lift the price requirement.
+    const { price: _price, ...unpriced } = pinned;
+    expect(() => modelCreditOfferings({ MODEL_CREDIT_OFFERINGS: raw(unpriced) })).toThrow(
+      "Invalid MODEL_CREDIT_OFFERINGS configuration",
+    );
   });
   it("requires an exact approved provider/model pair", () => {
     vi.stubEnv("MODEL_CREDIT_OFFERINGS", JSON.stringify(configuration));
@@ -79,4 +126,21 @@ it("prices only measured buckets with nonzero customer rates", () => {
     offeringUsage({ ...entry, price: { ...entry.price, cacheRead: 0, cacheWrite: 0 } }, usage),
   ).toMatchObject({ costUsd: 5 });
   expect(offeringUsage(entry, usage)).toMatchObject({ costUsd: null });
+});
+// PaiBot: credits are euro; an offering without a customer price would be charged at the provider's
+// US dollar cost one to one, so the configuration refuses it.
+it("refuses an offering without price", () => {
+  const { price: _price, ...unpriced } = entry;
+  const priced = { ...entry, id: "offering-b", modelId: "model-b" };
+  for (const offerings of [[unpriced], [priced, unpriced]])
+    expect(() =>
+      modelCreditOfferings({
+        MODEL_CREDIT_OFFERINGS: JSON.stringify({ defaultOfferingId: offerings[0]!.id, offerings }),
+      }),
+    ).toThrow("Invalid MODEL_CREDIT_OFFERINGS configuration");
+  expect(
+    modelCreditOfferings({
+      MODEL_CREDIT_OFFERINGS: JSON.stringify({ defaultOfferingId: priced.id, offerings: [priced] }),
+    }),
+  ).toEqual({ defaultOfferingId: priced.id, offerings: [priced] });
 });

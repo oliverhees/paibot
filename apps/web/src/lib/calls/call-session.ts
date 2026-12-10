@@ -2,17 +2,20 @@ import { t } from "@lingui/core/macro";
 import type { BotAvatarSet, ProductEvent, ThreadMessage, ThreadSnapshot } from "@paibot/contracts";
 import type { CallExchange } from "@paibot/core";
 import {
-  CALL_FAREWELL_TIMEOUT_MS,
+  CALL_ECHO_GUARD_MS,
   callClientNonce,
   callRunStatus,
   callTurn,
+  createCallEnding,
   createCallReplySpeech,
   createCallSendTracker,
+  createCallThreadGuard,
   createInterimBargeIn,
   errorStatus,
   isActive,
   isApprovalAskBlock,
   isCallBargeIn,
+  isChatMovedError,
   isFarewell,
   isRunTerminalEvent,
   isRunWorking,
@@ -38,8 +41,9 @@ import { reportClientError } from "../platform/monitoring";
 import { recheckSessionOnUnauthorized, rpc } from "../query/rpc.js";
 import { errorText } from "../query/user-error";
 import { callAutoLanguage } from "./call-language-preference.js";
+import { callLatency } from "./call-latency.js";
 import { pickUp } from "./call-pickup.js";
-import { dictation, usesServerDictation } from "./dictation.js";
+import { CALL_ENDPOINT_SILENCE_MS, dictation, usesServerDictation } from "./dictation.js";
 import { speaker } from "./tts.js";
 
 /** `ringing` until the call picks up; the rest describe the conversation. */
@@ -63,14 +67,6 @@ export interface CallState {
 }
 
 /**
- * Quiet gap between the last audio frame and opening the microphone.
- * ponytail: one fixed delay for every room and output device; make it adaptive only
- * if a measured tail actually outruns it.
- */
-export const ECHO_GUARD_MS = 600;
-/** Longest sign-out waits for pending hang-ups while the session still exists. */
-export const SIGN_OUT_HANG_UP_MS = 3_000;
-/**
  * The last signed-in user a tab confirmed. Signing in elsewhere sends no Better Auth message,
  * so other tabs learn of a new account from this key's storage event.
  */
@@ -88,15 +84,21 @@ let callId = "";
 let pickup: AbortController | null = null;
 /** The bot's opening is playing: nothing else is spoken and the mic waits for it. */
 let openingPending = false;
-/** Requests for this call that must persist before its server-side hang-up. */
+/** Requests for this call that must persist before its server-side hang-up, and the hang-ups. */
 const callSends = createCallSendTracker();
-/** Server-side hang-ups still waiting on sends or in flight. */
-const hangUps = new Set<Promise<void>>();
 /** Bumped when the session ends: a hang-up still queued then would run signed out or as someone else. */
 let sessionEpoch = 0;
 let transcribe: boolean | undefined;
+/** How the microphone that is open, or last was, transcribes. */
 let autoLanguage = false;
+/** The caller's latest choice, taken up the next time the microphone opens. */
+let chosenAutoLanguage = false;
 let thread: ThreadSnapshot | null = null;
+type CallTurnReceipt =
+  | Awaited<ReturnType<typeof rpc.threads.answer>>
+  | Awaited<ReturnType<typeof rpc.threads.send>>;
+/** The chat the call began in; a turn is refused once the bot moves this person to another. */
+let callThread = createCallThreadGuard({ onFeedLost: () => undefined });
 let feed: {
   controller: AbortController;
   load: () => Promise<ThreadSnapshot | null>;
@@ -109,10 +111,7 @@ const replySpeech = createCallReplySpeech();
 let streamRunId: string | null = null;
 let unsubSpeech: (() => void) | null = null;
 let unsubDictation: (() => void) | null = null;
-let hangUpAfterReply = false;
-/** The bot hung up itself: its farewell is the last thing this call speaks. */
-let botEndedCall = false;
-let hangUpTimer: ReturnType<typeof setTimeout> | null = null;
+const ending = createCallEnding(() => endCall());
 /** Pending echo guard: the microphone stays shut until it fires. */
 let guardTimer: ReturnType<typeof setTimeout> | null = null;
 /** A finished recording waiting for playback and its echo guard to end. */
@@ -137,6 +136,15 @@ const interim = createInterimBargeIn(() => {
   set({ phase: "listening", caption: "" });
 });
 const watchers = new Set<() => void>();
+
+callAutoLanguage.subscribe(() => {
+  chosenAutoLanguage = callAutoLanguage.get();
+  // A turn the old choice could not open (no transcription for it) opens with the new one.
+  if (state?.phase === "listening" && !micOpen && chosenAutoLanguage !== autoLanguage) {
+    void openMic();
+    if (micOpen) set({ caption: "" });
+  }
+});
 
 export function subscribe(watcher: () => void): () => void {
   watchers.add(watcher);
@@ -172,13 +180,25 @@ export function startCall(call: {
   autoLanguage?: boolean;
   /** The bot called and the user picked up: no ringing, and the bot speaks first. */
   answered?: { callId: string; opening: string };
+  /** The chat the call was placed from; a turn after the bot moves this person elsewhere ends it. */
+  threadId?: string;
 }): void {
   if (leaving) return;
   endCall();
   prepareCallAudio();
   callId = call.answered?.callId ?? newClientId();
+  const startedCallId = callId;
+  // The bot switched between shared and private chats: this call's chat is no longer the
+  // person's, so nothing more is said into it.
+  callThread = createCallThreadGuard({
+    threadId: call.threadId,
+    onFeedLost: () => {
+      if (callId === startedCallId) endCall();
+    },
+  });
   transcribe = call.transcribe;
   autoLanguage = call.autoLanguage ?? callAutoLanguage.get();
+  chosenAutoLanguage = autoLanguage;
   spokenMemory.clear();
   replySpeech.clear();
   streamRunId = null;
@@ -277,7 +297,7 @@ export function prepareCallAudio(): void {
 export function endCall(): void {
   // A caller hang-up closes the call server-side, which files the marker and the wrap-up
   // run. The bot's own end_call already did that, so only tell the server when it did not.
-  if (state && !botEndedCall) {
+  if (state && ending.current.kind !== "bot_ended") {
     const { botId, connectedAt } = state;
     const closingCallId = callId;
     const epoch = sessionEpoch;
@@ -291,9 +311,7 @@ export function endCall(): void {
         ...(durationSeconds === undefined ? {} : { durationSeconds }),
       });
     };
-    const closed = callSends.closeAfterSends(closingCallId, closeServerCall);
-    hangUps.add(closed);
-    void closed.then(() => hangUps.delete(closed));
+    void callSends.closeAfterSends(closingCallId, closeServerCall);
   }
   dropCall();
 }
@@ -305,10 +323,7 @@ function dropCall(): void {
   openingPending = false;
   feed?.controller.abort();
   feed = null;
-  hangUpAfterReply = false;
-  botEndedCall = false;
-  if (hangUpTimer) clearTimeout(hangUpTimer);
-  hangUpTimer = null;
+  ending.reset();
   if (guardTimer) clearTimeout(guardTimer);
   guardTimer = null;
   pendingTranscript = undefined;
@@ -363,21 +378,14 @@ function reloadForNewSession(): void {
 }
 
 /**
- * Hangs up while the session still exists, waiting at most `SIGN_OUT_HANG_UP_MS` for pending
+ * Hangs up while the session still exists, waiting at most `CALL_HANG_UP_WAIT_MS` for pending
  * sends and hang-ups. Hang-ups still queued after that are dropped: by the time they run, the
  * cookie they send may belong to no one or to another user. The page is left right after.
  */
 export async function endCallBeforeSignOut(): Promise<void> {
   leaving = true;
   endCall();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  await Promise.race([
-    Promise.all(hangUps),
-    new Promise((resolve) => {
-      timer = setTimeout(resolve, SIGN_OUT_HANG_UP_MS);
-    }),
-  ]);
-  clearTimeout(timer);
+  await callSends.closesSettled();
   sessionEpoch += 1;
 }
 
@@ -516,11 +524,8 @@ function watchThread(botId: string) {
       // The bot hung up: speak the farewell it wrote and stop there — the rest of its
       // work lands in the thread as chat, which the caller is no longer listening to.
       if (event.type !== "thread.call.ended" || event.payload.callId !== callId) return;
-      if (botEndedCall) return;
-      hangUpAfterReply = true;
-      botEndedCall = true;
-      if (hangUpTimer) clearTimeout(hangUpTimer);
-      hangUpTimer = setTimeout(endCall, CALL_FAREWELL_TIMEOUT_MS);
+      if (ending.current.kind === "bot_ended") return;
+      ending.botEnded();
       speakFarewell(event.payload);
     },
   });
@@ -549,6 +554,7 @@ function speakFarewell(payload: Record<string, unknown>) {
 
 function commit(next: ThreadSnapshot | null) {
   if (!next) return null;
+  callThread.recordThreadId(next.threadId);
   const nextRuns = [...(next.activeRuns ?? []), ...(next.run ? [next.run] : [])];
   for (const run of [...(thread?.activeRuns ?? []), ...(thread?.run ? [thread.run] : [])]) {
     if (
@@ -579,7 +585,7 @@ function guardThenListen() {
   guardTimer = setTimeout(() => {
     guardTimer = null;
     void listen();
-  }, ECHO_GUARD_MS);
+  }, CALL_ECHO_GUARD_MS);
 }
 
 async function listen() {
@@ -587,7 +593,7 @@ async function listen() {
   // A reply still preparing or playing owns the audio session, including the farewell.
   if (speaker.isSpeaking()) return;
   // The caller said goodbye: every path back to listening hangs up instead.
-  if (hangUpAfterReply) {
+  if (ending.hangsUpAfterReply()) {
     endCall();
     return;
   }
@@ -612,6 +618,8 @@ async function listen() {
 /** Starts dictation unless it is already running, muted, or waiting on a typed secret. */
 async function openMic() {
   if (!state || micOpen || state.muted || pendingCallSecretAsk(thread)) return;
+  // A choice made mid-call applies from the next turn: a recording under way keeps its mode.
+  autoLanguage = chosenAutoLanguage;
   if (autoLanguage) {
     if (state.phase === "speaking" || replyStillWritten()) return;
   } else if (state.phase === "speaking" && usesServerDictation(transcribe)) return;
@@ -619,6 +627,7 @@ async function openMic() {
   try {
     await dictation.listen({
       mode: "endpoint",
+      endpointMs: CALL_ENDPOINT_SILENCE_MS,
       callId,
       transcribe,
       ...(autoLanguage ? { autoLanguage } : {}),
@@ -641,6 +650,8 @@ async function handleTranscript(text: string) {
     else void listen();
     return;
   }
+  // PaiBot: timing of the turn for the developer diagnostics line (call-latency.ts).
+  callLatency.mark("transcript");
   // A completed automatic transcript belongs to the next turn, not the reply being read.
   if (autoLanguage && (state.phase === "speaking" || guardTimer || replyStillWritten())) {
     pendingTranscript = text;
@@ -684,7 +695,7 @@ async function handleTranscript(text: string) {
     spokenMessageIds.add(turn.messageId);
     approvalRunId = turn.runId;
     awaitingReply = true;
-    if (closing) hangUpAfterReply = true;
+    if (closing) ending.callerSaidGoodbye(false);
     set({ heard: "", caption: t`Approve or deny it on screen.` });
     void listen();
     return;
@@ -693,17 +704,11 @@ async function handleTranscript(text: string) {
   awaitedRunId = turn.kind === "answer" ? turn.runId : null;
   awaitingReply = true;
   set({ heard: text, phase: "thinking", exchanges: [...exchanges, { role: "user", text }] });
-  if (closing) {
-    hangUpAfterReply = true;
-    // A second goodbye replaces this timer. Clear the previous one or it can
-    // end the next call after this one has already hung up.
-    if (hangUpTimer) clearTimeout(hangUpTimer);
-    hangUpTimer = setTimeout(endCall, CALL_FAREWELL_TIMEOUT_MS);
-  }
+  if (closing) ending.callerSaidGoodbye(true);
   let releasePendingSend: () => void = () => undefined;
   try {
     const clientNonce = callClientNonce(turnCallId);
-    const sendRequest =
+    const sendRequest = callThread.run<CallTurnReceipt>((expectedThreadId) =>
       turn.kind === "answer"
         ? rpc.threads.answer({
             botId,
@@ -711,16 +716,20 @@ async function handleTranscript(text: string) {
             messageId: turn.messageId,
             answer: turn.answer,
             clientNonce,
+            expectedThreadId,
           })
         : turn.kind === "follow_up"
-          ? rpc.threads.followUp({ botId, text, clientNonce })
-          : rpc.threads.send({ botId, clientNonce, text });
+          ? rpc.threads.followUp({ botId, text, clientNonce, expectedThreadId })
+          : rpc.threads.send({ botId, clientNonce, text, expectedThreadId }),
+    );
     releasePendingSend = callSends.track(turnCallId, sendRequest);
     const receipt = await sendRequest;
+    callLatency.mark("sent");
     if (!state || state.botId !== botId || callId !== turnCallId) return;
     if ("runId" in receipt) awaitedRunId = receipt.runId;
   } catch (error) {
-    if (!state || state.botId !== botId || callId !== turnCallId) return;
+    // The call guard already ended a call whose chat moved.
+    if (!state || state.botId !== botId || callId !== turnCallId || isChatMovedError(error)) return;
     awaitingReply = false;
     set({ caption: errorText(error, t`Could not send that`) });
     void listen();
@@ -758,7 +767,7 @@ function reactToThread() {
   // Nothing is spoken before the call picks up, or over the bot's opening.
   if (!state || state.phase === "ringing" || openingPending) return;
   // The bot already said goodbye: neither its marker nor the work it files after it is spoken.
-  if (botEndedCall) return;
+  if (ending.current.kind === "bot_ended") return;
   if (pendingCallSecretAsk(thread)) {
     pendingTranscript = undefined;
     dictation.stop("cancel");
@@ -814,6 +823,7 @@ function reactToThread() {
             : "";
       const said = instruction ? (rest ? thenSay(rest, instruction) : instruction) : rest;
       const options = { botId, messageId: lastBot.id, callId };
+      if (said) callLatency.mark("sentence");
       // The rest follows the sentences still playing; with nothing left, the turn ends once
       // they have played.
       if (!said) {
@@ -854,6 +864,7 @@ function speakAsWritten(runId: string | null, messages: readonly ThreadMessage[]
   if (!state || !runId || !awaitingReply || !runWorking(runId)) return;
   const sentences = replySpeech.take(messages, runId);
   if (!sentences) return;
+  callLatency.mark("sentence");
   const continues = streamRunId === runId;
   streamRunId = runId;
   set({ exchanges: withBotSpeech(state.exchanges, sentences, continues), heard: "" });

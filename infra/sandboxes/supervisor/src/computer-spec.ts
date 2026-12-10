@@ -40,6 +40,7 @@ export const COMPUTER_IMAGE_CONTEXT_FILES = [
   "control.py",
   "xcapture.c",
   "paibot-browser",
+  "paibot-browser-egress",
   "paibot-focus-or-launch",
   "paibot-page-browser",
   "page_secrets.py",

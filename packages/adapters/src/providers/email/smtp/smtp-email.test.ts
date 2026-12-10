@@ -29,6 +29,31 @@ describe("SmtpEmailProvider", () => {
     });
   });
 
+  // PaiBot: proves that EMAIL_FROM with a display name reaches the From header.
+  it("hands a configured display name to the mail library, which writes it into the From header", async () => {
+    // A real nodemailer transport that builds the message but does not send it.
+    const transport = nodemailer.createTransport({ jsonTransport: true });
+    const provider = new SmtpEmailProvider(
+      { url: "smtps://user:secret@smtp.example.test:465", from: "PaiBot <no-reply@example.test>" },
+      { transport },
+    );
+    const sent: { message: string; envelope: { from: string } }[] = [];
+    const sendMail = transport.sendMail.bind(transport);
+    transport.sendMail = (async (options: never) => {
+      const info = await sendMail(options);
+      sent.push(info as never);
+      return info;
+    }) as never;
+
+    await provider.send({ to: "ada@example.test", subject: "s", text: "t", html: "<p>t</p>" });
+
+    const parsed = JSON.parse(sent[0]?.message ?? "{}") as {
+      from: { name: string; address: string };
+    };
+    expect(parsed.from).toEqual({ name: "PaiBot", address: "no-reply@example.test" });
+    expect(sent[0]?.envelope.from).toBe("no-reply@example.test");
+  });
+
   it("sends the configured reply-to address", async () => {
     const sendMail = vi.fn(async () => ({ messageId: "message-1" }));
     const provider = new SmtpEmailProvider(

@@ -2,7 +2,6 @@
 
 import { flush } from "@paibot/core/test-async";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { ReactNode } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter, useSearchParams } from "react-router-dom";
@@ -10,10 +9,6 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createPageSession, PagesProvider } from "../../lib/pages/pages";
 import { PagePanelHost } from "./PagePanelHost";
 
-vi.mock("@lingui/react/macro", () => ({
-  useLingui: () => ({ i18n: { locale: "en" }, t: String.raw }),
-  Trans: ({ children }: { children: ReactNode }) => children,
-}));
 vi.mock("../../lib/query/query", () => ({
   useSave: () => ({ pending: false, error: null, run: () => {} }),
   useSpaceQueries: () => ({

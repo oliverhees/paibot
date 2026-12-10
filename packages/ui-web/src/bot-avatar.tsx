@@ -31,6 +31,7 @@ import {
 import type { ComponentProps, CSSProperties } from "react";
 import { memo, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useBotAvatarActivity } from "./bot-avatar-activity.js";
+import { useAvatarGaze } from "./hooks/use-avatar-gaze.js";
 import { useAvatarMotionVisibility } from "./hooks/use-avatar-motion-visibility.js";
 import { syncAvatarAnimations } from "./lib/sync-avatar-animations.js";
 import { cn } from "./lib/utils.js";
@@ -312,6 +313,8 @@ function MascotAvatar({
     () => false,
   );
   const { ref, visible } = useAvatarMotionVisibility(!reducedMotion);
+  // Like the logo set: an avatar too small to read as a face stays still.
+  useAvatarGaze(ref, size >= 24 && !isWorking && visible && !reducedMotion, viewBoxWidth(viewBox));
   const morphMs = 4800 + (seed % 24) * 100;
   // The CSS loops take their timing from the shape family alone; this offset keeps two
   // different bots of one family from moving in unison while copies of one bot still match.
@@ -357,6 +360,7 @@ function MascotAvatar({
         <path
           key={mode}
           className={`paibot-mascot-avatar-body paibot-mascot-avatar-body-${mode}`}
+          data-avatar-gaze={mode === "idle" ? "head" : undefined}
           d={body}
           fill={color}
           style={
@@ -380,17 +384,23 @@ function MascotAvatar({
           ) : null}
         </path>
       ))}
-      <g transform={`rotate(${eyeTilt})`}>
-        {(["idle", "working"] as const).map((mode) => (
-          <g
-            key={mode}
-            className={`paibot-mascot-avatar-eyes paibot-mascot-avatar-eyes-${mode} ${faceInk ? "" : eyeFill(color)}`}
-            fill={faceInk}
-            style={{ transformOrigin: eyeOrigin }}
-          >
-            <BarEyes eyes={eyes} />
-          </g>
-        ))}
+      <g
+        className="paibot-mascot-avatar-gaze"
+        data-avatar-gaze="eyes"
+        style={{ transformOrigin: eyeOrigin }}
+      >
+        <g transform={`rotate(${eyeTilt})`}>
+          {(["idle", "working"] as const).map((mode) => (
+            <g
+              key={mode}
+              className={`paibot-mascot-avatar-eyes paibot-mascot-avatar-eyes-${mode} ${faceInk ? "" : eyeFill(color)}`}
+              fill={faceInk}
+              style={{ transformOrigin: eyeOrigin }}
+            >
+              <BarEyes eyes={eyes} />
+            </g>
+          ))}
+        </g>
       </g>
       {mouth ? (
         <path

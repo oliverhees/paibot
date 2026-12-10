@@ -1,6 +1,11 @@
 export const HI_MESSAGES: Record<string, string> = {
   "Hi {name},": "नमस्ते {name},",
   "Hi there,": "नमस्ते,",
+  // PaiBot: footer line and legal links of the shared email layout.
+  Imprint: "कानूनी सूचना",
+  "Privacy policy": "गोपनीयता",
+  "You are receiving this email because it relates to your PaiBot account.":
+    "आपको यह ईमेल इसलिए मिला है क्योंकि यह आपके PaiBot खाते से जुड़ा है।",
   "Verify your PaiBot email": "PaiBot के लिए अपना ईमेल वेरिफ़ाई करें",
   "Verify email": "ईमेल वेरिफ़ाई करें",
   "Then return to PaiBot to sign in.": "फिर साइन इन करने के लिए PaiBot पर लौटें।",

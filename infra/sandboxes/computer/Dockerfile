@@ -66,6 +66,7 @@ RUN apt-get update && apt-get upgrade -y --no-install-recommends && apt-get inst
     novnc \
     websockify \
     python3 \
+    python3-websockets \
     libnss-wrapper \
     ca-certificates \
     procps \
@@ -213,6 +214,7 @@ COPY --chmod=755 control.py /usr/local/bin/paibot-computer-control
 LABEL paibot.control.aimedScroll="1"
 COPY --from=capture-builder /build/libpaibot-xcapture.so /usr/local/lib/libpaibot-xcapture.so
 COPY --chmod=755 paibot-browser /usr/local/bin/paibot-browser
+COPY --chmod=755 paibot-browser-egress /usr/local/bin/paibot-browser-egress
 COPY --chmod=755 paibot-focus-or-launch /usr/local/bin/paibot-focus-or-launch
 COPY --chmod=755 paibot-page-browser /usr/local/bin/paibot-page-browser
 COPY --chmod=644 page_secrets.py /usr/local/lib/paibot/page_secrets.py
@@ -237,6 +239,7 @@ COPY --chmod=644 paibot-local-bin.sh /etc/profile.d/paibot-local-bin.sh
 # Strip CR so shebangs work even if the build context came from a CRLF checkout.
 RUN ldconfig \
   && sed -i 's/\r$//' /usr/local/bin/paibot-computer /usr/local/lib/paibot-user-env.sh /usr/local/bin/paibot-computer-control /usr/local/bin/paibot-browser /usr/local/bin/paibot-focus-or-launch /usr/local/bin/paibot-page-browser \
+    /usr/local/bin/paibot-browser-egress \
     /usr/local/lib/paibot/page_secrets.py \
     /etc/paibot/fluxbox/init /etc/paibot/fluxbox/apps /etc/paibot/fluxbox/menu \
     /etc/profile.d/paibot-local-bin.sh /etc/xdg/mimeapps.list

@@ -31,7 +31,8 @@ it already has routines. To edit a routine, select it from the list.
 ![The editor for a new routine with name, instruction and trigger](assets/screenshots/en/routines-editor.webp)
 
 Under **Advanced** you can give a routine its own **Model** and **Thinking** level, for example a
-cheaper model for a simple daily check.
+cheaper model for a simple daily check, or turn on **Remember reported and skipped items** to track
+items over the past 30 days and avoid repeating them.
 
 ## Triggers
 

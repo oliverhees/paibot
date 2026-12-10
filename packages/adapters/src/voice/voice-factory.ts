@@ -1,6 +1,7 @@
 import type { VoiceProvider, VoiceUsage } from "@paibot/adapter-kit";
 import type { VoiceCatalogEntry } from "@paibot/contracts";
 import type { VoiceConnectionFields, VoiceProviderOptions } from "./voice-provider-descriptor.js";
+import { profileHostMatches } from "./voice-provider-descriptor.js";
 import type { VoiceProviderId } from "./voice-providers.js";
 import { knownVoiceProvider, voiceProviders } from "./voice-providers.js";
 
@@ -68,6 +69,10 @@ export function voiceDeploymentConnectionSupported(
 ): boolean {
   const definition = knownVoiceProvider(provider);
   if (!definition || (connection.sttApiKey !== undefined && !connection.sttBaseUrl)) return false;
+  // PaiBot: a profile only means something on a server the deployment points to.
+  if (connection.profile !== undefined && !definition.customEndpoints) return false;
+  // a profile trusts the server's own reply for billing, so it only fits its own host.
+  if (connection.profile !== undefined && !profileHostMatches(connection)) return false;
   if (definition.customEndpoints) {
     if (!connection.baseUrl) return false;
   } else if (
@@ -85,8 +90,9 @@ export function voiceDeploymentConnectionSupported(
 export function voiceTranscriptionUsageUnit(
   provider: string,
   model: string,
+  connection?: VoiceConnectionFields,
 ): VoiceUsage["unit"] | undefined {
-  return knownVoiceProvider(provider)?.transcriptionUsageUnit?.(model);
+  return knownVoiceProvider(provider)?.transcriptionUsageUnit?.(model, connection);
 }
 
 /** A custom speech recipient, read from the credential about to be used. */

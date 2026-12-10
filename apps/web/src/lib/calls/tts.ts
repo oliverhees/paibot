@@ -11,6 +11,8 @@ import {
 } from "@paibot/core";
 import { rpc, selectedSpaceId, withSpaceHeaders } from "../query/rpc.js";
 import { errorText, voiceAccountErrorText } from "../query/user-error.js";
+import { callLatency } from "./call-latency.js";
+import { speechRate } from "./speech-rate-preference.js";
 
 import { ensureVoiceConsent, invalidateVoiceConsent } from "./voice-consent.js";
 
@@ -109,8 +111,20 @@ export class Speaker {
   }
 
   private element(): HTMLAudioElement {
-    this.audio ??= new Audio();
+    if (!this.audio) {
+      this.audio = new Audio();
+      // A speed picked while a clip plays applies to that clip at once.
+      speechRate.subscribe(() => this.applySpeechRate());
+    }
     return this.audio;
+  }
+
+  private applySpeechRate() {
+    if (!this.audio) return;
+    const rate = speechRate.get();
+    // Loading a new source resets the rate to the default one, so set both.
+    this.audio.defaultPlaybackRate = rate;
+    this.audio.playbackRate = rate;
   }
 
   private teardownAudio() {
@@ -177,20 +191,25 @@ export class Speaker {
 
   private newFeed(opts: SpeakOptions): SpeechFeed {
     const spaceId = opts.spaceId ?? selectedSpaceId();
-    return createSpeechFeed<Blob>({
-      prepare: (text, signal) => withAbort(this.prepare(text, opts, signal, spaceId), signal),
-      render: (utterance, signal) => this.render(utterance, opts, signal, spaceId),
-      play: async (blob, utterance, signal) => {
-        this.set({
-          status: "speaking",
-          botId: opts.botId,
-          messageId: this.messageId,
-          caption: utterance,
-        });
-        const end = await this.play(blob, signal);
-        if (end === "failed" || end === "blocked") throw new PlaybackError(end === "blocked");
+    return createSpeechFeed<Blob>(
+      {
+        prepare: (text, signal) => withAbort(this.prepare(text, opts, signal, spaceId), signal),
+        render: (utterance, signal) => this.render(utterance, opts, signal, spaceId),
+        play: async (blob, utterance, signal) => {
+          this.set({
+            status: "speaking",
+            botId: opts.botId,
+            messageId: this.messageId,
+            caption: utterance,
+          });
+          if (opts.callId) callLatency.mark("playing");
+          const end = await this.play(blob, signal);
+          if (end === "failed" || end === "blocked") throw new PlaybackError(end === "blocked");
+        },
       },
-    });
+      // PaiBot: a call waits for the first sound, so its first clip is cut short.
+      { firstClause: Boolean(opts.callId) },
+    );
   }
 
   private async prepare(
@@ -208,6 +227,7 @@ export class Speaker {
     if (!body.ready) {
       throw new Error(voiceNotReadyText());
     }
+    if (opts.callId) callLatency.mark("prepared");
     return body.utterances ?? [];
   }
 
@@ -248,6 +268,7 @@ export class Speaker {
       const served = res.headers.get("x-voice-id");
       if (served && served !== opts.voiceId && !signal.aborted) this.served = served;
       const bytes = await readVoiceAudio(res, deadline.signal);
+      if (opts.callId) callLatency.mark("rendered");
       return new Blob([new Uint8Array(bytes)], {
         type: res.headers.get("content-type") ?? "audio/mpeg",
       });
@@ -263,6 +284,7 @@ export class Speaker {
       const url = URL.createObjectURL(blob);
       const audio = this.element();
       audio.src = url;
+      this.applySpeechRate();
       this.objectUrl = url;
       let settled = false;
       const done = (end: PlaybackEnd) => {

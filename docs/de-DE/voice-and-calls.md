@@ -19,6 +19,14 @@ Dein Server stellt vielleicht eine Standard-Sprachverbindung bereit. Um Deine ei
   vor, die OpenRouter auflistet, und jedes Modell hat eigene Stimmen. Ein Modell, das nur Roh-Audio liefert, wird in
   WAV umgewandelt und lässt sich deshalb trotzdem abspielen. Die Sprachausgabe wird über Dein OpenRouter-Konto
   abgerechnet; PaiBot erfasst diese Ausgaben nicht.
+- **Mistral** spricht und transkribiert mit den Voxtral-Modellen von Mistral. Ist Mistral unter **Modelle**
+  verbunden, lass den **API-Schlüssel** leer, um diese Verbindung zu nutzen. Eine Mistral-Verbindung mit Zero Data
+  Retention wird nicht ausgeliehen, weil Sprachanfragen das nicht durchsetzen können; trage dann einen eigenen
+  Schlüssel ein. Mistral listet seine Stimmen auf, und Du kannst auch eine Stimmen-ID eintippen. Ob eine Stimme
+  Deutsch spricht, hängt von der Stimme ab. Sprachausgabe und Transkription werden über Dein Mistral-Konto
+  abgerechnet; PaiBot erfasst diese Ausgaben nicht. Es gelten die Datenbedingungen von Mistral: Prüfe Verarbeitungsort
+  und Trainings-Einstellung in Deinem Mistral-Konto. Ob Mistral Diktat aus dem Browser annimmt, ist noch nicht
+  bestätigt.
 - **Cartesia** kann nur sprechen.
 - **Selbst gehostet** nutzt Deinen eigenen OpenAI-kompatiblen Sprachserver, zum Beispiel Kokoro oder Whisper. Gib
   seine **Server-URL** ein. Transkribiert ein anderer Server, trage ihn als **Transkriptionsserver-URL** ein, bei
@@ -32,6 +40,39 @@ Wähle dann eine **Stimme** und prüfe sie mit **Beispiel anhören**. Mit **Spra
 ![Einstellungen, Stimme, mit Anbieter und dem Feld für den API-Schlüssel](../assets/screenshots/de/voice-and-calls-provider.webp)
 
 Die Stimm-Einstellungen gelten für jeden [Space](./spaces.md). Ein Space kann sie in seinen Einstellungen anpassen.
+
+### Im Paket enthaltene Sprache
+
+<!-- PaiBot: eigener Abschnitt. -->
+<!-- nicht geprüft: Bild fehlt (voice-and-calls-hosted), braucht ein Deployment mit Sprach-Katalog -->
+
+Bietet Dein Server Sprache zu einem Guthaben-Paket an, kannst Du sprechen und zuhören, ohne einen eigenen Schlüssel.
+Sie steht zur Verfügung, solange Deine Organisation ein aktives Guthaben-Paket hat. Ohne Paket oder mit eigenem
+Schlüssel gilt **Einstellungen → Stimme** wie oben beschrieben; eine Stimme, die Du selbst verbindest, hat immer
+Vorrang vor der enthaltenen.
+
+- **Was Du siehst:** **Einstellungen → Stimme** zeigt **In Deinem Paket enthaltene Sprache** mit dem Anbieter-Namen, den
+  Dein Server dafür verwendet (standardmäßig **PaiBot Router**), und dem Namen der Stimme. Den Dienst dahinter sehen nur
+  die Personen, die den Server betreiben.
+- **Standardmäßig an:** Die enthaltene Sprache ist von Anfang an eingeschaltet. Du brauchst keinen eigenen
+  Schlüssel. Möchtest Du lieber einen eigenen Anbieter nutzen, öffne unter dem Hinweis **Eigenen Anbieter
+  verbinden (optional)** und verbinde ihn; diese Stimme hat dann Vorrang. Die Anbieter-Auswahl bleibt
+  eingeklappt, bis Du sie öffnest, damit die Seite nicht so aussieht, als fehle ein Schlüssel.
+- **Was sie kostet:** Sprechen, Zuhören und Anrufe gehen zulasten einer Sprach-Zulage von 20 % Deines monatlichen
+  Paketpreises je Abrechnungszeitraum. Ist sie aufgebraucht, ruht die enthaltene Sprache bis zum nächsten Zeitraum;
+  Dein eigener Schlüssel funktioniert weiter. Die Zulage gehört zu Deinem Paket: Sie verringert Dein Guthaben nicht.
+- **Wo Du den Verbrauch siehst:** **Einstellungen → Nutzung** zeigt **Sprache (im Paket enthalten)**: den
+  verbrauchten Betrag von dem Betrag, der in diesem Zeitraum gilt (zum Beispiel „0,01 € von 6,00 € genutzt“),
+  dazu die Sekunden erkannter Sprache und die Zeichen gesprochener Sprache. Der Abschnitt erscheint nur, wenn
+  Dein Konto die enthaltene Sprache hat. Er nennt keinen Anbieter und kein Modell.
+- **Deine Einwilligung:** Sobald die enthaltene Sprache zum ersten Mal Text oder Aufnahmen weitergeben würde, bittet
+  PaiBot Dich, die Datenweitergabe zu prüfen. Der Dialog nennt den Dienst, der die Daten erhält, sagt, an welchen
+  Anbieter er weiterleitet, wenn der Server das hinterlegt hat, und verlinkt dessen Datenschutzerklärung. Vorher wird
+  nichts gesendet.
+- **Grenzen:** Du wählst aus den Stimmen, die der Server anbietet. Einen eigenen Sprach-Server kannst Du nicht auf die
+  Adresse verbinden, die der Server für die enthaltene Sprache nutzt. Hinweis und eingeklappte Anbieter-Auswahl gibt es in
+  der Web-App und in den Sprach-Einstellungen auf dem Handy; den Verbrauch zeigt nur die Web-App (das Handy hat
+  keine Seite „Nutzung“). Der Hinweis auf dem Handy verweist deshalb auf Einstellungen → Nutzung in der Web-App.
 
 ## Sprechen statt tippen
 

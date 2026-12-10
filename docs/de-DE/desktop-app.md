@@ -12,6 +12,9 @@ alles auf deinem eigenen Computer ausführen.
 Lade sie aus den [GitHub-Releases](https://github.com/oliverhees/paibot/releases) herunter. Das
 Linux-AppImage braucht FUSE 2.
 
+Die Downloads für Mac und Windows sind nicht code-signiert. Dein Computer warnt dich deshalb beim ersten Öffnen.
+[Erster Start der Desktop-App](./desktop-first-start.md) zeigt, wie du sie trotzdem öffnest.
+
 ## Einen Server wählen
 
 Beim ersten Öffnen fragt die App, welchen Server sie nutzen soll:

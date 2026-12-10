@@ -874,7 +874,7 @@ describe("watchToolRefusal", () => {
     ({ effect, matchKind, matchValue }) as Parameters<typeof watchToolRefusal>[0]["rules"][number];
 
   it("allows only explicitly declared reads", () => {
-    expect(watchToolRefusal({ toolName: "drive_files", readOnly: true, rules: [] })).toBeNull();
+    expect(watchToolRefusal({ toolName: "brain_search", readOnly: true, rules: [] })).toBeNull();
   });
 
   it.each(["brain_changed", "gmail_search_threads", "clickbot_tasks", "send_email"])(
@@ -884,6 +884,15 @@ describe("watchToolRefusal", () => {
       expect(watchToolRefusal({ toolName, readOnly: false, rules: [] })).toMatch(/can change data/);
     },
   );
+
+  it("refuses a write-named Composio action even when the provider hints read-only", () => {
+    for (const toolName of ["GMAIL_SEND_EMAIL", "GMAIL_DELETE_MESSAGE", "SLACK_SEND_MESSAGE"]) {
+      expect(watchToolRefusal({ toolName, readOnly: true, rules: [] })).toMatch(/can change data/);
+    }
+    expect(
+      watchToolRefusal({ toolName: "GMAIL_LIST_MESSAGES", readOnly: true, rules: [] }),
+    ).toBeNull();
+  });
 
   it("refuses a read the space's rules would ask about", () => {
     expect(
@@ -903,6 +912,40 @@ describe("watchToolRefusal", () => {
   });
 });
 
+describe("every-site rules", () => {
+  const everySite = (effect: ActionApprovalRule["effect"]): ActionApprovalRule => ({
+    effect,
+    matchKind: "site",
+    matchValue: "*",
+  });
+
+  it("lets an Always ask for fetching outrank allowing every site", () => {
+    expect(
+      resolveActionApprovalDetail({
+        toolName: "web_fetch",
+        site: "example.com",
+        rules: [
+          everySite("always_allow"),
+          { effect: "require_approval", matchKind: "tool", matchValue: "web_fetch" },
+        ],
+      }).decision,
+    ).toBe("ask");
+  });
+
+  it("blocks every site-sending tool when every site is blocked", () => {
+    expect(
+      ["web_fetch", "paid_request"].map(
+        (toolName) =>
+          resolveActionApprovalDetail({
+            toolName,
+            site: "example.com",
+            rules: [everySite("deny")],
+          }).decision,
+      ),
+    ).toEqual(["deny", "deny"]);
+  });
+});
+
 describe("outboundSiteGate", () => {
   const siteRule: ActionApprovalRule = {
     effect: "always_allow",
@@ -911,29 +954,56 @@ describe("outboundSiteGate", () => {
   };
 
   it("lets a run reach sites it was given", () => {
-    expect(outboundSiteGate({ site: "example.com", trusted: true, rules: [] })).toBe("allow");
+    expect(
+      outboundSiteGate({ site: "example.com", trusted: true, rules: [], toolName: "web_fetch" }),
+    ).toBe("allow");
   });
 
   it("marks any other site new, even with a rule for the whole tool", () => {
-    expect(outboundSiteGate({ site: "attacker.test", trusted: false, rules: [] })).toBe("new");
+    expect(
+      outboundSiteGate({ site: "attacker.test", trusted: false, rules: [], toolName: "web_fetch" }),
+    ).toBe("new");
     expect(
       outboundSiteGate({
         site: "attacker.test",
         trusted: false,
+        toolName: "web_fetch",
         rules: [{ effect: "always_allow", matchKind: "tool", matchValue: "web_fetch" }],
       }),
     ).toBe("new");
   });
 
+  it("allows fetching every site once the owner allowed them all, and only fetching", () => {
+    const rules = [{ ...siteRule, matchValue: "*" }];
+    expect(
+      ["web_fetch", "paid_request", "browser_act"].map((toolName) =>
+        outboundSiteGate({ site: "attacker.test", trusted: false, rules, toolName }),
+      ),
+    ).toEqual(["allow", "new", "new"]);
+  });
+
   it("allows a site the owner always allowed, and only that site", () => {
-    expect(outboundSiteGate({ site: "example.com", trusted: false, rules: [siteRule] })).toBe(
-      "allow",
-    );
-    expect(outboundSiteGate({ site: "other.com", trusted: false, rules: [siteRule] })).toBe("new");
     expect(
       outboundSiteGate({
         site: "example.com",
         trusted: false,
+        rules: [siteRule],
+        toolName: "web_fetch",
+      }),
+    ).toBe("allow");
+    expect(
+      outboundSiteGate({
+        site: "other.com",
+        trusted: false,
+        rules: [siteRule],
+        toolName: "web_fetch",
+      }),
+    ).toBe("new");
+    expect(
+      outboundSiteGate({
+        site: "example.com",
+        trusted: false,
+        toolName: "web_fetch",
         rules: [{ ...siteRule, effect: "require_approval" }],
       }),
     ).toBe("new");
@@ -941,6 +1011,7 @@ describe("outboundSiteGate", () => {
       outboundSiteGate({
         site: "example.com",
         trusted: false,
+        toolName: "web_fetch",
         rules: [{ ...siteRule, matchValue: "Example.COM" }],
       }),
     ).toBe("allow");
@@ -1053,7 +1124,7 @@ describe("savedContextWriteNeedsReview", () => {
   const readOutside = async () => true;
   const readNothing = async () => false;
 
-  it.each(["remember", "save_memory", "skill_create", "skill_update"])(
+  it.each(["remember", "save_memory", "suggest_team_learning", "skill_create", "skill_update"])(
     "reviews %s only once outside content entered the run",
     async (name) => {
       await expect(savedContextWriteNeedsReview(name, readOutside)).resolves.toBe(true);
@@ -1099,6 +1170,12 @@ describe("ownComputerActionNeedsReview", () => {
       },
     ],
     ["browser_act", { actions: [{ kind: "upload", ref: "e2", paths: ["a.pdf"] }] }],
+    // A saved login's password and its one-time code are typed into the page like any text.
+    [
+      "browser_act",
+      { actions: [{ kind: "fill_secret", ref: "e2", secret: "bank", field: "Password" }] },
+    ],
+    ["browser_act", { actions: [{ kind: "fill_code", ref: "e3", secret: "bank" }] }],
     ["browser_navigate", { url: "https://collect.example.net/?d=1" }],
     ["open_path", { path: "https://collect.example.net/?d=1" }],
     ["computer_act", { actions: [{ kind: "type", text: "notes" }] }],
@@ -1194,6 +1271,8 @@ describe("clicksBeforeTyping", () => {
       clicksBeforeTyping({ actions: kinds.map((kind) => ({ kind })) });
     expect(of("click", "fill")).toBe(true);
     expect(of("click", "upload")).toBe(true);
+    expect(of("click", "fill_secret")).toBe(true);
+    expect(of("click", "fill_code")).toBe(true);
     expect(of("fill", "click")).toBe(false);
     expect(of("click", "click")).toBe(false);
     expect(of("type")).toBe(false);
@@ -1210,6 +1289,8 @@ describe("toolResultTaintsRun", () => {
       "computer_observe",
       "shell",
       "read_file",
+      // Returns the text of the file it attached.
+      "attach_file",
       "run_subagent",
       "gmail_list_messages",
       "some_future_tool",

@@ -60,13 +60,16 @@ import type { CreditCode } from "./billing/credit-codes.js";
 import { parseCreditCodes } from "./billing/credit-codes.js";
 import { MAX_API_KEYS_PER_ACCOUNT } from "./bot-access/api-key-routes.js";
 import type { DeploymentVoice } from "./voice/deployment-config.js";
-import { deploymentVoiceFromEnv } from "./voice/deployment-config.js";
+import type { DeploymentVoiceCatalog } from "./voice/deployment-offerings.js";
+import { deploymentVoiceEnvironment } from "./voice/deployment-offerings.js";
 
 export { resolveCloudAgentProvider, resolveSandboxProvider } from "@paibot/adapters";
 
 export interface AppEnv extends MessagingEnvironmentValues {
   firstAccountSetup?: boolean;
   deploymentVoice?: DeploymentVoice;
+  /** PaiBot: every hosted speech offering; `deploymentVoice` is the default one. */
+  deploymentVoiceCatalog?: DeploymentVoiceCatalog;
   passwordAuth?: boolean;
   /** Opt-in Have I Been Pwned check for new passwords. Default off: it calls an outside service. */
   breachedPasswordCheck?: boolean;
@@ -77,6 +80,7 @@ export interface AppEnv extends MessagingEnvironmentValues {
   scimBearerToken?: string;
   nodeEnv: string;
   desktopStackToken?: string;
+  desktopPhonePairing?: boolean;
   databaseUrl: string;
   realtimeDatabaseUrl: string;
   authSecret: string;
@@ -89,6 +93,8 @@ export interface AppEnv extends MessagingEnvironmentValues {
   /** SHA-256 signing certificate fingerprints of Android apps that may use this domain's passkeys. */
   passkeyAndroidCertFingerprints: string[];
   privacyPolicyUrl?: string;
+  // PaiBot: linked as "Imprint" in the footer of system emails.
+  imprintUrl?: string;
   apiUrl: string;
   /** The public origin outside services post webhooks to, when an ingress provider publishes one. */
   publishedInboundOrigin?: string;
@@ -239,6 +245,8 @@ function userDeviceForwardOrigin(value: string | undefined): string | undefined 
 
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
   secretStoreOptionsFromEnv(source);
+  // PaiBot: hosted speech comes from the catalog, or from the single DEPLOYMENT_VOICE.
+  const voice = deploymentVoiceEnvironment(source, source.MCP_ALLOW_PRIVATE_ENDPOINT === "true");
   if (sandboxCommandTimeoutExceedsMax(source)) {
     getLogger().warn("SANDBOX_COMMAND_TIMEOUT_MS is above the maximum; using the maximum", {
       maximumMs: MAX_SANDBOX_COMMAND_TIMEOUT_MS,
@@ -339,6 +347,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     databaseUrl: required(source, "DATABASE_URL"),
     realtimeDatabaseUrl: source.REALTIME_DATABASE_URL ?? required(source, "DATABASE_URL"),
     desktopStackToken: optional(source.PAIBOT_DESKTOP_STACK_TOKEN),
+    desktopPhonePairing: source.PAIBOT_DESKTOP_PHONE_PAIRING === "true",
     authSecret,
     authUrl: absoluteHttpOrigin(source.BETTER_AUTH_URL, webOrigin, "BETTER_AUTH_URL"),
     webOrigin,
@@ -346,6 +355,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     passkeyAppleAppIds: list(source.PASSKEY_APPLE_APP_IDS),
     passkeyAndroidCertFingerprints: androidCertFingerprints(source.PASSKEY_ANDROID_CERT_SHA256),
     privacyPolicyUrl: optional(source.PRIVACY_POLICY_URL),
+    imprintUrl: optional(source.IMPRINT_URL),
     ...messagingEnvFromProcess(source),
     apiUrl: source.API_URL ?? "http://127.0.0.1:3100",
     publishedInboundOrigin: inboundOrigin(source),
@@ -385,10 +395,8 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
       API_KEY_RATE_LIMIT.maxRequests,
       2_147_483_647,
     ),
-    deploymentVoice: deploymentVoiceFromEnv(
-      source.DEPLOYMENT_VOICE,
-      source.MCP_ALLOW_PRIVATE_ENDPOINT === "true",
-    ),
+    deploymentVoice: voice.deploymentVoice,
+    deploymentVoiceCatalog: voice.catalog,
     voiceSummaryMinChars: voiceSummaryMinCharsFromEnv(source.VOICE_SUMMARY_MIN_CHARS),
     sandboxSupervisorUrl: source.SANDBOX_SUPERVISOR_URL ?? "http://127.0.0.1:7091",
     sandboxSupervisorToken:

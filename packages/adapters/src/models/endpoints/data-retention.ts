@@ -1,6 +1,8 @@
 import type { Api, Model, SimpleStreamOptions } from "@earendil-works/pi-ai";
 import type { ModelConnectInput } from "@paibot/contracts";
 import { ClientError } from "@paibot/core";
+import { CORTECS_PROVIDER_ID } from "../../providers/model/cortecs/provider-id.js";
+import { withCortecsRouting } from "../../providers/model/cortecs/routing.js";
 import { modelProviderDefinition } from "../model-provider-registry.js";
 
 /** A request for zero data retention that the chosen provider or checker cannot enforce. */
@@ -49,6 +51,10 @@ export function withDataRetention<T extends Model<Api>>(
 ): T {
   if (config.zeroDataRetention !== true || !providerHasDataRetentionControl(model.provider)) {
     return model;
+  }
+  // PaiBot: Cortecs takes its own request field, not OpenRouter's `provider` object.
+  if (model.provider === CORTECS_PROVIDER_ID) {
+    return withCortecsRouting(model, { allow_zero_data_retention: true });
   }
   const compat = (model.compat ?? {}) as { openRouterRouting?: RetentionRouting };
   return {

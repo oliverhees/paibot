@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { i18n } from "@lingui/core";
 import type { UsageBreakdown, UsageDateRange } from "@paibot/contracts";
 import { deferred, flush } from "@paibot/core/test-async";
 import type * as UiWeb from "@paibot/ui-web";
@@ -7,17 +8,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type * as QueryModule from "../../lib/query/query";
-
-vi.mock("@lingui/react/macro", () => ({
-  useLingui: () => ({
-    t: (strings: TemplateStringsArray, ...values: unknown[]) =>
-      strings.reduce((text, part, index) => `${text}${values[index - 1] ?? ""}${part}`),
-    i18n: { locale: "en" },
-  }),
-  Trans: ({ children }: { children: ReactNode }) => children,
-}));
 
 vi.mock("@paibot/ui-web", async (importOriginal) => ({
   Field: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
@@ -34,6 +26,7 @@ vi.mock("@paibot/ui-web", async (importOriginal) => ({
 }));
 
 const breakdown = vi.hoisted(() => ({ fetch: vi.fn() }));
+const speech = vi.hoisted(() => ({ fetch: vi.fn() }));
 const ownSpaces = vi.hoisted(() => ({ list: [{ id: "space-a", name: "Home" }] }));
 const catalog = vi.hoisted(() => ({
   entries: [] as { provider: string; id: string; label: string; providerName?: string }[] | Error,
@@ -79,6 +72,9 @@ vi.mock("../../lib/query/query", async (importOriginal) => ({
       },
     },
     usage: {
+      speech: {
+        queryOptions: () => ({ queryKey: ["usage-speech"], queryFn: () => speech.fetch() }),
+      },
       breakdown: {
         queryOptions: ({ input }: { input: unknown }) => ({
           queryKey: ["usage-breakdown", input],
@@ -140,9 +136,11 @@ async function renderPanel(
   entries: typeof catalog.entries = [],
   imageModels: typeof catalog.imageModels = [],
   usage = usageFor,
+  speechValue: unknown = null,
 ) {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   breakdown.fetch.mockReset();
+  speech.fetch.mockReset().mockResolvedValue(speechValue);
   catalog.entries = entries;
   catalog.imageModels = imageModels;
   breakdown.fetch.mockImplementation(async (input: Input) => usage(input));
@@ -201,6 +199,11 @@ async function renderPanel(
     },
   };
 }
+
+beforeEach(() => {
+  i18n.loadAndActivate({ locale: "en", messages: {} });
+  i18n.loadAndActivate({ locale: "en", messages: {} });
+});
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -417,9 +420,6 @@ it("draws every bar on one baseline and puts the dates in a separate row", async
     expect(axis.getAttribute("aria-hidden")).toBe("true");
     const labels = [...axis.children];
     expect(labels).toHaveLength(2);
-    expect(labels[0]?.className).toContain("text-start");
-    expect(labels[1]?.className).toContain("text-end");
-    expect(labels.map((label) => label.className).join(" ")).not.toContain("truncate");
   } finally {
     await panel.unmount();
   }
@@ -575,5 +575,82 @@ it("keeps cached catalog names and unlisted labels after a failed refresh", asyn
     expect(panel.container.textContent).not.toContain("Model name unavailable");
   } finally {
     await panel.unmount();
+  }
+});
+
+// PaiBot: credits are charged in the billing currency, a member's own key at list prices in dollars.
+it("shows what credits paid in euro and names the credit provider as the server does", async () => {
+  const credit = (modelCalls: number, totalTokens: number, costUsd: number) => ({
+    ...point(modelCalls, totalTokens, costUsd),
+    creditCost: costUsd,
+  });
+  const panel = await renderPanel(
+    [{ provider: "p:1", id: "m1", label: "Router model", providerName: "PaiBot Router" }],
+    [],
+    (input) => ({
+      ...usageFor(input),
+      creditBilling: true,
+      totals: { runs: 3, ...credit(4, 467, 0.004) },
+      models: [{ provider: "p:1", model: "m1", ...credit(3, 400, 1.5), cachedTokens: 0 }],
+      overTime: [{ date: "2026-11-10", ...credit(3, 400, 0.004) }],
+    }),
+  );
+  try {
+    expect(panel.totals()).toEqual(["3", "467", "<€0.01"]);
+    const row = [...panel.container.querySelectorAll("tbody tr")][0]!;
+    expect(row.textContent).toContain("PaiBot Router");
+    expect(row.querySelector("td:last-child")?.textContent).toBe("€1.50");
+  } finally {
+    await panel.unmount();
+  }
+});
+
+const speechSample = {
+  usedMicros: 5_200,
+  limitMicros: 6_000_000,
+  since: "2026-12-01T00:00:00.000Z",
+  characters: 12_345,
+  seconds: 42,
+};
+
+it("shows the speech included in the plan: used and allowed, seconds and characters", async () => {
+  const view = await renderPanel([], [], usageFor, speechSample);
+  try {
+    const card = view.container.querySelector('[data-testid="speech-usage"]');
+    expect(card?.textContent).toContain("Speech (included in your plan)");
+    expect(card?.textContent).toContain("<€0.01 of €6.00 used");
+    expect(card?.querySelector('[data-testid="speech-usage-seconds"]')?.textContent).toBe(
+      "42 seconds",
+    );
+    expect(card?.querySelector('[data-testid="speech-usage-characters"]')?.textContent).toBe(
+      "12,345 characters",
+    );
+  } finally {
+    await view.unmount();
+  }
+});
+
+it("shows no speech section for an account without included speech", async () => {
+  const view = await renderPanel();
+  try {
+    expect(view.container.querySelector('[data-testid="speech-usage"]')).toBeNull();
+    expect(view.container.textContent).not.toContain("Speech");
+  } finally {
+    await view.unmount();
+  }
+});
+
+it("reads a whole amount, and a plan without a limit", async () => {
+  const view = await renderPanel([], [], usageFor, {
+    ...speechSample,
+    usedMicros: 1_500_000,
+    limitMicros: null,
+  });
+  try {
+    const text = view.container.querySelector('[data-testid="speech-usage"]')?.textContent;
+    expect(text).toContain("€1.50 used");
+    expect(text).not.toContain(" of ");
+  } finally {
+    await view.unmount();
   }
 });

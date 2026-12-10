@@ -33,6 +33,11 @@ Braucht ein Bot ein Ja, postet er im Chat eine Karte, die genau zeigt, was er tu
 
 ![Eine Freigabe-Karte im Chat eines Bots, um das Modell eines anderen Bots zu ändern](../assets/screenshots/de/approvals-card.webp)
 
+<!-- PaiBot: Warnung zu „Jede Website erlauben“ (web_fetch), wegen des Risikos durch eingeschleusten Inhalt. -->
+
+> [!WARNING]
+> **Jede Website erlauben** (im Menü **Weitere Freigabeoptionen** der Karte) erlaubt dem Bot, jede Webadresse ohne Nachfrage zu öffnen, überall wo die Regel gilt (standardmäßig in deinem ganzen Konto). Text aus einer Webseite, einer E-Mail oder einer Datei kann versuchen, den Bot zu lenken, und der Bot kann dann deine Daten in einer Webadresse nach außen schicken. Mit dieser Regel siehst du dafür keine Karte mehr. Erlaube lieber nur einzelne Seiten mit **Immer erlauben**. So nimmst du die Freigabe zurück: Öffne **Einstellungen → Freigaben**, suche den Eintrag **Jede Website** und wähle **Entfernen** (oder stelle ihn auf **Blockieren**).
+
 Karten blockieren den Chat nie. Sprich weiter mit dem Bot und beantworte die Karte, wann du so weit bist. Du bekommst eine Benachrichtigung, wenn ein Bot auf dich wartet, sofern Benachrichtigungen in den Einstellungen des Bots eingeschaltet sind.
 
 Eine Freigabekarte aus einem Lauf, dem niemand zuschaut, etwa eine Routine, ein Webhook oder die Nachricht eines anderen Bots, läuft standardmäßig nach 30 Minuten ab. Der Bot führt die Aktion nicht aus und sagt das in seiner Antwort. `UNATTENDED_APPROVAL_EXPIRE_AFTER_MS` ändert dieses Zeitfenster für die gesamte Installation (siehe [Konfiguration](./self-host-configuration.md)). Eine Karte aus einem Chat, in dem jemand ist, bleibt offen, bis sie beantwortet wird.

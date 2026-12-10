@@ -1,6 +1,11 @@
 export const KO_MESSAGES: Record<string, string> = {
   "Hi {name},": "{name}님, 안녕하세요.",
   "Hi there,": "안녕하세요.",
+  // PaiBot: footer line and legal links of the shared email layout.
+  Imprint: "사업자 정보",
+  "Privacy policy": "개인정보처리방침",
+  "You are receiving this email because it relates to your PaiBot account.":
+    "이 이메일은 회원님의 PaiBot 계정과 관련되어 발송되었습니다.",
   "Verify your PaiBot email": "PaiBot 이메일을 인증하세요",
   "Verify email": "이메일 인증",
   "Then return to PaiBot to sign in.": "그런 다음 PaiBot로 돌아가 로그인하세요.",

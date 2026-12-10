@@ -208,3 +208,55 @@ describe("createSpeechFeed", () => {
     await expect(playback.push("Two.")).rejects.toThrow("cannot play");
   });
 });
+
+describe("a short first clip", () => {
+  const LONG = "Das habe ich gefunden, und es ist heute noch gültig für dich.";
+
+  it("renders and plays the first clause of the first utterance alone, then the rest", async () => {
+    const fake = fakeVoice();
+    const feed = createSpeechFeed(fake.voice, { firstClause: true });
+    void feed.push("reply");
+    fake.prepared.get("reply")?.resolve([LONG, "Noch ein zweiter Satz."]);
+    await flush();
+    expect([...fake.rendered.keys()]).toEqual([
+      "Das habe ich gefunden,",
+      "und es ist heute noch gültig für dich.",
+    ]);
+    fake.renderAll();
+    await flush();
+    fake.finishPlaying();
+    await flush();
+    fake.renderAll();
+    await flush();
+    expect(fake.played()).toEqual([
+      "Das habe ich gefunden,",
+      "und es ist heute noch gültig für dich.",
+    ]);
+  });
+
+  it("splits only the first utterance of the feed", async () => {
+    const fake = fakeVoice();
+    const feed = createSpeechFeed(fake.voice, { firstClause: true });
+    void feed.push("one");
+    fake.prepared.get("one")?.resolve(["Klar, mache ich."]);
+    void feed.push("two");
+    fake.prepared.get("two")?.resolve([LONG]);
+    await flush();
+    fake.renderAll();
+    await flush();
+    fake.finishPlaying();
+    await flush();
+    fake.renderAll();
+    await flush();
+    expect([...fake.rendered.keys()]).toEqual(["Klar, mache ich.", LONG]);
+  });
+
+  it("keeps whole utterances when it is not asked for", async () => {
+    const fake = fakeVoice();
+    const feed = createSpeechFeed(fake.voice);
+    void feed.push("reply");
+    fake.prepared.get("reply")?.resolve([LONG]);
+    await flush();
+    expect([...fake.rendered.keys()]).toEqual([LONG]);
+  });
+});

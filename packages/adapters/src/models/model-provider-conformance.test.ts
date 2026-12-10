@@ -1,7 +1,7 @@
-import { builtinModels } from "@earendil-works/pi-ai/providers/all";
 import { ConnectionSetupError } from "@paibot/contracts";
 import { describe, expect, it } from "vitest";
 import { ANTIGRAVITY_CLI_PROVIDER_ID } from "../providers/agent-cli/antigravity/provider-id.js";
+import { KIMI_CODE_CLI_PROVIDER_ID } from "../providers/agent-cli/kimi-code/provider-id.js";
 import { OPENCODE_CLI_PROVIDER_ID } from "../providers/agent-cli/opencode/provider-id.js";
 import { CLAUDE_CODE_PROVIDER_ID } from "../providers/cli-model/claude-code/provider-id.js";
 import { LOCAL_PROVIDER_ID } from "../runtime/pi/models/pi-local-provider-id.js";
@@ -12,6 +12,7 @@ import {
   verifyCatalogProviderApiKey,
 } from "../runtime/pi/models/pi-models.js";
 import { loadProviderOAuth } from "../runtime/pi/models/pi-oauth.js";
+import { paibotModels } from "../runtime/pi/models/pi-registry.js";
 import { resolveDeploymentModel } from "./deployment-model.js";
 import type { ModelProviderDefinition } from "./model-provider-registry.js";
 import { modelProviders } from "./model-provider-registry.js";
@@ -26,6 +27,7 @@ const outsideCatalog: readonly string[] = [
   CLAUDE_CODE_PROVIDER_ID,
   OPENCODE_CLI_PROVIDER_ID,
   ANTIGRAVITY_CLI_PROVIDER_ID,
+  KIMI_CODE_CLI_PROVIDER_ID,
   LOCAL_PROVIDER_ID,
 ];
 
@@ -33,6 +35,8 @@ const outsideCatalog: readonly string[] = [
 const rejections = {
   openrouter: () => new Response("{}", { status: 401 }),
   deepseek: () => new Response("{}", { status: 403 }),
+  // An inference key answers 403 and a management key 200 (refused too); a missing or bad key answers 401.
+  cortecs: () => new Response("{}", { status: 401 }),
   google: () =>
     new Response(JSON.stringify({ error: { details: [{ reason: "API_KEY_INVALID" }] } }), {
       status: 400,
@@ -48,7 +52,8 @@ function catalogIds(provider: string) {
 
 /** Hosts the bundled model registry sends this provider's requests to, read apart from PaiBot's own entry. */
 function catalogHosts(provider: string) {
-  const models = builtinModels()
+  // PaiBot: includes the providers PaiBot adds itself (Cortecs), not only pi-ai's.
+  const models = paibotModels()
     .getProviders()
     .find((entry) => entry.id === provider)
     ?.getModels();
@@ -141,7 +146,9 @@ describe.each(entries)("%s model provider", (id, definition) => {
     });
 
     it("accepts a key the provider answers for, and one it cannot reach", async () => {
-      await expect(verify(async () => new Response("{}")).result).resolves.toBeUndefined();
+      // PaiBot: Cortecs answers a valid inference key 403 (no management right); 200 is a management key.
+      const valid = () => new Response("{}", { status: id === "cortecs" ? 403 : 200 });
+      await expect(verify(async () => valid()).result).resolves.toBeUndefined();
       await expect(
         verify(async () => new Response("{}", { status: 500 })).result,
       ).resolves.toBeUndefined();

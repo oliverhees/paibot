@@ -55,6 +55,10 @@ vi.mock("@earendil-works/pi-ai/providers/all", () => ({
 vi.mock("../models/pi-local-provider.js", () => ({
   registerLocalProvider: (models: unknown) => models,
 }));
+// PaiBot: the fake registry above has no setProvider, so Cortecs is not added to it.
+vi.mock("../../../providers/model/cortecs/provider.js", () => ({
+  registerCortecsProvider: (models: unknown) => models,
+}));
 
 vi.mock("../models/pi-openai-compatible-provider.js", () => ({
   OPENAI_COMPATIBLE_PROVIDER_ID: "openai-compatible",
@@ -62,6 +66,7 @@ vi.mock("../models/pi-openai-compatible-provider.js", () => ({
   registerOpenAiCompatibleRuntime: (models: unknown) => models,
 }));
 
+import { internalAgentToolResult } from "../../../approvals/approval-effect.js";
 import { COMPUTER_SCREEN_UNAVAILABLE } from "../../../computers/screens/computer-screens.js";
 import { PiAgentRuntime } from "../pi-runtime.js";
 
@@ -89,14 +94,15 @@ describe("Pi computer tool dispatch", () => {
         history: [],
         tools: [computerObserve],
         model: { provider: "test", id: "computer-test-model" },
-        executeTool: async () => ({
-          kind: "agent_tool_result",
-          content: [
-            { type: "text", text: "computer observed" },
-            { type: "image", data: "iVBORw0KGgo=", mimeType: "image/png" },
-          ],
-          details: { frameId: "frame-1" },
-        }),
+        executeTool: async () =>
+          internalAgentToolResult({
+            kind: "agent_tool_result",
+            content: [
+              { type: "text", text: "computer observed" },
+              { type: "image", data: "iVBORw0KGgo=", mimeType: "image/png" },
+            ],
+            details: { frameId: "frame-1" },
+          }),
       },
       {
         operationId: "computer-test",

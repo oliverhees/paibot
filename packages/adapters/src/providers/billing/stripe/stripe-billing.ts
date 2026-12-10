@@ -24,13 +24,13 @@ import {
   BYOK_TIERS,
   ByokTierSchema,
   HeldCreditAmountSchema,
-  ModelCreditAmountSchema,
+  ModelCreditRequestAmountSchema,
 } from "@paibot/contracts";
 import { readBoundedJsonResponse } from "@paibot/core";
 import { z } from "zod";
 import { stripeInvoiceRefund } from "./stripe-invoice-refund.js";
 
-export const STRIPE_API_VERSION = "2026-09-30.endive";
+const STRIPE_API_VERSION = "2026-09-30.endive";
 const WEBHOOK_TOLERANCE_SECONDS = 300;
 const MAX_RETRIES = 2;
 const MAX_RETRY_DELAY_MS = 5_000;
@@ -227,7 +227,7 @@ export class StripeBillingProvider implements BillingProvider {
   }
 
   async createCreditCheckout(input: BillingCreditCheckoutRequest) {
-    if (!ModelCreditAmountSchema.safeParse(input.amountCents).success)
+    if (!ModelCreditRequestAmountSchema.safeParse(input.amountCents).success)
       throw new Error("Invalid credit amount");
     if (input.monthly) {
       await this.expireOpenCheckouts(input.customerId);
@@ -239,7 +239,14 @@ export class StripeBillingProvider implements BillingProvider {
       )
         throw new BillingCheckoutCompletedError();
     }
-    const metadata = { paibot_credit_cents: String(input.amountCents) };
+    // PaiBot: a monthly plan may bill part of its price as a plan fee, on its own line.
+    const fee = input.monthly ? (input.planFeeCents ?? 0) : 0;
+    if (!Number.isSafeInteger(fee) || fee < 0 || fee >= input.amountCents)
+      throw new Error("Invalid plan fee");
+    const metadata = {
+      paibot_credit_cents: String(input.amountCents),
+      ...(fee ? { [PLAN_FEE_METADATA]: String(fee) } : {}),
+    };
     const session = checkoutSessionSchema.parse(
       await this.request("POST", "/v1/checkout/sessions", {
         customer: input.customerId,
@@ -248,17 +255,16 @@ export class StripeBillingProvider implements BillingProvider {
         // Credits are spent like cash; a bank-confirmed buyer moves fraud losses to the bank.
         payment_method_options: { card: { request_three_d_secure: "any" } },
         adaptive_pricing: { enabled: false },
-        line_items: [
-          input.monthly
-            ? {
+        line_items: input.monthly
+          ? [
+              {
                 quantity: 1,
-                price: await this.recurringPrice(
-                  `paibot_monthly_credits_${input.amountCents}`,
-                  input.amountCents,
-                  "PaiBot monthly model credits",
-                ),
-              }
-            : {
+                price: await this.monthlyCreditPrice(input.amountCents - fee),
+              },
+              ...(fee ? [{ quantity: 1, price: await this.planFeePrice(fee) }] : []),
+            ]
+          : [
+              {
                 quantity: 1,
                 price_data: {
                   currency: BILLING_CURRENCY,
@@ -266,7 +272,7 @@ export class StripeBillingProvider implements BillingProvider {
                   product_data: { name: "PaiBot model credits" },
                 },
               },
-        ],
+            ],
         metadata,
         ...(input.monthly
           ? { subscription_data: { metadata, billing_mode: { type: "classic" } } }
@@ -279,27 +285,26 @@ export class StripeBillingProvider implements BillingProvider {
   }
 
   async setMonthlyCredits(customerId: string, amountCents: number) {
-    if (!ModelCreditAmountSchema.safeParse(amountCents).success)
+    if (!ModelCreditRequestAmountSchema.safeParse(amountCents).success)
       throw new Error("Invalid credit amount");
     const subscription = (await this.listSubscriptions(customerId)).find(
       (s) =>
         creditAmount(s.metadata?.paibot_credit_cents) &&
         holdsBillingSubscription(mapStripeSubscriptionStatus(s.status)),
     );
-    const item = subscription?.items.data[0];
+    const item = subscription && creditItem(subscription);
     const previousAmount = creditAmount(subscription?.metadata?.paibot_credit_cents);
     if (!subscription || !item || !previousAmount) throw new BillingNoMonthlyCreditsError();
     if (amountCents === previousAmount) return;
+    // PaiBot: the plan fee stays as bought; only the credit line changes.
+    const fee = planFee(subscription.metadata);
+    if (amountCents <= fee) throw new Error("Invalid credit amount");
     const upgrading = amountCents > previousAmount;
     await this.request("POST", `/v1/subscriptions/${encodeURIComponent(subscription.id)}`, {
       items: [
         {
           id: item.id,
-          price: await this.recurringPrice(
-            `paibot_monthly_credits_${amountCents}`,
-            amountCents,
-            "PaiBot monthly model credits",
-          ),
+          price: await this.monthlyCreditPrice(amountCents - fee),
           quantity: 1,
         },
       ],
@@ -387,7 +392,7 @@ export class StripeBillingProvider implements BillingProvider {
       // An empty date clears a cancellation that was scheduled as a date.
       ...(resume &&
         (subscription.cancel_at_period_end ? { cancel_at_period_end: false } : { cancel_at: "" })),
-    });
+    }).catch(rethrowUncharged);
     return true;
   }
 
@@ -424,6 +429,24 @@ export class StripeBillingProvider implements BillingProvider {
         await this.rethrowUnlessEnded(error, customerId, subscription.id);
       }
     }
+  }
+
+  /** The monthly price that grants `creditCents` of credit each period. */
+  private monthlyCreditPrice(creditCents: number) {
+    return this.recurringPrice(
+      `paibot_monthly_credits_${creditCents}`,
+      creditCents,
+      "PaiBot monthly model credits",
+    );
+  }
+
+  /** PaiBot: the monthly plan fee a credit plan bills beside its credit. */
+  private planFeePrice(feeCents: number) {
+    return this.recurringPrice(
+      `${PLAN_FEE_PRICE_KEY_PREFIX}${feeCents}`,
+      feeCents,
+      "PaiBot plan fee",
+    );
   }
 
   private async recurringPrice(
@@ -635,6 +658,12 @@ export class StripeBillingProvider implements BillingProvider {
       const expiresAt = fromSeconds(
         Math.max(...periods.map((line) => line.period.end)),
       )!.toISOString();
+      // PaiBot: a period invoice bills the plan fee in full, and it is no credit. A change of
+      // amount bills only the credit line, because the fee stays as bought.
+      const fee =
+        invoice.billing_reason === "subscription_update"
+          ? 0
+          : planFee(invoice.parent?.subscription_details?.metadata);
       const creditAmountCents = Math.max(
         0,
         periods.reduce(
@@ -643,7 +672,7 @@ export class StripeBillingProvider implements BillingProvider {
             line.amount -
             (line.discount_amounts ?? []).reduce((discount, item) => discount + item.amount, 0),
           0,
-        ),
+        ) - fee,
       );
       // Credits cover the subscription lines, excluding tax and other items. Refunds and
       // disputes reduce that paid portion proportionally because charges do not identify a line.
@@ -1062,8 +1091,9 @@ function toSnapshot(
   subscription: StripeSubscription,
   status: BillingSubscriptionStatus,
 ): BillingSubscriptionSnapshot {
-  const item = subscription.items.data[0];
+  const item = creditItem(subscription);
   if (!item) throw new Error("Stripe subscription has no items");
+  const fee = planFee(subscription.metadata);
   const method = subscription.default_payment_method;
   const fingerprint = typeof method === "object" ? method?.card?.fingerprint : undefined;
   const reason = cancellationReason(subscription.cancellation_details?.feedback);
@@ -1076,6 +1106,9 @@ function toSnapshot(
       : null;
   return {
     creditAmountCents: creditAmount(subscription.metadata?.paibot_credit_cents),
+    ...(fee && creditAmount(subscription.metadata?.paibot_credit_cents)
+      ? { creditPlanFeeCents: fee }
+      : {}),
     subscriptionId: subscription.id,
     subscriptionItemId: item.id,
     priceId: item.price.id,
@@ -1252,6 +1285,22 @@ export function byokTierOf(lookupKey: string | null | undefined): ByokTier {
     : undefined;
   const parsed = ByokTierSchema.safeParse(named);
   return parsed.success ? parsed.data : "standard";
+}
+
+/** PaiBot: what a monthly credit plan bills as its plan fee, from its metadata; 0 without one. */
+const PLAN_FEE_METADATA = "paibot_plan_fee_cents";
+const PLAN_FEE_PRICE_KEY_PREFIX = "paibot_monthly_plan_fee_";
+
+function planFee(metadata: Record<string, string> | null | undefined): number {
+  const fee = Number(metadata?.[PLAN_FEE_METADATA]);
+  return Number.isSafeInteger(fee) && fee > 0 ? fee : 0;
+}
+
+/** The subscription's line that is not the plan fee: the credit, or the plan itself. */
+function creditItem(subscription: StripeSubscription) {
+  return subscription.items.data.find(
+    (item) => !item.price.lookup_key?.startsWith(PLAN_FEE_PRICE_KEY_PREFIX),
+  );
 }
 
 function isByokPlan(subscription: StripeSubscription) {

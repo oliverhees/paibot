@@ -14,6 +14,8 @@ export interface VoiceConnectionFields {
   sttApiKey?: string;
   ttsModel?: string;
   sttModel?: string;
+  /** PaiBot: a documented server profile, set by the deployment only. */
+  profile?: "cortecs";
 }
 
 /** One voice provider: everything the factory, the catalog Settings reads, and tests read about it. */
@@ -35,6 +37,32 @@ export interface VoiceProviderDefinition {
   /** An explicit endpoint used by this credential instead of the provider's default. */
   endpoint?(credential: string, operation: "synthesize" | "transcribe"): string | undefined;
   /** The unit this transcription model reliably reports and a deployment policy can price. */
-  transcriptionUsageUnit?(model: string): VoiceUsage["unit"] | undefined;
+  transcriptionUsageUnit?(
+    model: string,
+    connection?: VoiceConnectionFields,
+  ): VoiceUsage["unit"] | undefined;
   create(options: VoiceProviderOptions): VoiceProvider;
+}
+
+/** Origin a profile belongs to; any other server must not be believed on its reported usage. */
+const PROFILE_ORIGINS: Record<string, string> = { cortecs: "https://api.cortecs.ai" };
+
+/** PaiBot: true when every server the connection names is the profile's own origin. */
+export function profileHostMatches(connection: {
+  profile?: string;
+  baseUrl?: string;
+  sttBaseUrl?: string;
+}): boolean {
+  const origin = connection.profile === undefined ? undefined : PROFILE_ORIGINS[connection.profile];
+  if (origin === undefined) return connection.profile === undefined;
+  return [connection.baseUrl, connection.sttBaseUrl].every((value) => {
+    if (value === undefined) return true;
+    try {
+      const url = new URL(value);
+      // `user:pw@` in front of the host is never part of the trusted origin.
+      return url.origin === origin && url.username === "" && url.password === "";
+    } catch {
+      return false;
+    }
+  });
 }

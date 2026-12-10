@@ -4,7 +4,10 @@ import { toTeamChatInbound } from "@paibot/adapters";
 import { SpaceDeletionInProgressError } from "@paibot/db";
 import { getLogger } from "@paibot/logging";
 import type { MessagingInboundDeps } from "./messaging-inbound.js";
-import { teamChatSenderCanWakeMessageRoutines, wakeMessageRoutines } from "./messaging-inbound.js";
+import {
+  teamChatSenderCanWakeMessageRoutines,
+  wakeMessageRoutines,
+} from "./messaging-routine-wakes.js";
 import type { TeamChatBridge } from "./team-chat-bridge.js";
 
 /**

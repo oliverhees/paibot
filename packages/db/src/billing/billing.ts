@@ -39,21 +39,28 @@ export function byokFreeUntil(credits: { byokFreeUntil: Date | null }, now = new
 export type FreeByokTiers = {
   mode: string | null;
   freeByokTiers: readonly { tier: string; expiresAt: Date }[];
+  /** PaiBot: the free period of the plan, which a grant without a tier extends. */
+  byokFreeUntil?: Date | null;
 };
 
 export const FREE_BYOK_ACCOUNT_SELECT = {
   mode: true,
+  byokFreeUntil: true,
   freeByokTiers: { select: { tier: true, expiresAt: true } },
 } as const;
 
-/** The highest unexpired named grant applies in own-key mode without an ongoing subscription. */
+/**
+ * The highest unexpired named grant applies in own-key mode without an ongoing subscription.
+ * PaiBot: a top-up switches models to credits but keeps the granted plan, so a grant also applies
+ * in credits mode, and there a free period without a named tier is Standard.
+ */
 export function activeFreeByokTier(
   account: FreeByokTiers | null | undefined,
   subscriptionStatus: string | null,
   now = new Date(),
 ) {
   if (
-    account?.mode !== "byok" ||
+    (account?.mode !== "byok" && account?.mode !== "credits") ||
     hasBillingAccess(subscriptionStatus) ||
     needsBillingPortal(subscriptionStatus)
   )
@@ -64,6 +71,8 @@ export function activeFreeByokTier(
     );
     if (grant) return { tier, expiresAt: grant.expiresAt };
   }
+  if (account.mode === "credits" && account.byokFreeUntil && account.byokFreeUntil > now)
+    return { tier: "standard" as const, expiresAt: account.byokFreeUntil };
   return null;
 }
 
@@ -310,6 +319,7 @@ export async function replaceBillingCustomer(
     data: {
       customerId: input.customerId,
       creditAmountCents: null,
+      creditPlanFeeCents: null,
       byokPriceCents: null,
       byokInterval: null,
       byokTier: null,
@@ -374,6 +384,7 @@ export async function syncBillingSnapshot(
     where: { customerId, OR: [{ syncedAt: null }, { syncedAt: { lt: startedAt } }] },
     data: {
       creditAmountCents: snapshot?.creditAmountCents ?? null,
+      creditPlanFeeCents: snapshot?.creditPlanFeeCents ?? null,
       byokPriceCents: snapshot?.byokPriceCents ?? null,
       byokInterval: snapshot?.byokInterval ?? null,
       byokTier: snapshot?.byokTier ?? null,

@@ -130,7 +130,8 @@ describe("the catalog", () => {
     const control = new Set(
       entries.filter((entry) => entry.dataRetentionControl).map((entry) => entry.provider),
     );
-    expect([...control]).toEqual(["openrouter"]);
+    // PaiBot: Cortecs has the control too, as its own request field.
+    expect([...control]).toEqual(["openrouter", "cortecs"]);
     expect(providerHasDataRetentionControl("openrouter")).toBe(true);
     expect(providerHasDataRetentionControl("anthropic")).toBe(false);
     expect(providerHasDataRetentionControl("not-a-provider")).toBe(false);

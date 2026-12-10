@@ -10,11 +10,7 @@ import type {
   RealtimeFanout,
   SandboxProvider,
 } from "@paibot/adapter-kit";
-import {
-  BillingCheckoutCompletedError,
-  BillingCustomerNotFoundError,
-  BillingPaymentNotCompletedError,
-} from "@paibot/adapter-kit";
+import { BillingCheckoutCompletedError, BillingCustomerNotFoundError } from "@paibot/adapter-kit";
 import {
   holdsBillingSubscription,
   mediaBalance,
@@ -88,6 +84,12 @@ import { withCheckoutLease } from "./checkout-lease.js";
 import type { ComputerSizes } from "./computer-usage.js";
 import { createComputerSizes, readComputerUsage } from "./computer-usage.js";
 import type { CreditCode } from "./credit-codes.js";
+import {
+  assertPlanForCredits,
+  creditPlanStatus,
+  modelCreditPlanFeeCents,
+  modelCreditsRequirePlan,
+} from "./credits-plan.js";
 import { changeMonthlyCreditAmount } from "./monthly-credits.js";
 import { createPartnerSales } from "./partner-sales.js";
 import { schedulePlanStartEmails } from "./plan-start-emails.js";
@@ -108,6 +110,10 @@ export interface BillingService extends ComputerSizes {
   readonly modelCreditsEnabled: boolean;
   readonly referralsEnabled: boolean;
   status(actor: Actor): Promise<BillingStatus>;
+  /** Lightweight credit-access check for `me` / `bootstrap`, avoiding full billing status queries. */
+  modelFundingAccess?(
+    actor: Actor,
+  ): Promise<{ creditsAvailable: boolean; creditPurchasesEnabled: boolean }>;
   computerUsage(actor: Actor): ReturnType<typeof readComputerUsage>;
   selectFunding(
     actor: Actor,
@@ -174,6 +180,12 @@ export function createBillingService(deps: {
   mediaGeneration?: MediaGenerationProvider;
   realtime?: RealtimeFanout;
   managedModelsAvailable?: boolean;
+  /** PaiBot: credits only in addition to a plan; MODEL_CREDITS_REQUIRE_PLAN when absent. */
+  modelCreditsRequirePlan?: boolean;
+  /** PaiBot: a new monthly credit plan's fee in cents; MODEL_CREDIT_PLAN_FEE_CENTS when absent. */
+  modelCreditPlanFeeCents?: number;
+  /** PaiBot: whether every credit offering has EU-hosting evidence; absent reads the deployment's `MODEL_CREDIT_OFFERINGS`. */
+  creditOfferingsEuResident?: boolean;
   /** The session cookie lives on the web origin, which also proxies /api to this server. */
   webOrigin: string;
   analytics?: ProductAnalytics;
@@ -186,6 +198,8 @@ export function createBillingService(deps: {
   const nativeReturnUrl = (client: BillingClient) =>
     client ? `${returnUrl}?client=${client}` : null;
   const modelCredits = provider.describe().capabilities.modelCredits === true;
+  const requirePlan = deps.modelCreditsRequirePlan ?? modelCreditsRequirePlan();
+  const planFee = deps.modelCreditPlanFeeCents ?? modelCreditPlanFeeCents();
   const referrals = createReferrals(deps);
   const partnerSales = createPartnerSales({ ...deps, program: deps.partnerProgram });
   const supportsComputerSizing = () =>
@@ -638,6 +652,8 @@ export function createBillingService(deps: {
       if (!modelCredits || !provider.createCreditCheckout) throw new ORPCError("NOT_FOUND");
       if (deps.managedModelsAvailable === false) throw new ORPCError("PRECONDITION_FAILED");
       const { organizationId } = await managedOrganization(actor);
+      // PaiBot: credits come in addition to a plan where the deployment requires one.
+      if (requirePlan) await assertPlanForCredits(prisma, organizationId);
       const account = await billingAccountFor(actor, organizationId);
       await creditAccount(prisma, organizationId);
       try {
@@ -645,6 +661,7 @@ export function createBillingService(deps: {
           provider.createCreditCheckout!({
             customerId,
             ...input,
+            ...(input.monthly && planFee ? { planFeeCents: planFee } : {}),
             successUrl: nativeReturnUrl(client) ?? returnUrl,
             cancelUrl: nativeReturnUrl(client) ?? `${appUrl}?billing=canceled`,
           }),
@@ -672,16 +689,10 @@ export function createBillingService(deps: {
 
     async setMonthlyCredits(actor, amountCents, expectedAmountCents) {
       if (!modelCredits) throw new ORPCError("NOT_FOUND");
-      try {
-        await changeMonthlyCreditAmount({ prisma, provider, managedOrganization, sync }, actor, {
-          amountCents,
-          expectedAmountCents,
-        });
-      } catch (error) {
-        if (error instanceof BillingPaymentNotCompletedError)
-          throw new ORPCError("PAYMENT_REQUIRED", { status: 402, message: error.message });
-        throw error;
-      }
+      await changeMonthlyCreditAmount({ prisma, provider, managedOrganization, sync }, actor, {
+        amountCents,
+        expectedAmountCents,
+      });
       return { ok: true };
     },
 
@@ -700,6 +711,28 @@ export function createBillingService(deps: {
       managedOrganization,
     }),
 
+    async modelFundingAccess(actor) {
+      if (!modelCredits) {
+        return { creditsAvailable: false, creditPurchasesEnabled: false };
+      }
+      const { organizationId, isOwner } = await organization(actor);
+      if (isOwner)
+        await applyAccessGrants(prisma, { ...actor, organizationId }).catch((error) =>
+          getLogger().error("access grant failed", error),
+        );
+      const credits = await unexpiredCreditAccount(prisma, organizationId);
+      const funding =
+        credits.mode === "byok"
+          ? "byok"
+          : credits.balanceMicros > 0n || credits.mode === "credits"
+            ? "credits"
+            : null;
+      return {
+        creditsAvailable: funding === "credits" || credits.balanceMicros > 0n,
+        creditPurchasesEnabled: deps.managedModelsAvailable ?? true,
+      };
+    },
+
     async status(actor) {
       if (modelCredits) {
         const { organizationId, isOwner } = await organization(actor);
@@ -710,6 +743,7 @@ export function createBillingService(deps: {
         const sized = supportsComputerSizing();
         const media = deps.mediaGeneration;
         const fits = media && mediaWithinAllowance(media);
+        // PaiBot: no monthly usage meter; the balance stays in euro.
         const [credits, account, computerAllowance, mediaLeft, days, hadTrial] = await Promise.all([
           unexpiredCreditAccount(prisma, organizationId),
           billingAccountForOrganization(prisma, organizationId),
@@ -753,6 +787,7 @@ export function createBillingService(deps: {
           monthlyAmountCents: account?.creditAmountCents ?? null,
           ...(isOwner && provider.setMonthlyCredits && { canChangeMonthlyCredits: true as const }),
           creditPurchasesEnabled: deps.managedModelsAvailable ?? true,
+          ...creditPlanStatus({ requirePlan, credits, account, planFee, now, deps }),
           byokPriceCents:
             BYOK_TIERS.standard.monthlyPriceCents &&
             (free
@@ -888,16 +923,12 @@ export function createBillingService(deps: {
     },
 
     async endTrial(actor) {
-      if (!provider.endTrial) throw new ORPCError("NOT_FOUND");
+      const endTrial = provider.endTrial?.bind(provider);
+      if (!endTrial) throw new ORPCError("NOT_FOUND");
       const { organizationId } = await managedOrganization(actor);
       const account = await billingAccountForOrganization(prisma, organizationId);
       if (!account) throw new ORPCError("NOT_FOUND", { message: "No billing account" });
-      try {
-        await provider.endTrial(account.customerId);
-      } catch (error) {
-        if (!(error instanceof BillingPaymentNotCompletedError)) throw error;
-        throw new ORPCError("PAYMENT_REQUIRED", { status: 402, message: error.message });
-      }
+      await endTrial(account.customerId);
       await sync(account.customerId);
     },
 

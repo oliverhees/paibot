@@ -368,6 +368,40 @@ Anbieter-Liste setzt, nimm `openai-compatible` und die IDs der Voreinstellungen 
 willst. Lässt du die ID einer Voreinstellung weg, wird sie ausgeblendet und ihre Ausnahme für den Host
 entfällt.
 
+### Anbieter nur für den Betreiber
+
+Eine Installation, die Guthaben verkauft, kann einen Anbieter allein für ihre Guthaben-Angebote
+behalten. Setze `PAIBOT_OPERATOR_ONLY_PROVIDERS=provider1,provider2` für API und Worker und erstelle
+diese Container neu. Die Einträge sind dieselben Anbieter-IDs wie oben, zum Beispiel `cortecs`. Für
+jeden Anbieter auf der Liste gilt:
+
+- Mitglieder können keine eigene Verbindung anlegen, ändern, testen oder abfragen. Der Server lehnt
+  mit „This model provider is available on this server only through its credits, not with your own
+  key.“ ab. Das gilt auch für Verbindungen einer Organisation und für eine OpenAI-kompatible
+  Verbindung, deren Server-Adresse auf den Host des Anbieters oder eine Subdomain davon zeigt (bei
+  Cortecs `api.cortecs.ai`); eine früher gespeicherte solche Verbindung läuft ebenfalls nicht.
+- Der Anbieter fehlt in der Liste der Anbieter zum Verbinden unter **Einstellungen → Modelle** und
+  beim Einrichten. Seine Guthaben-Angebote stehen weiter unter **PaiBot-Guthaben**.
+- Eine Verbindung, die ein Mitglied früher gespeichert hat, wird nicht mehr genutzt: Sie hat keinen
+  Vorrang vor dem Guthaben, und ihr Schlüssel wird nie gesendet. Sie bleibt in der Liste, damit das
+  Mitglied sie entfernen kann.
+- Die Guthaben-Angebote aus `MODEL_CREDIT_OFFERINGS` laufen unverändert.
+
+Wer den Anbieter weiter verbinden darf: Server-Admins (`PAIBOT_ADMIN_EMAILS`, bestätigte E-Mail) und
+der Eigentümer einer Verbindung, auf die die `connectionId` eines Angebots zeigt. Als Admin meldest
+du dich an, legst den Anbieter unter **Einstellungen → Modelle** an, trägst die Kennung der
+Verbindung als `connectionId` im Angebot ein und startest API und Worker neu. Danach laufen nur die
+Verbindungen, die die Angebote nennen, mit eigenem Schlüssel. Eine nicht gesetzte oder leere Liste
+heißt: kein Anbieter ist vorbehalten, genau wie ohne sie. `PAIBOT_MODEL_PROVIDER_ALLOWLIST` gilt
+zusätzlich: Ein Anbieter, den sie weglässt, ist für alle gesperrt, auch fürs Guthaben.
+
+Damit Mitglieder für einen solchen Anbieter deinen eigenen Namen sehen, setze
+`MODEL_CREDIT_PROVIDER_LABEL` für API und Worker, zum Beispiel
+`MODEL_CREDIT_PROVIDER_LABEL="PaiBot Router"`. Mitglieder sehen dann diesen Namen statt des
+Anbieternamens in den Modell-Einstellungen, in der Modellauswahl und in der Nutzung; wer den
+Anbieter weiter verbinden darf (siehe oben), sieht den echten. Die Einwilligung zur Datenweitergabe
+nennt weiter den echten Empfänger. Nicht gesetzt: Anbietername wie bisher.
+
 ## Denkmodus
 
 Für Server, die das Standardfeld `reasoning_effort` annehmen, schalte beim Verbinden unter

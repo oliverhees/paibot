@@ -1,3 +1,5 @@
+import { splitFirstClause } from "./speech-text.js";
+
 /**
  * What a speech feed needs from a voice. A hosted voice renders audio for each utterance;
  * the device voice can use the utterance itself as its clip.
@@ -8,6 +10,14 @@ export type SpeechFeedVoice<Clip> = {
   render(utterance: string, signal: AbortSignal): Promise<Clip>;
   /** Plays one clip to its end, or until `signal` aborts; rejects when it cannot play. */
   play(clip: Clip, utterance: string, signal: AbortSignal): Promise<void>;
+};
+
+type SpeechFeedOptions = {
+  /**
+   * PaiBot: cuts the first utterance the feed ever says after its first clause, so a call's first
+   * sound waits for a shorter clip to render. Later utterances stay whole.
+   */
+  firstClause?: boolean;
 };
 
 export type SpeechFeed = {
@@ -36,7 +46,10 @@ type Item<Clip> =
  * is pushed, and the next clip renders while the current one plays, from one text into the
  * next too, so a reply pushed sentence by sentence plays without gaps.
  */
-export function createSpeechFeed<Clip>(voice: SpeechFeedVoice<Clip>): SpeechFeed {
+export function createSpeechFeed<Clip>(
+  voice: SpeechFeedVoice<Clip>,
+  options: SpeechFeedOptions = {},
+): SpeechFeed {
   const controller = new AbortController();
   const { signal } = controller;
   const items: Item<Clip>[] = [];
@@ -46,6 +59,8 @@ export function createSpeechFeed<Clip>(voice: SpeechFeedVoice<Clip>): SpeechFeed
   let inOrder: Promise<void> = Promise.resolve();
   let running = false;
   let wake: (() => void) | null = null;
+  /** The feed's first utterance is still to come. */
+  let first = options.firstClause === true;
 
   const render = (utterance: string) => attempt(() => voice.render(utterance, signal));
 
@@ -128,7 +143,12 @@ export function createSpeechFeed<Clip>(voice: SpeechFeedVoice<Clip>): SpeechFeed
           if (signal.aborted) return;
           if ("error" in utterances) items.push(utterances);
           else {
-            for (const utterance of utterances.value) items.push({ utterance });
+            for (const utterance of utterances.value) {
+              for (const piece of first ? splitFirstClause(utterance) : [utterance]) {
+                items.push({ utterance: piece });
+              }
+              first = false;
+            }
             items.push({
               said: () => {
                 unsettled.delete(pending);

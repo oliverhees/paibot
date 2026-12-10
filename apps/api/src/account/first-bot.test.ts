@@ -1,5 +1,6 @@
 import type { Actor, Bot } from "@paibot/contracts";
 import { FIRST_BOT_SPAWN_KEY } from "@paibot/contracts";
+import { BotCreationLockedError } from "@paibot/db";
 import { describe, expect, it, vi } from "vitest";
 import type { FirstBotDeps } from "./first-bot.js";
 import { ensureFirstBot } from "./first-bot.js";
@@ -153,7 +154,14 @@ describe("ensureFirstBot", () => {
     expect(deps.promptFocus).not.toHaveBeenCalled();
   });
 
-  it("still opens the first bot when greeting it fails", async () => {
+  it("opens the Space without Chief when its owner bars members from creating bots", async () => {
+    const { deps, run } = fixture();
+    deps.createBot.mockRejectedValueOnce(new BotCreationLockedError());
+    await expect(run()).resolves.toEqual({ botId: null });
+    expect(deps.introduce).not.toHaveBeenCalled();
+  });
+
+  it("still opens Chief when greeting it fails", async () => {
     const { deps, run } = fixture();
     deps.introduce.mockRejectedValue(new Error("queue down"));
     deps.promptFocus.mockRejectedValue(new Error("db down"));

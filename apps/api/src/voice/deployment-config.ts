@@ -1,4 +1,6 @@
+import type { VoiceRoutedProvider } from "@paibot/adapters";
 import {
+  endpointOnCortecsHost,
   isVoiceProviderId,
   voiceDeploymentConnectionSupported,
   voiceDeploymentModelSupported,
@@ -10,7 +12,8 @@ const price = z
   .object({
     model: z.string().trim().min(1),
     unit: z.enum(["characters", "seconds", "tokens"]),
-    microsPerUnit: z.number().nonnegative().finite(),
+    // PaiBot: a price is mandatory; zero would let a model without a price run for free.
+    microsPerUnit: z.number().positive().finite(),
     // A bounded reservation, retained when a provider does not return usage.
     maxRequestMicros: z.number().int().positive().safe(),
     source: z.string().url(),
@@ -31,6 +34,8 @@ const deploymentVoiceSchema = z
         sttApiKey: z.string().optional(),
         ttsModel: z.string().trim().min(1).optional(),
         sttModel: z.string().trim().min(1).optional(),
+        // PaiBot: marks Cortecs, whose request fields and measured usage are documented.
+        profile: z.literal("cortecs").optional(),
       })
       .strict(),
     voiceId: z.string().min(1),
@@ -39,7 +44,16 @@ const deploymentVoiceSchema = z
   })
   .strict();
 
-export type DeploymentVoice = z.infer<typeof deploymentVoiceSchema>;
+export type DeploymentVoice = z.infer<typeof deploymentVoiceSchema> & {
+  // PaiBot: set when the policy was resolved from a hosted speech catalog (deployment-offerings.ts).
+  offeringId?: string;
+  /** The speech provider the router forwards to, as recorded in the catalog. */
+  routedTo?: VoiceRoutedProvider;
+  /** The name members see for the standard voice of this offering. */
+  voiceLabel?: string;
+  /** Who may use it. The single setting is open to all; a catalog defaults to credit plans. */
+  audience: "all" | "credit-plan";
+};
 
 /** Deliberately omit validation details: they can contain secret input values. */
 export function deploymentVoiceFromEnv(
@@ -69,8 +83,16 @@ export function deploymentVoiceFromEnv(
     ) {
       throw new Error("Invalid deployment speech configuration");
     }
+    // a Cortecs address without the profile would be consented to as "Self-hosted".
+    if (
+      config.connection.profile !== "cortecs" &&
+      (endpointOnCortecsHost(config.connection.baseUrl) ||
+        endpointOnCortecsHost(config.connection.sttBaseUrl))
+    ) {
+      throw new Error("Invalid deployment speech configuration");
+    }
     const { synthesize, transcribe } = config.pricing;
-    const reported = voiceTranscriptionUsageUnit(config.provider, transcribe.model);
+    const reported = voiceTranscriptionUsageUnit(config.provider, transcribe.model, connection);
     if (
       (reported !== undefined && reported !== transcribe.unit) ||
       ((synthesize.unit !== "characters" || reported === undefined || reported === "tokens") &&
@@ -81,6 +103,7 @@ export function deploymentVoiceFromEnv(
     return {
       ...config,
       connection,
+      audience: "all",
     };
   } catch {
     throw new Error("Invalid DEPLOYMENT_VOICE connection or pricing policy");

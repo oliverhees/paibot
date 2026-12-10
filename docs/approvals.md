@@ -43,6 +43,16 @@ When a bot needs a yes, it posts a card in the chat showing exactly what it want
 
 ![An approval card in a bot chat for changing another bot's model](assets/screenshots/en/approvals-card.webp)
 
+<!-- PaiBot: warning about "Allow every site" (web_fetch), added for the risk of injected content. -->
+
+> [!WARNING]
+> **Allow every site** (in the card's **More approval options** menu) lets the bot open any web
+> address without asking again, wherever the rule applies (by default your whole account). Text from a web page, an
+> email or a file can try to steer the bot, and it can then send your data out inside a web
+> address. With this rule you would not see a card for it. Prefer **Always allow** for one site
+> only. To undo it, open **Settings → Approvals**, find the entry **Every site**, and choose
+> **Remove** (or switch it to **Block**).
+
 Cards never block the chat. Keep talking to the bot, and answer the card whenever you're ready. You
 get a notification when a bot is waiting on you, if notifications are on in the bot's settings.
 
@@ -58,6 +68,13 @@ Every **Always allow** choice is saved in **Settings → Approvals**. Switch any
 mode. **Preview** shows what would happen for a given tool before you change anything.
 
 ![Settings, Approvals, with Add rule open and the list of tools](assets/screenshots/en/approvals-lists.webp)
+You can also ask a bot in chat, for example "stop asking me every time before you run a command".
+The bot posts a card with the rule it would save, the rule
+there now and where it applies; nothing changes until you choose **Apply now**. It can suggest
+allowing, asking first, blocking, or removing your rule for one tool or one site. In **Never ask**
+only a block takes effect, so there it only suggests adding or removing a block. It suggests loosening a rule only
+while the conversation holds no tool result, page, email or another bot's message, and never in a
+routine, a webhook or another bot's message; otherwise change it in **Settings → Approvals**.
 
 To stop one bot from ever using a tool, open the bot's settings, expand **Advanced**, and use
 **Disable a tool** under **Tools**.
@@ -71,8 +88,9 @@ In **Auto** and **Ask**, these always show a card, and **Always allow** doesn't 
 - A payment, and a saved login or card the bot fills in.
 - The first use of your own computer in a space, and of each app on it.
 
-**Never ask** runs all of them. The one exception is accepting another owner's bot connection, which
-it refuses when someone else started the run or outside content entered it.
+**Never ask** runs all of them. Two exceptions: a rule a bot suggests in chat always shows its card,
+and accepting another owner's bot connection is refused when someone else started the run or outside
+content entered it.
 
 ## Spending limit
 

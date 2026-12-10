@@ -275,7 +275,12 @@ instance. The Docker stack keeps running after the app quits; the Docker-free se
 **Quit and Stop Bots** in the application menu stops the managed stack and quits; switching to
 another server also stops it.
 
-On Linux the desktop app ships as an AppImage, which needs FUSE 2 (`libfuse.so.2`). Distributions
+On Linux x64, [download the AppImage](https://paibot.de/download/). It can connect to PaiBot Cloud,
+connect to an existing PaiBot server, or run a server on this computer. If you already use Snap,
+PaiBot is also available in the [Snap Store](https://snapcraft.io/paibot) for connecting to PaiBot
+Cloud or an existing server.
+
+The AppImage needs FUSE 2 (`libfuse.so.2`). Distributions
 that only include FUSE 3, such as Fedora Silverblue or Ubuntu 24.04, show
 `dlopen(): error loading libfuse.so.2`. Install the FUSE 2 library (`fuse-libs` on Fedora,
 `libfuse2t64` on Ubuntu 24.04, `libfuse2` on older Ubuntu and Debian), or run the AppImage without
@@ -340,6 +345,7 @@ Chinese guides cover [self-hosting](./docs/zh-CN/self-host.md), [models](./docs/
 - [Sign-in and accounts](./docs/self-host-accounts.md)
 - [Models](./docs/self-host-models.md)
 - [Tools and integrations](./docs/self-host-integrations.md)
+- [Credential proxy for bot shells](./docs/self-host-credential-proxy.md)
 - [Computer providers](./docs/self-host-sandbox-providers.md)
 - [Docker computers](./docs/self-host-docker-computers.md)
 - [Kubernetes / k3s installation](./docs/self-host-kubernetes.md) ([한국어](./docs/ko-KR/self-host-kubernetes.md))

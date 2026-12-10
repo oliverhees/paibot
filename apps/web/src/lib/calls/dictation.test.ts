@@ -1,8 +1,9 @@
 import { MAX_TRANSCRIPTION_RESPONSE_BYTES, VOICE_RESPONSE_TIMEOUT_MS } from "@paibot/core";
 import { deferred } from "@paibot/core/test-async";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { callLatency } from "./call-latency.js";
 import {
-  combineTranscript,
+  CALL_ENDPOINT_SILENCE_MS,
   Dictation,
   MAX_ENDPOINT_RECORDING_MS,
   transcriptionLanguage,
@@ -48,6 +49,14 @@ function stubRecorderFallback(fetchMock: ReturnType<typeof vi.fn>) {
     },
   );
 }
+
+describe("a call's quiet gap", () => {
+  it("is shorter than the one typing dictation waits for, yet long enough not to cut a pause", () => {
+    expect(CALL_ENDPOINT_SILENCE_MS).toBeLessThan(1_200);
+    expect(CALL_ENDPOINT_SILENCE_MS).toBeGreaterThanOrEqual(500);
+    expect(CALL_ENDPOINT_SILENCE_MS).toBeLessThanOrEqual(800);
+  });
+});
 
 describe("Dictation recorder fallback", () => {
   it("waits for disclosure without using up the provider request deadline", async () => {
@@ -565,6 +574,7 @@ describe("Dictation recorder fallback", () => {
 
   it.each([
     ["recorder fallback", "", 240, false],
+    ["a call's own quiet gap", "", CALL_ENDPOINT_SILENCE_MS, false],
     ["desktop with automatic language", "Chrome", 240, true],
     [
       "phone with Web Speech available",
@@ -636,6 +646,7 @@ describe("Dictation recorder fallback", () => {
     vi.stubGlobal("MediaRecorder", FakeRecorder);
 
     const dictation = new Dictation();
+    const begun = vi.spyOn(callLatency, "begin");
     await dictation.listen({
       mode: "endpoint",
       transcribe: auto ? undefined : true,
@@ -647,13 +658,16 @@ describe("Dictation recorder fallback", () => {
     expect(dictation.state.status).toBe("listening");
     await vi.advanceTimersByTimeAsync(80);
     level.current = 0;
-    await vi.advanceTimersByTimeAsync((endpointMs ?? 1_200) - 80);
+    // The quiet gap is counted in whole ticks of 80 ms.
+    await vi.advanceTimersByTimeAsync(Math.ceil((endpointMs ?? 1_200) / 80) * 80 - 80);
     expect(stopped).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
     expect(onFinal).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(80);
     await vi.waitFor(() => expect(onFinal).toHaveBeenCalledExactlyOnceWith(spoken));
     expect(stopped).toHaveBeenCalledOnce();
+    // The quiet gap that stopped the recording is where the turn's timing starts.
+    expect(begun).toHaveBeenCalledOnce();
     expect(track.stop).toHaveBeenCalledOnce();
     expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
       "/api/voice/transcribe",
@@ -1139,67 +1153,6 @@ describe("Dictation recorder fallback", () => {
     expect(fetchMock).toHaveBeenCalledOnce();
     expect(onFinal).not.toHaveBeenCalled();
     expect(dictation.state.error).toBeUndefined();
-  });
-});
-
-describe("combineTranscript", () => {
-  it("joins a short prefix that is not a whole word in the replayed text", () => {
-    expect(combineTranscript("we", "welcome")).toBe("we welcome");
-  });
-
-  it("does not repeat a word when the replayed transcript adds a comma", () => {
-    expect(combineTranscript("hello", "hello, world")).toBe("hello, world");
-    expect(combineTranscript("hello", "Hello, world")).toBe("Hello, world");
-  });
-
-  it.each([["hello."], ["hello's world"], ["hello，world"]])(
-    "treats punctuation after the retained word as a boundary (%s)",
-    (speechText) => {
-      expect(combineTranscript("hello", speechText)).toBe(speechText);
-    },
-  );
-
-  it("keeps the replayed transcript when whitespace follows the retained words", () => {
-    expect(combineTranscript("call me later", "Call me later and goodbye")).toBe(
-      "Call me later and goodbye",
-    );
-  });
-
-  it("still joins when the replayed text continues the retained token", () => {
-    expect(combineTranscript("hello", "helloworld")).toBe("hello helloworld");
-    expect(combineTranscript("hello", "hello2")).toBe("hello hello2");
-    expect(combineTranscript("hello", "hello_world")).toBe("hello hello_world");
-    expect(combineTranscript("na", "naïve")).toBe("na naïve");
-    expect(combineTranscript("a", "a𐐀")).toBe("a a𐐀");
-    expect(combineTranscript("a𐐀", "a𐐀 more")).toBe("a𐐀 more");
-  });
-
-  it("does not repeat carried Japanese text in the restarted session", () => {
-    expect(combineTranscript("今日は", "今日は天気")).toBe("今日は天気");
-  });
-
-  it("joins a partial Japanese overlap without a space", () => {
-    expect(combineTranscript("昨日は雨。今日は", "今日は天気")).toBe("昨日は雨。今日は天気");
-  });
-
-  it("does not repeat carried Thai text in the restarted session", () => {
-    expect(combineTranscript("สวัสดี", "สวัสดีครับ")).toBe("สวัสดีครับ");
-  });
-
-  it("joins unrelated CJK text without a space", () => {
-    expect(combineTranscript("今日は", "明日")).toBe("今日は明日");
-  });
-
-  it("does not merge a one-character coincidence in Japanese", () => {
-    expect(combineTranscript("今日", "日本の天気")).toBe("今日日本の天気");
-  });
-
-  it("merges a short overlap that starts a Japanese clause", () => {
-    expect(combineTranscript("昨日は雨。今日", "今日は天気")).toBe("昨日は雨。今日は天気");
-  });
-
-  it("still requires a whole Latin word before merging into an unspaced script", () => {
-    expect(combineTranscript("cat", "category")).toBe("cat category");
   });
 });
 

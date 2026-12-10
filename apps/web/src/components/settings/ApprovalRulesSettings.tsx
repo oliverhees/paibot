@@ -13,11 +13,11 @@ import {
   approvalRuleApplies,
   approvalRuleChoices,
   approvalRuleEffectChoices,
-  approvalRuleLabel,
   approvalRulePath,
   withSavedApprovalRule,
 } from "@paibot/core";
 import { writeSaved } from "@paibot/core/query";
+import { approvalRuleTitle } from "@paibot/i18n/approval-action";
 // PaiBot: tool names in the interface language, not the English tool identifier.
 import { builtinToolDisplayName } from "@paibot/i18n/tool-names";
 import {
@@ -48,7 +48,7 @@ import { SettingsGroup, SettingsRow } from "./SettingsRows";
 /** A built-in tool reads in the interface language; any other rule keeps the name it has. */
 function ruleLabel(rule: ActionApprovalRule): string {
   const name = rule.matchKind === "tool" ? builtinToolDisplayName(rule.matchValue) : undefined;
-  return name ?? approvalRuleLabel(rule);
+  return name ?? approvalRuleTitle(rule);
 }
 
 type Change =
@@ -362,10 +362,9 @@ function RuleControls({
         </ToggleGroup>
       )}
       <Button
-        variant="ghost"
+        variant="destructive-ghost"
         size="icon"
         aria-label={t`Remove ${label}`}
-        className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive active:bg-destructive/20 dark:hover:bg-destructive/20 dark:active:bg-destructive/30"
         disabled={disabled}
         onClick={onRemove}
       >

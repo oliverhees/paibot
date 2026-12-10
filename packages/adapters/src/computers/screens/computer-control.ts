@@ -1,6 +1,6 @@
 import type { AdapterContext, JobPublisher, SandboxProvider } from "@paibot/adapter-kit";
 import { computerControlExpireJob, computerControlExpireJobKey } from "@paibot/adapter-kit";
-import { COMPUTER_CONTROL_LEASE_MS } from "@paibot/core";
+import { COMPUTER_CONTROL_LEASE_MS, RELEASED_CONTROL, stoppedComputer } from "@paibot/core";
 import type { PrismaClient, ThreadEvents } from "@paibot/db";
 import { recordComputerRunEnd } from "@paibot/db";
 import { getLogger } from "@paibot/logging";
@@ -48,13 +48,7 @@ export async function clearInactiveUserComputerControl(
 ): Promise<boolean> {
   const cleared = await prisma.computer.updateMany({
     where: { id: computerId, controlHolder: "user", controlLeaseId: null },
-    data: {
-      controlHolder: "none",
-      controlLeaseId: null,
-      controlUserId: null,
-      controlLeaseExpiresAt: null,
-      controlBotId: null,
-    },
+    data: RELEASED_CONTROL,
   });
   return cleared.count === 1;
 }
@@ -90,7 +84,7 @@ export async function revokeScreenControl(
         state: { notIn: ["booting", "suspending"] },
         ...(leaseId != null ? { controlLeaseId: leaseId } : {}),
       },
-      data: { state: "stopped", providerRef: null },
+      data: stoppedComputer({ machine: "gone", control: "keep" }),
     });
     if (cleared.count === 1) await recordComputerRunEnd(deps.prisma, computer, "gone");
   }

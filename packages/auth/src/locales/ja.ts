@@ -1,6 +1,11 @@
 export const JA_MESSAGES: Record<string, string> = {
   "Hi {name},": "{name}さん",
   "Hi there,": "こんにちは",
+  // PaiBot: footer line and legal links of the shared email layout.
+  Imprint: "事業者情報",
+  "Privacy policy": "プライバシー",
+  "You are receiving this email because it relates to your PaiBot account.":
+    "このメールは、お客様の PaiBot アカウントに関する通知としてお送りしています。",
   "Verify your PaiBot email": "PaiBotのメールアドレスを確認してください",
   "Verify email": "メールアドレスを確認",
   "Then return to PaiBot to sign in.": "確認後、PaiBotに戻ってサインインしてください。",

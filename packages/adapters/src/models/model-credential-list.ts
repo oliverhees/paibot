@@ -7,6 +7,7 @@ import { modelCredentialDto } from "./model-connect.js";
 import { modelProviderAllowed, modelProviderAllowlist } from "./model-provider-allowlist.js";
 import { resolveMemberMainModel } from "./model-roles.js";
 import { parseModelSecret } from "./model-secret.js";
+import { personalModelConnectionUsable } from "./operator-model-providers.js";
 
 /**
  * The member's model connections, newest first, as every model picker reads them. With
@@ -30,7 +31,11 @@ export async function listModelCredentials(
   ]);
   const allowlist = modelProviderAllowlist();
   const rows = runnable
-    ? allRows.filter((row) => modelProviderAllowed(allowlist, row.provider))
+    ? allRows.filter(
+        // PaiBot: a reserved provider's connection runs only when the credit offerings use it.
+        (row) =>
+          modelProviderAllowed(allowlist, row.provider) && personalModelConnectionUsable(row),
+      )
     : allRows;
   const secrets = rows.length
     ? await deps.prisma.secret.findMany({

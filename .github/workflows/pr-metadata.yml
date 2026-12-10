@@ -1,10 +1,10 @@
+# Runs only when started by hand (cost control).
 name: PR metadata
 
 # Holds a pull request's title, description and file scope to the conventions in AGENTS.md
 # (scripts/checks/pr-metadata.mjs). Bots write their own titles and descriptions.
 on:
-  pull_request:
-    types: [opened, edited, synchronize, reopened]
+  workflow_dispatch:
 
 permissions:
   contents: read

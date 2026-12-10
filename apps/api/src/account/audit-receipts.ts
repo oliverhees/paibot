@@ -1,6 +1,8 @@
 // PaiBot: receipts in the activity log. The whole file is ours.
 import type { AuditReceipted, AuditReceiptStatus } from "@paibot/contracts";
 import { AUDIT_RECEIPT_LOOKUP_MAX } from "@paibot/contracts";
+import type { PrismaClient } from "@paibot/db";
+import { runAsSystem } from "@paibot/db";
 import { getLogger } from "@paibot/logging";
 import * as z from "zod";
 
@@ -165,6 +167,31 @@ export async function readReceipted(
     unavailable(error);
     return { receiptedIds: [] };
   }
+}
+
+/**
+ * Which of `eventIds` have a receipt, asked only for events this reader may see in the log: a
+ * member's own, everyone's for admins.
+ */
+export async function readVisibleReceipted(
+  prisma: Pick<PrismaClient, "auditEvent">,
+  access: { organizationId: string; actorId: string | null },
+  eventIds: readonly string[],
+): Promise<AuditReceipted> {
+  const visible = await runAsSystem("read the organization's audit log", () =>
+    prisma.auditEvent.findMany({
+      where: {
+        id: { in: [...eventIds] },
+        organizationId: access.organizationId,
+        ...(access.actorId ? { actorId: access.actorId } : {}),
+      },
+      select: { id: true },
+    }),
+  );
+  return readReceipted(
+    access.organizationId,
+    visible.map((event) => event.id),
+  );
 }
 
 /** The service's export, to be passed on as it streams, or why there is none. */

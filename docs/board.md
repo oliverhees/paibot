@@ -25,7 +25,9 @@ tickets from the board.
 ![The form for a new ticket on the board](assets/screenshots/en/board-new-ticket.webp)
 
 Tickets move through **To do**, **In progress**, **In review**, **Blocked**, **Done** and
-**Won't do**. Each has a title, description, owner, priority and comments.
+**Won't do**. Each has a title, description, owner, priority and comments. You (and your bots) can
+archive and restore tickets, and filter the board by **All on board**, **Open tickets**, or
+**Archived**.
 
 Assign a ticket to a bot and it starts working on it. Bots can also create, update and comment on
 tickets themselves. Ticket work stays out of your chats, but a bot that needs you still posts a

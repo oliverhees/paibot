@@ -10,7 +10,7 @@ import type {
 import { ConnectionSetupError } from "@paibot/contracts";
 import { cancelResponseBody, MCP_SOURCE_PRESETS } from "@paibot/core";
 import type { PrismaClient } from "@paibot/db";
-import { availableInSpace, itemSecretIn } from "@paibot/db";
+import { allowedCapabilityInstallWhere, availableInSpace, itemSecretIn } from "@paibot/db";
 import { parse as parseYaml } from "yaml";
 import { z } from "zod";
 import { readMcpApp } from "../mcp/mcp-app.js";
@@ -75,7 +75,7 @@ const McpAuthSchema = z
   })
   .default({ type: "none" });
 
-/** Applies a preset named in an MCP install: its fixed URL and bearer auth, so clients send
+/** Applies a preset named in an MCP install: its fixed URL and bearer (or no) auth, so clients send
  * only the id. A sign-in preset is saved as an MCP server instead; older clients that still
  * send its id with a token install it here. Stored configs keep only fixed-URL preset ids; the rest store as custom. */
 export function applyMcpSourcePreset(
@@ -86,7 +86,11 @@ export function applyMcpSourcePreset(
   if (!preset) return { source, config: { ...config, preset: "custom" } };
   return {
     source: preset.url ?? source,
-    config: { ...config, preset: preset.url ? preset.id : "custom", auth: { type: "bearer" } },
+    config: {
+      ...config,
+      preset: preset.url ? preset.id : "custom",
+      auth: { type: preset.noAuth ? "none" : "bearer" },
+    },
   };
 }
 
@@ -223,6 +227,7 @@ export class InstalledConnectorProvider implements ConnectorProvider {
       where: {
         ...availableInSpace(context),
         kind: { in: ["mcp", "api", "graphql"] },
+        AND: [await allowedCapabilityInstallWhere(this.prisma, context.spaceId)],
       },
       orderBy: { createdAt: "asc" },
     });
@@ -341,6 +346,7 @@ export class InstalledConnectorProvider implements ConnectorProvider {
         id: installId,
         ...availableInSpace(context),
         kind: { in: ["mcp", "api", "graphql"] },
+        AND: [await allowedCapabilityInstallWhere(this.prisma, context.spaceId)],
       },
     });
     if (!install) {

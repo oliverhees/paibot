@@ -2,6 +2,8 @@ import { cartesiaVoice } from "../providers/voice/cartesia/cartesia-voice.js";
 import { elevenlabsVoice } from "../providers/voice/elevenlabs/elevenlabs-voice.js";
 import { fishAudioVoice } from "../providers/voice/fish-audio/fish-audio-voice.js";
 import { macOsVoice } from "../providers/voice/macos/macos-voice.js";
+// PaiBot: Mistral Voxtral as a voice provider.
+import { mistralVoice } from "../providers/voice/mistral/mistral-voice.js";
 import { openaiVoice } from "../providers/voice/openai/openai-voice.js";
 import { openAiCompatibleVoice } from "../providers/voice/openai-compatible/openai-compatible-voice.js";
 import { openRouterVoice } from "../providers/voice/openrouter/openrouter-voice.js";
@@ -20,6 +22,8 @@ export const voiceProviders = {
   cartesia: cartesiaVoice,
   "fish-audio": fishAudioVoice,
   xai: xaiVoice,
+  // PaiBot: Mistral Voxtral as a voice provider.
+  mistral: mistralVoice,
   openrouter: openRouterVoice,
   "openai-compatible": openAiCompatibleVoice,
   scripted: scriptedVoice,

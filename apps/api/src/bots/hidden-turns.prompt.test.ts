@@ -1,29 +1,42 @@
 import { describe, expect, it } from "vitest";
-import { botIntroPrompt, HANG_UP_PROMPT, mcpConnectedPrompt } from "./hidden-turns.prompt.js";
+import {
+  accountLanguageHint,
+  appConnectedPrompt,
+  botIntroPrompt,
+  mcpConnectedPrompt,
+} from "./hidden-turns.prompt.js";
 
 describe("hidden turn prompts", () => {
-  it("renders the creation intro with every tool and with none", () => {
-    expect(
-      botIntroPrompt({ userName: "Ada", spaceName: "Ops", disabledBuiltinTools: [] }),
-    ).toMatchInlineSnapshot(`
-      "You were just created. Ada made you. Their team space is called "Ops".
-      Call ask_user right away, with no text before it. Its question greets them by first name in a few words and asks what they want you for, with two to four short options that fit your name, anything your description or instructions already say, and what you know about them, never a stock list. They can also type their own answer.
-      If your profile already makes that clear, say in one line what you will do instead of asking.
-      Once you know what you are for, use update_bot to set what is already clear: a one-line description of what you do, your instructions on how you do it, and a short name if yours is still a placeholder like "New Bot". Leave anything vague unset to fill in later as the work becomes clearer, and otherwise keep your name and look.
-      Then get started, asking one follow-up only if you cannot start without it."
-    `);
-    expect(
-      botIntroPrompt({
-        userName: "",
-        spaceName: null,
-        disabledBuiltinTools: ["ask_user", "update_bot"],
-      }),
-    ).toMatchInlineSnapshot(`
-      "You were just created.
-      Greet them in a few words and ask in one sentence what they want you for, suggesting two to four short options that fit your name, anything your description or instructions already say, and what you know about them, never a stock list.
-      If your profile already makes that clear, say in one line what you will do instead of asking.
-      Then get started, asking one follow-up only if you cannot start without it."
-    `);
+  it("includes ask_user and update_bot guidance unless disabled", () => {
+    const enabled = botIntroPrompt({ userName: "Ada", spaceName: "Ops", disabledBuiltinTools: [] });
+    expect(enabled).toContain("Ada made you.");
+    expect(enabled).toContain('team space is called "Ops"');
+    expect(enabled).toContain("ask_user");
+    expect(enabled).toContain("update_bot");
+
+    const disabled = botIntroPrompt({
+      userName: "",
+      spaceName: null,
+      disabledBuiltinTools: ["ask_user", "update_bot"],
+    });
+    expect(disabled).not.toContain("ask_user");
+    expect(disabled).not.toContain("update_bot");
+  });
+
+  it("includes signup survey context when provided", () => {
+    const prompt = botIntroPrompt({
+      userName: "Ada",
+      spaceName: null,
+      disabledBuiltinTools: [],
+      signupSurvey: {
+        use: "work",
+        teamSize: "2-10",
+        reason: "Triage client emails every morning",
+      },
+    });
+    expect(prompt).toContain("They signed up for work (team of 2-10).");
+    expect(prompt).toContain('They said they signed up to: "Triage client emails every morning".');
+    expect(prompt).toContain("Build directly on what they said they signed up for");
   });
 
   it("does not ask for a first name it does not have", () => {
@@ -34,12 +47,40 @@ describe("hidden turn prompts", () => {
     expect(noName).not.toContain("first name");
   });
 
-  it("renders the hang-up and connected-server turns", () => {
-    expect(HANG_UP_PROMPT).toMatchInlineSnapshot(
-      `"The voice call just ended because the user hung up. First call end_call with a short title for the call (leave farewell empty). Then, if anything the user asked for during the call is still unfinished, complete it now as a normal chat reply with full formatting. If nothing is pending, reply with one short sentence."`,
+  it("escapes quotes in connected MCP server names", () => {
+    expect(mcpConnectedPrompt('Docs "beta"')).toContain('"Docs \\"beta\\""');
+  });
+});
+
+describe("account language hint", () => {
+  it("names the language for known codes", () => {
+    expect(accountLanguageHint("de")).toContain("Write in German");
+    expect(accountLanguageHint("en")).toContain("Write in English");
+    expect(accountLanguageHint("pt-BR")).toContain("Brazilian Portuguese");
+  });
+
+  it("gives no hint for empty or unknown codes", () => {
+    expect(accountLanguageHint("")).toBeUndefined();
+    expect(accountLanguageHint(null)).toBeUndefined();
+    expect(accountLanguageHint(undefined)).toBeUndefined();
+    expect(accountLanguageHint("zz")).toBeUndefined();
+    expect(accountLanguageHint("not a locale!")).toBeUndefined();
+  });
+
+  it("reaches the intro and the connected prompts", () => {
+    const intro = botIntroPrompt({
+      userName: "Ada",
+      spaceName: null,
+      disabledBuiltinTools: [],
+      locale: "de",
+    });
+    expect(intro).toContain("Write in German");
+    expect(botIntroPrompt({ userName: "Ada", spaceName: null, disabledBuiltinTools: [] })).not.toContain(
+      "Write in",
     );
-    expect(mcpConnectedPrompt('Docs "beta"')).toMatchInlineSnapshot(
-      `"The user just connected the MCP server "Docs \\"beta\\"" from its approval card, so its tools are available now. Carry on with what they asked for. If nothing is left to do, confirm in one short sentence."`,
-    );
+    expect(mcpConnectedPrompt("x", "de")).toContain("Write in German");
+    expect(appConnectedPrompt("x", "de")).toContain("Write in German");
+    expect(mcpConnectedPrompt("x")).not.toContain("Write in");
+    expect(appConnectedPrompt("x", "")).not.toContain("Write in");
   });
 });

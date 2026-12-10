@@ -2,9 +2,12 @@ import * as z from "zod";
 import type { ComputerSize } from "../computers/computer.js";
 import { ComputerSizeSchema } from "../computers/computer.js";
 
+// PaiBot: 30 stays on offer and is the default; it is the plan of plan fee plus credit.
 export const MODEL_CREDIT_AMOUNTS = [2000, 3000, 5000, 10000, 20000] as const;
 /** Amounts no longer offered that existing purchases and subscriptions may still carry. */
 export const RETIRED_MODEL_CREDIT_AMOUNTS = [1000, 50000] as const;
+
+// PaiBot: no usage multiple per amount; with a plan fee, credit does not grow with the price.
 
 /**
  * The allowance rate for historical runs and providers that cannot confirm their machine size.
@@ -25,7 +28,7 @@ export function computerSizesUpTo(max: ComputerSize): ComputerSize[] {
   return ComputerSizeSchema.options.slice(0, ComputerSizeSchema.options.indexOf(max) + 1);
 }
 /** What a trial may spend on computers, in cents; ending the trial early starts the full allowance. */
-export const TRIAL_SANDBOX_ALLOWANCE_CENTS = 300;
+export const TRIAL_SANDBOX_ALLOWANCE_CENTS = 100;
 /** The share of a monthly credit plan an organization may also spend on computers. */
 export const CREDITS_SANDBOX_ALLOWANCE_PERCENT = 20;
 /** The share of a plan's monthly price an organization may spend on included speech. */
@@ -125,6 +128,14 @@ export const DEFAULT_MONTHLY_CREDIT_AMOUNT = 3000;
 export const ModelCreditAmountSchema = z.union(
   MODEL_CREDIT_AMOUNTS.map((amount) => z.literal(amount)),
 );
+/**
+ * What checkout and plan changes accept: the offered amounts, plus $30 that apps released before
+ * it was retired still offer and preselect.
+ */
+// compat-shim(after v0.24.0): drop 3000 once those apps are no longer supported.
+export const ModelCreditRequestAmountSchema = z.union(
+  [...MODEL_CREDIT_AMOUNTS, 3000].map((amount) => z.literal(amount)),
+);
 /** An amount a purchase or monthly plan may already carry, retired ones included. */
 export const HeldCreditAmountSchema = z.union(
   [...MODEL_CREDIT_AMOUNTS, ...RETIRED_MODEL_CREDIT_AMOUNTS].map((amount) => z.literal(amount)),
@@ -163,9 +174,27 @@ export const BillingStatusSchema = z.object({
   funding: z.enum(["byok", "credits"]).nullable().optional(),
   balanceUsd: z.number().optional(),
   monthlyAmountCents: z.number().int().positive().nullable().optional(),
+  /** How much of the monthly plan's allowance is spent; only on a live monthly plan. */
+  planUsage: z
+    .object({
+      usedPercent: z.number().min(0).max(100),
+      resetsAt: z.string(),
+      /** Purchased extra usage left, in dollars; it is spent after the monthly allowance. */
+      extraUsd: z.number().nonnegative().optional(),
+    })
+    .optional(),
   /** The server accepts a quoted amount and checks it before changing a monthly plan. */
   canChangeMonthlyCredits: z.literal(true).optional(),
   creditPurchasesEnabled: z.boolean().optional(),
+  /** PaiBot: credits are sold only in addition to a plan, and the organization holds none. */
+  creditsNeedPlan: z.literal(true).optional(),
+  /**
+   * PaiBot: the part of a monthly credit plan's price that is a plan fee, not credit. Set when the
+   * monthly plan (or, without one, a new one) carries a fee; the rest of the price is credit.
+   */
+  creditPlanFeeCents: z.number().int().positive().optional(),
+  /** PaiBot: every credit offering carries the operator's EU-hosting evidence; only then may "EU" be shown. */
+  creditOfferingsEuResident: z.boolean().optional(),
   /** Monthly price of the own-key plan, as subscribed when the organization has it; `null` when free. */
   byokPriceCents: z.number().int().positive().nullable().optional(),
   /** How often `byokPriceCents` bills. Absent from older servers, which bill monthly. */
@@ -264,6 +293,18 @@ export function paymentOverdue(status: BillingStatus): boolean {
     !status.access &&
     status.hasCustomer &&
     (status.state === "past_due" || status.state === "unpaid" || status.state === "paused")
+  );
+}
+
+/** An owner whose stopped or unfinished subscription is fixed in the billing portal. */
+export function billingPortalOffered(status: BillingStatus): boolean {
+  return (
+    status.canManage &&
+    status.hasCustomer &&
+    (paymentOverdue(status) ||
+      status.state === "past_due" ||
+      status.state === "incomplete" ||
+      status.state === "canceled")
   );
 }
 

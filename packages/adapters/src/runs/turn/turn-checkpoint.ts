@@ -10,7 +10,7 @@ import {
 import { READ_TOOL_RESULT } from "../../runtime/context/tool-result-recovery.tool-definition.js";
 import { withoutThinkingFrom } from "../../runtime/thinking-signatures.js";
 
-export interface ComputerModeSelection {
+export interface TurnModelSelection {
   provider: string;
   id: string;
   connectionId?: string;
@@ -22,8 +22,8 @@ export interface ComputerModeSelection {
 export interface ComputerModeCheckpoint {
   version: 1;
   mode: "main" | "computer";
-  main: ComputerModeSelection;
-  computer: ComputerModeSelection;
+  main: TurnModelSelection;
+  computer: TurnModelSelection;
 }
 
 /** Internal, versioned transcript; never a client event payload. */
@@ -31,6 +31,8 @@ export interface TurnCheckpoint {
   version: 1;
   /** Credential-free role state; absent on legacy checkpoints. */
   computerMode?: ComputerModeCheckpoint;
+  /** Active backup account for a turn saved outside computer mode. */
+  backupModel?: TurnModelSelection;
   provider: string;
   model: string;
   systemPrompt: string;
@@ -41,6 +43,7 @@ export interface TurnCheckpoint {
   foundConnectorTools?: [id: string, connectorId: string][];
   /** The instructions the saved system prompt was built from; own writes resume guarding on it. */
   ownInstructionsBaseline?: string;
+  // PaiBot: the two fields below keep the provider-fill check across a paused turn.
   /** The origins each call's results came from (see RunState.resultOrigins). */
   resultOrigins?: [executionId: string, origins: string[]][];
   /** See RunState.markedOutsideContent; absent on checkpoints that predate it. */
@@ -51,6 +54,8 @@ export interface TurnCheckpoint {
   toolCallCount?: number;
   /** The reply so far, saved only when the turn was handed back between steps. */
   reply?: unknown;
+  routineItemsEnabled?: true;
+  routineItemNotes?: unknown;
   /** Only explicit sequential checkpoints guarantee an unstarted tail. */
   executionMode?: "parallel" | "sequential";
 }

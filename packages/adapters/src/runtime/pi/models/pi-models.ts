@@ -1,6 +1,5 @@
 import type { Api, Model } from "@earendil-works/pi-ai";
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai";
-import { builtinModels } from "@earendil-works/pi-ai/providers/all";
 import type {
   CompatibleEndpointPreset,
   ModelCatalogEntry,
@@ -13,7 +12,6 @@ import {
   ConnectionSetupError,
   canonicalPiProviderId,
   DEFAULT_MODEL_CONTEXT_WINDOW,
-  MODEL_KEY_REJECTED_ERROR,
   trimEndChars,
 } from "@paibot/contracts";
 import {
@@ -32,14 +30,14 @@ import {
 import { modelProviderDefinition } from "../../../models/model-provider-registry.js";
 import { MODEL_CONNECT_TIMEOUT_MS } from "../pi-runtime-limits.js";
 import { maximumModelCallCost } from "../usage/pi-usage.js";
-import { LOCAL_PROVIDER_ID, registerLocalProvider } from "./pi-local-provider.js";
-import { applyPiModelCompatibility } from "./pi-model-compat.js";
+import { LOCAL_PROVIDER_ID } from "./pi-local-provider.js";
 import { loadProviderOAuth } from "./pi-oauth.js";
 import {
   OPENAI_COMPATIBLE_PROVIDER_ID,
   probeOpenAiCompatibleModels,
   registerOpenAiCompatibleCatalog,
 } from "./pi-openai-compatible-provider.js";
+import { paibotModels } from "./pi-registry.js";
 
 export type PiCatalogAuth = "api-key" | "oauth" | "both";
 
@@ -119,6 +117,8 @@ const pricedCatalogKeys = new Set<string>();
 /** PaiBot credits reserve a call's price before sending it, so they only run a model with one. */
 export function creditsCanPriceModel(entry: { provider: string; id: string }): boolean {
   if (modelCreditOfferings()) return Boolean(approvedModelCreditOffering(entry.provider, entry.id));
+  // PaiBot: a price that is only a minimum cannot reserve a call's cost.
+  if (modelProviderDefinition(canonicalPiProviderId(entry.provider))?.noLegacyCredits) return false;
   listPiCatalog();
   return pricedCatalogKeys.has(`${canonicalPiProviderId(entry.provider)}:${entry.id}`);
 }
@@ -132,6 +132,12 @@ const trimBaseUrl = (url: string) => trimEndChars(url.trim(), "/");
 export function isCatalogProviderBaseUrl(provider: string, url: string): boolean {
   listPiCatalog();
   return catalogBaseUrls.get(canonicalPiProviderId(provider))?.has(trimBaseUrl(url)) ?? false;
+}
+
+/** PaiBot: every base URL the model registry uses for this catalog provider. */
+export function catalogProviderBaseUrls(provider: string): readonly string[] {
+  listPiCatalog();
+  return [...(catalogBaseUrls.get(canonicalPiProviderId(provider)) ?? [])];
 }
 
 /** Pinned models-list URL for a catalog provider, taken from the model registry. */
@@ -153,27 +159,28 @@ export async function verifyCatalogProviderApiKey(
   // Public catalogs cannot establish key validity, so only a provider's own check can.
   const check = modelProviderDefinition(provider)?.keyCheck;
   if (!check) return;
+  const requestSignal = AbortSignal.any([
+    AbortSignal.timeout(MODEL_CONNECT_TIMEOUT_MS),
+    ...(signal ? [signal] : []),
+  ]);
   let response: Response;
   try {
     response = await fetchImpl(check.url, {
       headers: check.headers(input.apiKey.trim()),
       redirect: "error",
-      signal: AbortSignal.any([
-        AbortSignal.timeout(MODEL_CONNECT_TIMEOUT_MS),
-        ...(signal ? [signal] : []),
-      ]),
+      signal: requestSignal,
     });
   } catch {
     // Transport errors may contain the request's credential. Never forward them.
     if (signal?.aborted) throw new ConnectionSetupError(KEY_CHECK_CANCELLED);
     return;
   }
-  const rejected = await check.rejected(response);
+  const rejection = await check.rejection(response, requestSignal);
   void response.body?.cancel().catch(() => undefined);
-  if (rejected) {
-    throw new ConnectionSetupError(MODEL_KEY_REJECTED_ERROR);
-  }
   if (signal?.aborted) throw new ConnectionSetupError(KEY_CHECK_CANCELLED);
+  if (rejection) {
+    throw new ConnectionSetupError(rejection);
+  }
 }
 
 /**
@@ -252,9 +259,8 @@ function buildPiCatalog(): PiCatalogEntry[] {
   catalogBaseUrls.clear();
   hiddenCatalogKeys.clear();
   pricedCatalogKeys.clear();
-  const models = registerOpenAiCompatibleCatalog(
-    registerLocalProvider(applyPiModelCompatibility(builtinModels())),
-  );
+  // PaiBot: one registry builder (pi-registry.ts) adds the providers pi-ai lacks, e.g. Cortecs.
+  const models = registerOpenAiCompatibleCatalog(paibotModels());
   const entries: PiCatalogEntry[] = [];
   for (const provider of models.getProviders()) {
     const definition = modelProviderDefinition(provider.id);

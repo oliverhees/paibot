@@ -16,7 +16,7 @@ import type {
   WorkspaceExportLimits,
 } from "@paibot/adapter-kit";
 import { SandboxFileTooLargeError } from "@paibot/adapter-kit";
-import { abortableDelay } from "@paibot/core";
+import { abortableDelay, withAbort } from "@paibot/core";
 import { boundedSandboxCommandTimeoutMs } from "@paibot/core/node/sandbox-command";
 import { getLogger } from "@paibot/logging";
 import {
@@ -54,7 +54,6 @@ import {
   onBotScreen,
   PREPARE_LINUX_DESKTOP,
 } from "../../../computers/screens/linux-desktop.js";
-import { withAbort } from "../../../web/web-ssrf.js";
 import { daytonaRateLimitError } from "./daytona-rate-limit.js";
 import { isDaytonaExecutable, walkDaytonaWorkspace } from "./daytona-workspace.js";
 
@@ -332,7 +331,9 @@ export class DaytonaSandboxProvider extends LinuxDesktopSandbox implements Sandb
     try {
       const result = await sandbox.process.executeCommand(
         sandboxCommandArgv(request).map(shellQuote).join(" "),
-        workspaceCwd(root, request.cwd, ["/home/user", "/home/daytona"]),
+        request.outsideWorkspace
+          ? "/tmp"
+          : workspaceCwd(root, request.cwd, ["/home/user", "/home/daytona"]),
         request.env,
         Math.max(1, Math.ceil(timeoutMs / 1_000)),
       );

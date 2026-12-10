@@ -1,21 +1,7 @@
+# Runs only when started by hand (cost control).
 name: Dependency security
 
 on:
-  # Main and the nightly run catch newly published advisories.
-  pull_request:
-    paths:
-      - ".github/workflows/dependency-security.yml"
-      - "scripts/checks/dependency-audit.mjs"
-      - "pnpm-lock.yaml"
-      - "infra/sandboxes/protected-browser/package*.json"
-      # Its auditConfig lists the advisories the audit ignores.
-      - "pnpm-workspace.yaml"
-      # Its packageManager field picks the pnpm that runs the audit.
-      - "package.json"
-  push:
-    branches: [main]
-  schedule:
-    - cron: "19 5 * * *"
   workflow_dispatch:
 
 permissions:

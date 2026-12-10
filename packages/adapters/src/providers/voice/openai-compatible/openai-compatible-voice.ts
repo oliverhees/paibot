@@ -7,6 +7,7 @@ import type {
   VoiceProvider,
   VoiceSynthesizeRequest,
   VoiceTranscribeRequest,
+  VoiceUsage,
   VoiceVerifyResult,
 } from "@paibot/adapter-kit";
 import {
@@ -15,7 +16,7 @@ import {
   DEFAULT_COMPATIBLE_TTS_MODEL,
   OPENAI_COMPATIBLE_PROVIDER_ID,
 } from "@paibot/contracts";
-import { deadlineSignal, redactSecrets } from "@paibot/core";
+import { deadlineSignal, isAbortError, isTimeoutError, redactSecrets } from "@paibot/core";
 import {
   assertAllowedOpenAiCompatibleUrl,
   assertHttpsForKeyedOpenAiCompatibleUrl,
@@ -34,10 +35,25 @@ import {
   voiceRequestError,
 } from "../../../voice/voice-http.js";
 import type { VoiceProviderDefinition } from "../../../voice/voice-provider-descriptor.js";
+import { profileHostMatches } from "../../../voice/voice-provider-descriptor.js";
 import { OPENAI_VOICES } from "../openai/openai-voice.js";
 
 export { DEFAULT_COMPATIBLE_STT_MODEL, DEFAULT_COMPATIBLE_TTS_MODEL };
 export const OPENAI_COMPATIBLE_VOICE_PROVIDER_ID = OPENAI_COMPATIBLE_PROVIDER_ID;
+
+/**
+ * PaiBot: a profile marks a server whose replies and request fields are documented, so
+ * the adapter may rely on them. Without one, a server stays a plain, unmetered one.
+ */
+export const OPENAI_COMPATIBLE_VOICE_PROFILES = ["cortecs"] as const;
+export type OpenAiCompatibleVoiceProfile = (typeof OPENAI_COMPATIBLE_VOICE_PROFILES)[number];
+
+function isVoiceProfile(value: unknown): value is OpenAiCompatibleVoiceProfile {
+  return (OPENAI_COMPATIBLE_VOICE_PROFILES as readonly unknown[]).includes(value);
+}
+
+/** The longest a recording can run (8 MiB of audio at a generous 4 hours); a larger billed figure is not trusted. */
+const MAX_BILLED_SECONDS = 4 * 60 * 60;
 
 const PROVIDER_NAME = "The speech server";
 const MAX_MODEL_ID_LENGTH = 200;
@@ -73,6 +89,8 @@ export interface OpenAiCompatibleVoiceSecret {
   ttsModel: string;
   sttModel: string;
   transcriptionVocabulary?: string;
+  /** PaiBot: set by the deployment only, never by a connection form. */
+  profile?: OpenAiCompatibleVoiceProfile;
 }
 
 /** Names the field a refused transcription URL came from; any other failure passes through. */
@@ -108,6 +126,7 @@ export function serializeOpenAiCompatibleVoiceSecret(
     ttsModel?: string;
     sttModel?: string;
     transcriptionVocabulary?: string;
+    profile?: OpenAiCompatibleVoiceProfile;
   },
   previousPlaintext?: string,
   policy?: { allowPrivate?: boolean },
@@ -149,9 +168,19 @@ export function serializeOpenAiCompatibleVoiceSecret(
   }
   const transcriptionVocabulary =
     input.transcriptionVocabulary?.trim() ?? sameStt?.transcriptionVocabulary;
+  // a saved profile follows only while both servers stay the ones it was saved for.
+  const profile = input.profile ?? (sameStt === previous ? same?.profile : undefined);
+  if (profile !== undefined && !isVoiceProfile(profile)) {
+    throw new ConnectionSetupError("That speech server profile is not known.");
+  }
+  // the profile is never stored for a server other than its own.
+  if (profile !== undefined && !profileHostMatches({ profile, baseUrl, sttBaseUrl })) {
+    throw new ConnectionSetupError("That speech server profile does not match the server.");
+  }
   const secret: OpenAiCompatibleVoiceSecret = {
     kind: "openai_compatible",
     baseUrl,
+    ...(profile ? { profile } : {}),
     ...(sttBaseUrl ? { sttBaseUrl: sttBaseUrl } : {}),
     ...(apiKey ? { apiKey } : {}),
     ...(sttApiKey ? { sttApiKey } : {}),
@@ -205,6 +234,7 @@ export function parseOpenAiCompatibleVoiceSecret(plaintext: string): OpenAiCompa
         : undefined,
     ttsModel: typeof record.ttsModel === "string" ? record.ttsModel : DEFAULT_COMPATIBLE_TTS_MODEL,
     sttModel: typeof record.sttModel === "string" ? record.sttModel : DEFAULT_COMPATIBLE_STT_MODEL,
+    ...(isVoiceProfile(record.profile) ? { profile: record.profile } : {}),
   };
 }
 
@@ -524,6 +554,7 @@ export class OpenAiCompatibleVoiceProvider implements VoiceProvider {
             input: request.text,
             response_format: "mp3",
             ...(lang ? { lang_code: lang } : {}),
+            ...(secret.profile === "cortecs" ? CORTECS_EU_FIELDS : {}),
           }),
           signal,
         });
@@ -557,7 +588,7 @@ export class OpenAiCompatibleVoiceProvider implements VoiceProvider {
   async transcribe(
     request: VoiceTranscribeRequest,
     context: AdapterContext,
-  ): Promise<{ text: string }> {
+  ): Promise<{ text: string; usage?: VoiceUsage; providerRequestId?: string }> {
     const secret = parseOpenAiCompatibleVoiceSecret(request.apiKey);
     const apiKey = secret.sttBaseUrl ? secret.sttApiKey : secret.apiKey;
     const form = new FormData();
@@ -567,6 +598,9 @@ export class OpenAiCompatibleVoiceProvider implements VoiceProvider {
     const language = voiceLanguageHint(request.language);
     if (language) form.set("language", language);
     if (secret.transcriptionVocabulary) form.set("prompt", secret.transcriptionVocabulary);
+    if (secret.profile === "cortecs") {
+      for (const [name, value] of Object.entries(CORTECS_EU_FIELDS)) form.set(name, String(value));
+    }
     form.set(
       "file",
       new Blob([new Uint8Array(request.audio)], { type: request.mimeType || "audio/webm" }),
@@ -595,7 +629,17 @@ export class OpenAiCompatibleVoiceProvider implements VoiceProvider {
     }
     const parsed = parseJson(raw);
     if (parsed && typeof parsed === "object") {
-      return { text: String((parsed as { text?: unknown }).text ?? "").trim() };
+      const text = String((parsed as { text?: unknown }).text ?? "").trim();
+      if (secret.profile !== "cortecs") return { text };
+      const seconds = cortecsAudioSeconds(parsed);
+      const requestId = res.headers.get("x-request-id");
+      return {
+        text,
+        ...(seconds === undefined
+          ? {}
+          : { usage: { model: secret.sttModel, unit: "seconds" as const, units: seconds } }),
+        ...(requestId ? { providerRequestId: requestId } : {}),
+      };
     }
     // Anything else that is not labelled JSON is the transcript itself, even "1234" or "null".
     if (type === "application/json" || raw === null) {
@@ -603,6 +647,33 @@ export class OpenAiCompatibleVoiceProvider implements VoiceProvider {
     }
     return { text: raw.trim() };
   }
+}
+
+/**
+ * PaiBot: Cortecs asks for EU-only providers and zero data retention per request
+ * (`eu_native`, `allow_zero_data_retention`; https://docs.cortecs.ai/api/text-to-speech).
+ */
+const CORTECS_EU_FIELDS = { eu_native: true, allow_zero_data_retention: true } as const;
+
+/**
+ * PaiBot: a real call of 10.12.2026 showed that Cortecs reports the billed time as
+ * `usage: { type: "duration", seconds, cost, ... }`; there is no `audio_duration_seconds`.
+ * Zero seconds is valid: a one-word clip came back with `seconds: 0` and `cost: 0`, and
+ * Cortecs charges exactly that. A figure that cannot be right (other usage type, not a
+ * number, negative, longer than any upload) is left out, so the full reservation stays
+ * instead of a wrong bill.
+ */
+function cortecsAudioSeconds(body: object): number | undefined {
+  const usage = (body as { usage?: unknown }).usage;
+  if (!usage || typeof usage !== "object") return undefined;
+  const { type, seconds } = usage as { type?: unknown; seconds?: unknown };
+  return type === "duration" &&
+    typeof seconds === "number" &&
+    Number.isFinite(seconds) &&
+    seconds >= 0 &&
+    seconds <= MAX_BILLED_SECONDS
+    ? seconds
+    : undefined;
 }
 
 function isRefusal(res: Response): boolean {
@@ -641,11 +712,14 @@ function mediaType(res: Response): string {
 }
 
 function isNetworkError(error: Error): boolean {
-  return error.name === "TypeError" || error.name === "AbortError" || error.name === "TimeoutError";
+  return error.name === "TypeError" || isAbortError(error) || isTimeoutError(error);
 }
 
 export const openAiCompatibleVoice: VoiceProviderDefinition = {
   customEndpoints: true,
+  // PaiBot: only a profile that documents its duration field is measured; any other server stays unmetered.
+  transcriptionUsageUnit: (_model, connection) =>
+    connection?.profile === "cortecs" ? "seconds" : undefined,
   endpoint: (credential, operation) => {
     const server = openAiCompatibleVoiceServer(credential);
     return (operation === "transcribe" ? server?.sttEndpoint : undefined) || server?.endpoint;

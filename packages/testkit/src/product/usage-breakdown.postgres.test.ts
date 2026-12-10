@@ -216,6 +216,8 @@ describeBreakdown("usage.breakdown", () => {
       outputTokens: 0,
       totalTokens: 0,
       costUsd: 0,
+      // PaiBot: the credit-paid part of the cost.
+      creditCost: 0,
     });
 
     // A call without a price makes the cost unknown rather than zero.
@@ -502,6 +504,57 @@ describeBreakdown("usage.breakdown", () => {
       0.04,
       10,
     );
+  });
+
+  // PaiBot: credits are charged in the billing currency, so their part of a cost is told apart.
+  it("tells the part model credits paid from a member's own key", async () => {
+    const cookie = await signup(app, `usage-credit-${stamp}@paibot.test`, "Credit");
+    const bot = await rpc<{ id: string }>(app, cookie, "bots/create", {
+      name: "Credit",
+      title: "",
+      description: "",
+      instructions: "",
+      notifyOnFinish: false,
+    });
+    const thread = await prisma.thread.findFirstOrThrow({ where: { botId: bot.id } });
+    const row = (model: string, costUsd: number, funding: Record<string, string | null>) => ({
+      spaceId: thread.spaceId,
+      userId: thread.userId,
+      botId: bot.id,
+      runId: `run-credit-${model}-${stamp}`,
+      provider: "p",
+      model,
+      inputTokens: 10,
+      outputTokens: 10,
+      totalTokens: 20,
+      costUsd,
+      createdAt: new Date(),
+      ...funding,
+    });
+    await prisma.usageRecord.createMany({
+      data: [
+        row("router", 1.5, { billing: "credits" }),
+        // A tariff-priced call from before the funding was recorded still counts as credits.
+        row("router", 0.25, { billing: null, pricingVersion: "deployment-tariff:offering" }),
+        row("own", 0.4, { billing: "api_key" }),
+      ],
+    });
+    const usage = await rpc<UsageBreakdown>(app, cookie, "usage/breakdown", { range: "today" });
+    expect(usage.totals.costUsd).toBeCloseTo(2.15, 10);
+    expect(usage.totals.creditCost).toBeCloseTo(1.75, 10);
+    expect(usage.models.find((model) => model.model === "router")?.creditCost).toBeCloseTo(
+      1.75,
+      10,
+    );
+    expect(usage.models.find((model) => model.model === "own")?.creditCost).toBe(0);
+    expect(usage.bots[0]?.creditCost).toBeCloseTo(1.75, 10);
+    expect(usage.overTime.at(-1)?.creditCost).toBeCloseTo(1.75, 10);
+    expect(usage.routines[0]?.creditCost).toBeCloseTo(1.75, 10);
+    // This server bills no credits, so nothing reads in the billing currency by default.
+    expect(usage.creditBilling).toBeUndefined();
+    const summary = await rpc<UsageSummary>(app, cookie, "usage/summary");
+    expect(summary.creditCost).toBeCloseTo(1.75, 10);
+    expect(summary.models?.find((model) => model.model === "own")?.creditCost).toBe(0);
   });
 
   it("keeps a month's known totals when one of its days had only unpriced media", async () => {

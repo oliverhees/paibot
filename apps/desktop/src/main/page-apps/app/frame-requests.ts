@@ -1,6 +1,12 @@
 import type { PageState } from "@paibot/contracts";
 import { PAGE_NOTIFY_BODY_MAX_LENGTH, PAGE_NOTIFY_TITLE_MAX_LENGTH } from "@paibot/contracts";
-import { pageAskRequest, pageCopyRequest, pageLinkRequest, pageStateRequest } from "@paibot/core";
+import {
+  pageAskRequest,
+  pageCopyRequest,
+  pageLinkRequest,
+  pageSourceRequest,
+  pageStateRequest,
+} from "@paibot/core";
 
 /** What the page in the frame asked its app for, once it has been checked. */
 export type FrameRequest =
@@ -8,6 +14,7 @@ export type FrameRequest =
   | { kind: "open-link"; url: string }
   | { kind: "copy"; id: string; text: string }
   | { kind: "ask"; id: string; text: string }
+  | { kind: "source"; id: string }
   | { kind: "notify"; title: string; body: string };
 
 function line(value: unknown, max: number): string | null {
@@ -36,6 +43,10 @@ export function frameRequest(data: unknown): FrameRequest | null {
     case "paibot-page:ask": {
       const ask = pageAskRequest(data);
       return ask ? { kind: "ask", ...ask } : null;
+    }
+    case "paibot-page:source-fetch": {
+      const source = pageSourceRequest(data);
+      return source ? { kind: "source", id: source.id } : null;
     }
     case "paibot-page:notify": {
       const title = line(message.title, PAGE_NOTIFY_TITLE_MAX_LENGTH);

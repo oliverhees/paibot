@@ -135,14 +135,14 @@ async function readCatalog(
   if (saved?.syncedAt && Date.parse(saved.syncedAt) >= started) return saved;
   const key = connectionKey(connection);
   if (!key) throw new CredentialProviderError("not_allowed");
-  let items: ProviderCatalogItem[];
+  let listed: ReturnType<typeof parseProviderCatalog>;
   try {
     const opened = await callCredentialProvider(
       { connectionId: connection.id, userId: scope.userId, origin: connection.origin, key },
       { method: "GET", path: "/v1/catalog", payload: { kind: "catalog", itemId: "", origin: "" } },
       { signal: lease.signal },
     );
-    items = parseProviderCatalog(opened);
+    listed = parseProviderCatalog(opened);
   } catch (error) {
     // Saved for every process, so a provider that is down is not asked again on each read.
     await bestEffort(
@@ -153,7 +153,7 @@ async function readCatalog(
       error instanceof CredentialProviderError ? error.reason : "invalid",
     );
   }
-  const catalog = await saveCatalog(deps, scope, connection, items, lease);
+  const catalog = await saveCatalog(deps, scope, connection, listed.items, lease, listed.saves);
   await vaultChanged(deps, scope.userId);
   return catalog;
 }
@@ -386,7 +386,16 @@ async function mirror(
         ...(item.code && { code: true }),
         auto: true,
       };
-      if (await save(deps, scope, name, site, reference, { createOnly: true, title, lease }))
+      // PaiBot: a new mirror asks before it fills; a later change by the person stays, since only
+      // a login made here is given this policy.
+      if (
+        await save(deps, scope, name, site, reference, {
+          createOnly: true,
+          title,
+          lease,
+          policy: "ask",
+        })
+      )
         await event("credential.created", connectionId, name);
     }
   return changed;
@@ -444,7 +453,7 @@ async function save(
   reference: ExternalLoginReference,
   options: Pick<
     Parameters<typeof storeBotSecret>[0],
-    "createOnly" | "unchanged" | "title" | "lease"
+    "createOnly" | "unchanged" | "title" | "lease" | "policy"
   >,
 ): Promise<boolean> {
   try {

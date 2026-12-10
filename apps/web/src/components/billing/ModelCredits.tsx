@@ -21,14 +21,6 @@ import {
 } from "@paibot/i18n/billing";
 import { tierComputerDescription } from "@paibot/i18n/computer-usage";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
   Button,
   Dialog,
   DialogContent,
@@ -46,8 +38,11 @@ import type { RpcClient } from "../../lib/query/rpc";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { SettingsCard } from "../settings/SettingsRows";
 import { ComputerUsage } from "./ComputerUsage";
+import { useCreditPlanFeeText } from "./CreditPlanFee";
+import { CreditsNeedPlan } from "./CreditsNeedPlan";
 import type { CreditAmount } from "./PlanControls";
 import { ByokIntervalToggle, ByokTierSelect, CreditAmountSelect } from "./PlanControls";
+import { IncludedUsageMeter } from "./PlanUsage";
 
 type TierOffer = NonNullable<BillingStatus["byokTiers"]>[number];
 
@@ -135,6 +130,8 @@ export function ModelCreditsSettings({
     (recurring ? HeldCreditAmountSchema : ModelCreditAmountSchema)
       .catch(DEFAULT_MONTHLY_CREDIT_AMOUNT)
       .parse(status.monthlyAmountCents);
+  const newMonthlyNeedsPlan = Boolean(status.creditsNeedPlan && !recurring);
+  const feeText = useCreditPlanFeeText(status, amount);
   const [topupAmount, setTopupAmount] = useState<CreditAmount>(MODEL_CREDIT_AMOUNTS[0]);
   const [purchaseOpen, setPurchaseOpen] = useState(false);
   const [interval, setByokInterval] = useState<ByokInterval>("month");
@@ -259,7 +256,7 @@ export function ModelCreditsSettings({
       <SettingsCard>
         <div className="flex items-center justify-between">
           <SectionHeading variant="label">
-            <Trans>Available credits</Trans>
+            {status.planUsage ? <Trans>AI usage</Trans> : <Trans>Available credits</Trans>}
           </SectionHeading>
           <Button
             size="icon"
@@ -271,16 +268,24 @@ export function ModelCreditsSettings({
             <RefreshCw />
           </Button>
         </div>
-        <p className="mt-2 text-display font-medium tabular-nums">{balance}</p>
-        <p className="mt-2 text-body text-muted-foreground">
-          {status.funding === "byok" && freeUntil ? (
-            <Trans>Using your API key. Free plan ends {freeUntil}.</Trans>
-          ) : status.funding === "byok" ? (
-            <Trans>Using your API key</Trans>
-          ) : (
-            <Trans>Monthly credits expire at renewal. Top-ups do not expire.</Trans>
-          )}
-        </p>
+        {status.planUsage ? (
+          <div className="mt-3">
+            <IncludedUsageMeter usage={status.planUsage} ending={status.cancelAtPeriodEnd} />
+          </div>
+        ) : (
+          <p className="mt-2 text-display font-medium tabular-nums">{balance}</p>
+        )}
+        {status.planUsage ? null : (
+          <p className="mt-2 text-body text-muted-foreground">
+            {status.funding === "byok" && freeUntil ? (
+              <Trans>Using your API key. Free plan ends {freeUntil}.</Trans>
+            ) : status.funding === "byok" ? (
+              <Trans>Using your API key</Trans>
+            ) : (
+              <Trans>Monthly credits expire at renewal. Top-ups do not expire.</Trans>
+            )}
+          </p>
+        )}
         {status.canManage ? (
           <div className="mt-5 flex flex-wrap items-center gap-3">
             {freeUntil && tiers.length > 1 ? (
@@ -319,13 +324,18 @@ export function ModelCreditsSettings({
                 />
               </Button>
             ) : null}
-            <Button
-              variant={freeUntil ? "secondary" : "default"}
-              disabled={!status.creditPurchasesEnabled}
-              onClick={() => setPurchaseOpen(true)}
-            >
-              <Trans>Add credits</Trans>
-            </Button>
+            {/* PaiBot: credits only in addition to a plan, where the deployment requires one. */}
+            {status.creditsNeedPlan ? (
+              <CreditsNeedPlan status={status} onStartPlan={() => setEndTrialOpen(true)} />
+            ) : (
+              <Button
+                variant={freeUntil ? "secondary" : "default"}
+                disabled={!status.creditPurchasesEnabled}
+                onClick={() => setPurchaseOpen(true)}
+              >
+                {status.planUsage ? <Trans>Add extra usage</Trans> : <Trans>Add credits</Trans>}
+              </Button>
+            )}
           </div>
         ) : null}
       </SettingsCard>
@@ -440,58 +450,50 @@ export function ModelCreditsSettings({
         }
         confirmLabel={<Trans>Switch</Trans>}
       />
-      <AlertDialog
+      <ConfirmDialog
         open={tierTarget !== null}
-        onOpenChange={(open) => {
-          if (!open) setTierTarget(null);
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              <Trans>Switch to {tierTargetName}?</Trans>
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {status.state === "trialing" ? (
-                <Trans>Your plan becomes {tierTargetLabel} when your trial ends.</Trans>
-              ) : (tierTargetPrice ?? 0) > (status.byokPriceCents ?? 0) ? (
-                <Trans>Your card is charged the prorated difference today.</Trans>
-              ) : (
-                <Trans>The unused difference is credited to your next invoice.</Trans>
-              )}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>
-              <Trans>Cancel</Trans>
-            </AlertDialogCancel>
-            <AlertDialogAction
-              disabled={pending}
-              onClick={() =>
-                action(async (client) => {
-                  const tier = tierTarget?.tier;
-                  setTierTarget(null);
-                  if (!tier) return;
-                  await client.billing.changeTier({ tier });
-                  await refresh();
-                })
-              }
-            >
-              <Trans>Switch</Trans>
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-      {status.canManage ? (
+        onCancel={() => setTierTarget(null)}
+        variant="default"
+        title={<Trans>Switch to {tierTargetName}?</Trans>}
+        description={
+          status.state === "trialing" ? (
+            <Trans>Your plan becomes {tierTargetLabel} when your trial ends.</Trans>
+          ) : (tierTargetPrice ?? 0) > (status.byokPriceCents ?? 0) ? (
+            <Trans>Your card is charged the prorated difference today.</Trans>
+          ) : (
+            <Trans>The unused difference is credited to your next invoice.</Trans>
+          )
+        }
+        confirmDisabled={pending}
+        onConfirm={() =>
+          action(async (client) => {
+            const tier = tierTarget?.tier;
+            setTierTarget(null);
+            if (!tier) return;
+            await client.billing.changeTier({ tier });
+            await refresh();
+          })
+        }
+        confirmLabel={<Trans>Switch</Trans>}
+      />
+      {/* PaiBot: a running monthly plan keeps its amount; a new one needs a plan first. */}
+      {status.canManage && !(newMonthlyNeedsPlan && !status.hasCustomer) ? (
         <SettingsCard>
           <SectionHeading variant="label">
             <Trans>Monthly credits</Trans>
           </SectionHeading>
-          <div className="mt-4 flex flex-wrap items-center gap-3">
+          <div
+            className={`mt-4 flex flex-wrap items-center gap-3${newMonthlyNeedsPlan ? " hidden" : ""}`}
+          >
             <CreditAmountSelect
               monthly
               compact
               value={amount}
+              held={
+                recurring
+                  ? HeldCreditAmountSchema.safeParse(status.monthlyAmountCents).data
+                  : undefined
+              }
               onChange={(next) =>
                 setChosenAmount(ModelCreditAmountSchema.safeParse(next).data ?? null)
               }
@@ -533,6 +535,10 @@ export function ModelCreditsSettings({
               )}
             </Button>
           </div>
+          {/* PaiBot: with a plan fee, only the rest of the price is credit. */}
+          {feeText && !newMonthlyNeedsPlan ? (
+            <p className="mt-3 text-body text-muted-foreground">{feeText}</p>
+          ) : null}
           {status.hasCustomer ? (
             <Button
               className="mt-4"
@@ -585,10 +591,14 @@ export function ModelCreditsSettings({
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>
             <DialogTitle>
-              <Trans>Add credits</Trans>
+              {status.planUsage ? <Trans>Add extra usage</Trans> : <Trans>Add credits</Trans>}
             </DialogTitle>
             <DialogDescription>
-              <Trans>One-time purchase. Credits do not expire.</Trans>
+              {status.planUsage ? (
+                <Trans>One-time purchase. Used after your monthly usage and does not expire.</Trans>
+              ) : (
+                <Trans>One-time purchase. Credits do not expire.</Trans>
+              )}
             </DialogDescription>
           </DialogHeader>
           <CreditAmountSelect

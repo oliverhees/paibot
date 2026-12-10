@@ -1,6 +1,11 @@
 export const ZH_TW_MESSAGES: Record<string, string> = {
   "Hi {name},": "{name}，你好：",
   "Hi there,": "你好：",
+  // PaiBot: footer line and legal links of the shared email layout.
+  Imprint: "法律資訊",
+  "Privacy policy": "隱私權政策",
+  "You are receiving this email because it relates to your PaiBot account.":
+    "你收到這封郵件，是因為它與你的 PaiBot 帳戶有關。",
   "Verify your PaiBot email": "驗證你的 PaiBot 電子郵件",
   "Verify email": "驗證電子郵件",
   "Then return to PaiBot to sign in.": "接著返回 PaiBot 登入。",

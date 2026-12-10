@@ -1,5 +1,5 @@
 import { createPublicKey, generateKeyPairSync, sign } from "node:crypto";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -10,7 +10,9 @@ import {
   linuxUpdateSignatureMessage,
   SignatureUnreachableError,
   sha512File,
+  verifiesDownloadedUpdates,
   verifyDownloadedLinuxUpdate,
+  verifyDownloadedUpdate,
   verifyLinuxUpdate,
 } from "./linux-update-signature.js";
 
@@ -115,7 +117,7 @@ describe("fetchLinuxUpdateSignature", () => {
     for (const [version, name] of [
       ["1.2.3/../../x", "PaiBot-1.2.3.AppImage"],
       ["1.2.3", "../PaiBot-1.2.3.AppImage"],
-      ["1.2.3", "PaiBot-1.2.3.exe"],
+      ["1.2.3", "PaiBot-1.2.3.sh"],
     ] as const) {
       await expect(fetchLinuxUpdateSignature(version, name, fetchUrl)).rejects.toThrow();
     }
@@ -216,5 +218,175 @@ describe("verifyDownloadedLinuxUpdate", () => {
     ).catch((caught: unknown) => caught);
     expect(classifyUpdaterFailure(error).kind).toBe("signature");
     expect(existsSync(file)).toBe(false);
+  });
+});
+
+// PaiBot: Windows installers carry no Authenticode signature, so they are held to the same Ed25519 check.
+describe("verifyDownloadedUpdate for the Windows installer", () => {
+  function installer(contents = "fake installer") {
+    const dir = mkdtempSync(path.join(tmpdir(), "win-update-"));
+    dirs.push(dir);
+    const file = path.join(dir, "PaiBot-Setup-1.2.3.exe");
+    writeFileSync(file, contents);
+    return file;
+  }
+
+  it("is the same function the Linux path uses", () => {
+    expect(verifyDownloadedUpdate).toBe(verifyDownloadedLinuxUpdate);
+  });
+
+  it("fetches the signature beside the installer in the official release", async () => {
+    const fetchUrl = respond("signature\n");
+    expect(await fetchLinuxUpdateSignature("1.2.3", "PaiBot-Setup-1.2.3.exe", fetchUrl)).toBe(
+      "signature\n",
+    );
+    expect(fetchUrl).toHaveBeenCalledWith(
+      "https://github.com/oliverhees/paibot/releases/download/v1.2.3/PaiBot-Setup-1.2.3.exe.sig",
+      expect.any(AbortSignal),
+    );
+  });
+
+  it("keeps an installer with a valid signature", async () => {
+    const file = installer();
+    await verifyDownloadedUpdate(
+      { version: "1.2.3", downloadedFile: file },
+      respond(await signatureFor(file)),
+      publicKey,
+    );
+    expect(existsSync(file)).toBe(true);
+  });
+
+  it.each([
+    [
+      "wrong (another key)",
+      async (file: string) =>
+        respond(await signatureFor(file, generateKeyPairSync("ed25519").privateKey)),
+    ],
+    [
+      "for other content",
+      async (file: string) => {
+        const signature = await signatureFor(file);
+        writeFileSync(file, "tampered installer");
+        return respond(signature);
+      },
+    ],
+    ["missing", async () => respond("Not Found", { status: 404 })],
+  ])("deletes an installer whose signature is %s", async (_case, fetchFor) => {
+    const file = installer();
+    const fetchUrl = await fetchFor(file);
+    const error = await verifyDownloadedUpdate(
+      { version: "1.2.3", downloadedFile: file },
+      fetchUrl,
+      publicKey,
+    ).catch((caught: unknown) => caught);
+    expect(classifyUpdaterFailure(error).kind).toBe("signature");
+    expect(existsSync(file)).toBe(false);
+  });
+
+  it("rejects the test key against the embedded release key", async () => {
+    const file = installer();
+    expect(await verifyLinuxUpdate(file, await signatureFor(file), "1.2.3")).toBe(false);
+  });
+});
+
+// PaiBot: attack cases from the security review of the Windows update check.
+describe("Windows update attacks", () => {
+  const NAME = "PaiBot-Setup-1.2.3.exe";
+  const answers = (map: Record<string, string | number | Error>) =>
+    vi.fn(async (url: string) => {
+      const answer = map[url.split("/download/")[1] ?? ""];
+      if (answer instanceof Error) throw answer;
+      if (typeof answer === "number") return new Response(null, { status: answer });
+      if (answer === undefined) return new Response(null, { status: 404 });
+      return new Response(answer, { status: 200 });
+    });
+  function download(name: string, contents: string) {
+    const dir = mkdtempSync(path.join(tmpdir(), "win-attack-"));
+    dirs.push(dir);
+    const file = path.join(dir, name);
+    writeFileSync(file, contents);
+    return file;
+  }
+  async function attempt(file: string, version: string, fetchUrl: ReturnType<typeof answers>) {
+    return verifyDownloadedUpdate({ version, downloadedFile: file }, fetchUrl, publicKey).then(
+      () => "ok",
+      () => (existsSync(file) ? "rejected-kept" : "rejected-deleted"),
+    );
+  }
+
+  it("accepts the real installer with its signature", async () => {
+    const file = download(NAME, "real installer");
+    const sig = await signatureFor(file);
+    expect(await attempt(file, "1.2.3", answers({ [`v1.2.3/${NAME}.sig`]: sig }))).toBe("ok");
+  });
+
+  it("rejects other content that carries a real signature", async () => {
+    const real = download(NAME, "real installer");
+    const sig = await signatureFor(real);
+    const evil = download(NAME, "evil installer");
+    expect(await attempt(evil, "1.2.3", answers({ [`v1.2.3/${NAME}.sig`]: sig }))).toBe(
+      "rejected-deleted",
+    );
+  });
+
+  it("deletes the download when the signature answers 404", async () => {
+    const file = download(NAME, "evil installer");
+    expect(await attempt(file, "1.2.3", answers({}))).toBe("rejected-deleted");
+  });
+
+  it.each([
+    ["the server is offline", new Error("offline")],
+    ["the server answers 503", 503],
+  ])("keeps the download, without installing it, when %s", async (_case, answer) => {
+    const file = download(NAME, "evil installer");
+    const fetchUrl = answers({ [`v1.2.3/${NAME}.sig`]: answer });
+    expect(await attempt(file, "1.2.3", fetchUrl)).toBe("rejected-kept");
+  });
+
+  it("rejects an older signed build relabelled as a newer version", async () => {
+    const real = download(NAME, "real installer");
+    const sig = await signatureFor(real);
+    const file = download("PaiBot-Setup-1.2.4.exe", "real installer");
+    expect(
+      await attempt(file, "1.2.4", answers({ "v1.2.4/PaiBot-Setup-1.2.4.exe.sig": sig })),
+    ).toBe("rejected-deleted");
+  });
+
+  it.each([
+    ["an upper-case extension", "PaiBot-Setup-1.2.3.EXE"],
+    ["another installer type", "PaiBot-Setup-1.2.3.msi"],
+  ])("rejects %s", async (_case, name) => {
+    const file = download(name, "real installer");
+    expect(await attempt(file, "1.2.3", answers({}))).toBe("rejected-deleted");
+  });
+
+  it("rejects an AppImage signature offered for the installer", async () => {
+    const file = download(NAME, "real installer");
+    const other = download("PaiBot-1.2.3.AppImage", "real installer");
+    const sig = await signatureFor(other);
+    expect(await attempt(file, "1.2.3", answers({ [`v1.2.3/${NAME}.sig`]: sig }))).toBe(
+      "rejected-deleted",
+    );
+  });
+
+  it("rejects a version that is a path", async () => {
+    const file = download(NAME, "evil installer");
+    const fetchUrl = answers({});
+    expect(await attempt(file, "1.2.3/../../evil", fetchUrl)).toBe("rejected-deleted");
+    expect(fetchUrl).not.toHaveBeenCalled();
+  });
+});
+
+describe("verifiesDownloadedUpdates", () => {
+  it("covers Linux and Windows, not macOS", () => {
+    expect(verifiesDownloadedUpdates("linux")).toBe(true);
+    expect(verifiesDownloadedUpdates("win32")).toBe(true);
+    expect(verifiesDownloadedUpdates("darwin")).toBe(false);
+  });
+
+  it("is what main.ts hands to the updater", () => {
+    const main = readFileSync(path.resolve(import.meta.dirname, "../main.ts"), "utf8");
+    expect(main).toContain("verifiesDownloadedUpdates(process.platform)");
+    expect(main).toContain("verifyDownloadedUpdate(update");
   });
 });

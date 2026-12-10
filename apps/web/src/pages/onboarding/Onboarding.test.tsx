@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 
 import { deferred } from "@paibot/core/test-async";
-import type { ReactNode } from "react";
 import { act } from "react";
 import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
@@ -42,15 +41,6 @@ vi.mock("../../lib/query/rpc", () => ({
     },
   },
 }));
-vi.mock("@lingui/react/macro", () => {
-  const t = (parts: TemplateStringsArray, ...values: unknown[]) => String.raw(parts, ...values);
-  return {
-    useLingui: () => ({ t }),
-    Trans: ({ children }: { children?: ReactNode }) => children,
-    Plural: ({ one, other, value }: { one: string; other: string; value: number }) =>
-      value === 1 ? one : other,
-  };
-});
 
 import { rpc } from "../../lib/query/rpc";
 import { OnboardingPage } from "./Onboarding";
@@ -170,8 +160,9 @@ it("recovers a failed discovery and searches a long custom endpoint list during 
       apiProtocol: "chat-completions",
     }),
   );
+  // Nothing is chosen until the user picks a model.
   await act(async () =>
-    document.querySelector<HTMLElement>('[aria-label="Models from server"]')!.click(),
+    document.querySelector<HTMLElement>('[aria-label="Choose a model"]')!.click(),
   );
   await change("Search models", "found-10");
   expect([...document.querySelectorAll("[cmdk-item]")].map((row) => row.textContent)).toEqual([
@@ -212,6 +203,48 @@ it("offers the plans when PaiBot credits are chosen with no credits on the accou
   expect(rpc.billing.selectFunding).toHaveBeenCalledWith({ funding: "credits", surface: "web" });
   expect(billing.showPlans).toHaveBeenCalledOnce();
   expect(assign).not.toHaveBeenCalled();
+});
+
+// PaiBot: a provider listed only through credit offerings is not offered for a key.
+it("does not offer to connect a provider listed only through credit offerings", async () => {
+  vi.mocked(rpc.models.list).mockResolvedValueOnce([
+    {
+      provider: "openai-compatible",
+      providerName: "OpenAI-compatible",
+      id: "",
+      label: "Custom",
+      billing: "API key",
+    },
+    {
+      provider: "cortecs",
+      providerName: "Cortecs",
+      id: "fixture-credit-model",
+      label: "Fixture credit model",
+      billing: "Uses PaiBot credits",
+      managed: true,
+      creditOfferingId: "offering-example",
+    },
+  ]);
+  const root = mountRoot();
+  await act(async () =>
+    root.render(
+      <MemoryRouter initialEntries={["/onboarding"]}>
+        <Routes>
+          <Route path="/onboarding/:step?" element={<OnboardingPage />} />
+        </Routes>
+      </MemoryRouter>,
+    ),
+  );
+  await act(async () =>
+    account.resolve({ needsModel: true, needsSignupSurvey: false, billingEnabled: true }),
+  );
+  await act(async () => document.querySelector<HTMLElement>('[aria-label="Provider"]')!.click());
+  const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')].map(
+    (option) => option.textContent,
+  );
+  expect(options).toContain("PaiBot credits");
+  expect(options).toContain("OpenAI-compatible");
+  expect(options).not.toContain("Cortecs");
 });
 
 it.each([

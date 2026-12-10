@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { Fragment } from "react";
 import {
   Body,
+  Column,
   Container,
   Button as EmailButton,
   Head,
@@ -13,16 +14,19 @@ import {
   Html,
   Img,
   Link,
+  Row,
   render,
   Section,
   Text,
   toPlainText,
 } from "react-email";
+import { AR_MESSAGES } from "./locales/ar.js";
 import { DE_MESSAGES } from "./locales/de.js";
 import { ES_MESSAGES } from "./locales/es.js";
 import { FR_MESSAGES } from "./locales/fr.js";
 import { HE_MESSAGES } from "./locales/he.js";
 import { HI_MESSAGES } from "./locales/hi.js";
+import { ID_MESSAGES } from "./locales/id.js";
 import { IT_MESSAGES } from "./locales/it.js";
 import { JA_MESSAGES } from "./locales/ja.js";
 import { KO_MESSAGES } from "./locales/ko.js";
@@ -37,11 +41,13 @@ import { ZH_TW_MESSAGES } from "./locales/zh-TW.js";
 
 /** Email copy by app language, keyed by the English text. Any other language reads English. */
 export const CATALOGS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  ar: AR_MESSAGES,
   de: DE_MESSAGES,
   es: ES_MESSAGES,
   fr: FR_MESSAGES,
   he: HE_MESSAGES,
   hi: HI_MESSAGES,
+  id: ID_MESSAGES,
   it: IT_MESSAGES,
   ja: JA_MESSAGES,
   ko: KO_MESSAGES,
@@ -98,9 +104,64 @@ export function emailText(locale: string) {
     translate(catalog, text, values);
 }
 
+// PaiBot: PaiBot's own email layout (brand header, lime button, footer) and a greeting that
+// skips the placeholder name "Account".
+/**
+ * Accounts made by the setup command or the first-account page carry this placeholder as their
+ * name; it is not a person's name, so a greeting must not use it.
+ */
+const PLACEHOLDER_NAMES = new Set(["account"]);
+
 export function greeting(say: ReturnType<typeof emailText>, name: string): string {
   const shown = displayName(name, "");
-  return shown ? say("Hi {name},", { name: shown }) : say("Hi there,");
+  const named = shown && !PLACEHOLDER_NAMES.has(shown.toLowerCase());
+  return named ? say("Hi {name},", { name: shown }) : say("Hi there,");
+}
+
+/** The brand's own colours, from the web tokens: lime fill, near-black ink. */
+const BRAND = {
+  lime: webDarkTokens.chatUser,
+  ink: webDarkTokens.chatUserForeground,
+  headerBackground: webDarkTokens.background,
+};
+/** Named fonts first, then system fonts: an email must not load a font from any server. */
+const FONT_STACK =
+  "Inter, Montserrat, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, Helvetica, sans-serif";
+
+/** The page the mail layout links as "Imprint" and "Privacy policy", from the same variables the API reads. */
+export type EmailLegalLinks = { imprintUrl?: string; privacyUrl?: string };
+
+function httpUrl(value: string | undefined): string | undefined {
+  const text = value?.trim();
+  if (!text) return undefined;
+  try {
+    const url = new URL(text);
+    return url.protocol === "https:" || url.protocol === "http:" ? url.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Footer links, only for the ones the operator set. Read where the mail is built, so the API and
+ * the worker (which both send mail) need only the environment, as EMAIL_COPY_DIR does.
+ */
+export function emailLegalLinks(env: NodeJS.ProcessEnv = process.env): EmailLegalLinks {
+  const imprintUrl = httpUrl(env.IMPRINT_URL);
+  const privacyUrl = httpUrl(env.PRIVACY_POLICY_URL);
+  return {
+    ...(imprintUrl ? { imprintUrl } : {}),
+    ...(privacyUrl ? { privacyUrl } : {}),
+  };
+}
+
+/** Where the mascot picture in the header is served: the web app's own address. */
+export const EMAIL_MASCOT_PATH = "/mail-pai.png";
+
+/** The mascot's absolute address, or nothing while WEB_ORIGIN is unset (a mail cannot use a relative path). */
+export function emailMascotUrl(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const origin = httpUrl(env.WEB_ORIGIN);
+  return origin ? new URL(EMAIL_MASCOT_PATH, origin).href : undefined;
 }
 
 export async function message(
@@ -111,6 +172,9 @@ export async function message(
   unsubscribeUrl?: string,
   image?: { src: string; alt: string },
 ): Promise<TransactionalEmail> {
+  const say = emailText(locale);
+  const mascotUrl = emailMascotUrl();
+  const { imprintUrl, privacyUrl } = emailLegalLinks();
   const html = await render(
     <Html lang={locale} dir={textDirectionForLocale(locale)}>
       <Head>
@@ -121,7 +185,9 @@ export async function message(
           .email-card { background-color: ${webDarkTokens.dialog} !important; color: ${webDarkTokens.foreground} !important; border-color: ${webDarkTokens.border} !important; }
           .email-card p, .email-card a { color: ${webDarkTokens.foreground} !important; }
           .email-card p.email-muted, .email-card p.email-muted a { color: ${webDarkTokens.mutedForeground} !important; }
-          .email-card a.email-button { background-color: ${webDarkTokens.primary} !important; color: ${webDarkTokens.primaryForeground} !important; }
+          .email-card a.email-button { background-color: ${BRAND.lime} !important; color: ${BRAND.ink} !important; }
+          .email-card hr { border-color: ${webDarkTokens.border} !important; }
+          .email-card p.email-wordmark { color: ${BRAND.lime} !important; }
         }`}</style>
       </Head>
       <Body
@@ -129,7 +195,7 @@ export async function message(
         style={{
           backgroundColor: lightTokens.muted,
           color: lightTokens.foreground,
-          fontFamily: "Arial, Helvetica, sans-serif",
+          fontFamily: FONT_STACK,
           margin: 0,
           padding: "32px 12px",
         }}
@@ -145,6 +211,42 @@ export async function message(
             overflow: "hidden",
           }}
         >
+          {/* Pai next to the text wordmark on the dark brand band, in both light and dark mail
+              apps. The wordmark stays text, so the header reads with images blocked. The picture
+              is a small PNG served by the web app itself, never another server. */}
+          <Section
+            className="email-header"
+            style={{ backgroundColor: BRAND.headerBackground, padding: "16px 32px" }}
+          >
+            <Row>
+              {mascotUrl ? (
+                <Column style={{ width: "48px", verticalAlign: "middle" }}>
+                  <Img
+                    src={mascotUrl}
+                    alt="PaiBot"
+                    width="48"
+                    height="48"
+                    style={{ display: "block", width: "48px", height: "48px" }}
+                  />
+                </Column>
+              ) : null}
+              <Column style={{ verticalAlign: "middle", paddingLeft: mascotUrl ? "16px" : 0 }}>
+                <Text
+                  className="email-wordmark"
+                  style={{
+                    margin: 0,
+                    color: BRAND.lime,
+                    fontFamily: FONT_STACK,
+                    fontSize: "24px",
+                    fontWeight: 700,
+                    letterSpacing: "-0.5px",
+                  }}
+                >
+                  PaiBot
+                </Text>
+              </Column>
+            </Row>
+          </Section>
           {image ? (
             <Img
               src={image.src}
@@ -153,30 +255,36 @@ export async function message(
               style={{ width: "100%", height: "auto" }}
             />
           ) : null}
-          <Section style={{ padding: "24px 32px" }}>
-            {image ? null : (
-              // Text, not a hosted logo: self-hosted servers send these too, and must not call out.
-              <Text
-                style={{
-                  margin: "0 0 24px",
-                  fontSize: "22px",
-                  fontWeight: 600,
-                  letterSpacing: "-0.5px",
-                }}
-              >
-                paibot
-              </Text>
-            )}
+          <Section style={{ padding: "28px 32px 24px" }}>
             {content}
-            {unsubscribeUrl ? (
-              <>
-                <Hr style={{ borderColor: lightTokens.border, marginTop: "28px" }} />
-                <FinePrint>
+            <Hr style={{ borderColor: lightTokens.border, marginTop: "28px" }} />
+            <FinePrint>
+              <strong>PaiBot</strong>
+              {" · "}
+              {say("You are receiving this email because it relates to your PaiBot account.")}
+              {unsubscribeUrl ? (
+                <>
+                  {" · "}
                   <Link href={unsubscribeUrl} style={{ color: lightTokens.mutedForeground }}>
-                    {emailText(locale)("Unsubscribe")}
+                    {say("Unsubscribe")}
                   </Link>
-                </FinePrint>
-              </>
+                </>
+              ) : null}
+            </FinePrint>
+            {imprintUrl || privacyUrl ? (
+              <FinePrint>
+                {imprintUrl ? (
+                  <Link href={imprintUrl} style={{ color: lightTokens.mutedForeground }}>
+                    {say("Imprint")}
+                  </Link>
+                ) : null}
+                {imprintUrl && privacyUrl ? " · " : null}
+                {privacyUrl ? (
+                  <Link href={privacyUrl} style={{ color: lightTokens.mutedForeground }}>
+                    {say("Privacy policy")}
+                  </Link>
+                ) : null}
+              </FinePrint>
             ) : null}
           </Section>
         </Container>
@@ -209,10 +317,10 @@ export function Button({ href, children }: { href: string; children: ReactNode }
         href={href}
         className="email-button"
         style={{
-          backgroundColor: lightTokens.primary,
-          color: lightTokens.primaryForeground,
+          backgroundColor: BRAND.lime,
+          color: BRAND.ink,
           borderRadius: "8px",
-          padding: "11px 20px",
+          padding: "12px 22px",
           fontSize: "15px",
           fontWeight: 600,
           textDecoration: "none",

@@ -844,6 +844,7 @@ describeWithDatabase("Composio catalog reconciliation", () => {
       );
       expect(tools.map((tool) => tool.name)).toEqual([
         "GMAIL_FETCH_EMAILS",
+        "GMAIL_LIST_MESSAGES",
         "GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID",
         "GMAIL_FETCH_MESSAGE_BY_THREAD_ID",
         "GMAIL_SEND_EMAIL",

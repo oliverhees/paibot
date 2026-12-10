@@ -1,9 +1,28 @@
 import type { CodexLiveCatalog } from "@paibot/adapters";
-import { mcpStdioRefusal, providerCatalogCache, validateBotModelChange } from "@paibot/adapters";
+import {
+  mcpStdioRefusal,
+  personalModelConnectionUsable,
+  providerCatalogCache,
+  teamBotWorkspaceDirectory,
+  validateBotModelChange,
+  wakeableComputerRef,
+} from "@paibot/adapters";
 import type { Actor } from "@paibot/contracts";
 import { canonicalPiProviderId, ModelConnectInputSchema } from "@paibot/contracts";
-import type { createRepos } from "@paibot/db";
-import { findModelCredential, Prisma, serverSecretIn, withTransactionRetry } from "@paibot/db";
+import {
+  isCredentialWorkspacePath,
+  isSafeWorkspaceImportPath,
+  looksLikeCredential,
+} from "@paibot/core";
+import type { createGroupRepos, createRepos } from "@paibot/db";
+import {
+  findModelCredential,
+  IsolationError,
+  Prisma,
+  parseComputerMode,
+  serverSecretIn,
+  withTransactionRetry,
+} from "@paibot/db";
 import { getLogger } from "@paibot/logging";
 import { isAdmin } from "../auth/admins.js";
 import type { createMcpServers } from "../integrations/mcp-servers.js";
@@ -14,6 +33,7 @@ import {
   prepareModelCredential,
 } from "../models/model-credentials.js";
 import type { RouterDeps } from "../router.js";
+import { computerContext } from "../routes/shared.js";
 import type { createRoutineAnnouncer } from "../routines/routines.js";
 import { assertRoutineSchedule, routineNextRunAt, routineRowData } from "../routines/routines.js";
 import type { AgentImportServices } from "./agent-import.js";
@@ -21,6 +41,7 @@ import type { AgentImportServices } from "./agent-import.js";
 export function createAgentImportServices({
   deps,
   repos,
+  groupRepos,
   codexCatalog,
   verifyModelConnection,
   botModelValidation,
@@ -30,6 +51,7 @@ export function createAgentImportServices({
 }: {
   deps: RouterDeps;
   repos: ReturnType<typeof createRepos>;
+  groupRepos?: ReturnType<typeof createGroupRepos>;
   codexCatalog: CodexLiveCatalog;
   verifyModelConnection: ReturnType<typeof createModelConnector>["verifyModelConnection"];
   botModelValidation: (actor: Actor) => Parameters<typeof validateBotModelChange>[0];
@@ -51,8 +73,11 @@ export function createAgentImportServices({
           isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
         }),
       ),
-    hasModelConnection: async (actor, provider) =>
-      Boolean(await findModelCredential(deps.prisma, actor, provider)),
+    // PaiBot: a reserved provider's connection that no credit offering uses does not count.
+    hasModelConnection: async (actor, provider) => {
+      const credential = await findModelCredential(deps.prisma, actor, provider);
+      return Boolean(credential && personalModelConnectionUsable(credential));
+    },
     mcpCredentialValues: async (actor, server) => {
       const secret = await deps.prisma.secret.findFirst({
         where: { id: server.secretId, ...serverSecretIn(actor) },
@@ -73,9 +98,13 @@ export function createAgentImportServices({
     connectedProviders: async (actor, providers) => {
       const rows = await deps.prisma.userModelCredential.findMany({
         where: { userId: actor.userId },
-        select: { provider: true },
+        select: { id: true, provider: true },
       });
-      const have = new Set(rows.map((row) => canonicalPiProviderId(row.provider)));
+      const have = new Set(
+        rows
+          .filter(personalModelConnectionUsable)
+          .map((row) => canonicalPiProviderId(row.provider)),
+      );
       return new Set(providers.filter((provider) => have.has(canonicalPiProviderId(provider))));
     },
     validateBotModel: async (actor, provider, modelId) => {
@@ -131,6 +160,40 @@ export function createAgentImportServices({
     routineRowData,
     announceRoutine,
     notifyThread: (threadId, seq) => deps.events.notify(threadId, seq),
+    writeWorkspaceFiles: async (actor, botId, files) => {
+      const bot = await repos.getBot(actor, botId);
+      if (!bot.computer) throw new IsolationError();
+      const computerMode = parseComputerMode(bot.computer.scope);
+      const ctx = computerContext(actor, bot.id, "import");
+      const runningRef =
+        bot.computer.state === "running" && bot.computer.providerRef
+          ? await wakeableComputerRef(deps.prisma, bot.computer)
+          : null;
+      for (const file of files) {
+        const safe = isSafeWorkspaceImportPath(file.path);
+        if (!safe || isCredentialWorkspacePath(safe) || looksLikeCredential(file.content)) {
+          continue;
+        }
+        // Strictly confine imported files to this bot's own workspace directory.
+        const storedPath =
+          computerMode === "team" ? `${teamBotWorkspaceDirectory(bot.id)}/${safe}` : safe;
+        // Write to a running sandbox before stored home so a concurrent checkpoint sees the file.
+        if (runningRef) {
+          await deps.sandbox.writeFile(
+            runningRef,
+            { path: storedPath, content: Buffer.from(file.content, "utf8") },
+            ctx,
+          );
+        }
+        await deps.home.writeFile(bot.computer.homeKey, storedPath, file.content, ctx);
+      }
+    },
+    ...(groupRepos
+      ? {
+          createGroup: (actor, input) => groupRepos.createGroup(actor, input),
+          listGroups: (actor) => groupRepos.listGroups(actor),
+        }
+      : {}),
   };
   return agentImportServices;
 }

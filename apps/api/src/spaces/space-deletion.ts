@@ -14,7 +14,7 @@ import {
   toComputerRef,
 } from "@paibot/adapters";
 import type { Actor } from "@paibot/contracts";
-import { ClientError } from "@paibot/core";
+import { ClientError, stoppedComputer } from "@paibot/core";
 import type { HeldLease, PrismaClient } from "@paibot/db";
 import {
   assertLeaseHeld,
@@ -185,7 +185,10 @@ export async function deleteSpaceWithContent(
     }
     for (const computer of await listClaimedSpaceComputers(deps.prisma, claimedInput)) {
       await teardown(
-        () => deps.sandbox.destroy(toComputerRef(computer), context(computer.homeKey)),
+        () =>
+          deps.sandbox.destroy(toComputerRef(computer), context(computer.homeKey), {
+            discardUnsaved: true,
+          }),
         "Space sandbox teardown timed out",
       );
       // Never clear a provider handle after this worker loses its lease or claim.
@@ -198,7 +201,8 @@ export async function deleteSpaceWithContent(
             providerRef: computer.providerRef,
             space: { deletionClaimId: claim.claimId },
           },
-          data: { state: "stopped", providerRef: null },
+          // Control stays for expireComputerControl to end, as after any lost machine.
+          data: stoppedComputer({ machine: "gone", control: "keep" }),
         });
       });
       await recordComputerRunEnd(deps.prisma, computer, "deleted");

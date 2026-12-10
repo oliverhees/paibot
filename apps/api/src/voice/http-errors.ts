@@ -3,7 +3,7 @@ import { VoiceAccountError } from "@paibot/adapter-kit";
 import { NoVoiceConfigured, VoiceProviderRefusedError } from "@paibot/adapters";
 import type { VoiceAccountErrorCode } from "@paibot/contracts";
 import { ConnectionSetupError } from "@paibot/contracts";
-import { ClientError } from "@paibot/core";
+import { ClientError, isAbortError, isTimeoutError } from "@paibot/core";
 import { IsolationError } from "@paibot/db";
 import { getLogContext, getLogger } from "@paibot/logging";
 import { markExpectedFailure } from "@paibot/logging/hono";
@@ -70,7 +70,7 @@ export function isVoiceProviderFailure(error: unknown) {
     (Object.getPrototypeOf(error) === Error.prototype ||
       error instanceof VoiceProviderRefusedError ||
       error instanceof ConnectionSetupError ||
-      error.name === "AbortError" ||
-      error.name === "TimeoutError")
+      isAbortError(error) ||
+      isTimeoutError(error))
   );
 }

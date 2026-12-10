@@ -244,6 +244,35 @@ export function toUtterances(input: string, { minChars = 12, maxChars = 320 } = 
   return out;
 }
 
+const CLAUSE_BREAK = /[,;]\s|\s[—–]\s/g;
+const FIRST_CLAUSE_MIN_CHARS = 20;
+const FIRST_CLAUSE_MAX_CHARS = 60;
+const FIRST_CLAUSE_MIN_REST_CHARS = 12;
+
+/**
+ * PaiBot: the first utterance of a reply cut after its first comma, semicolon or dash, so the voice has
+ * less to render before the caller hears anything. The head must be long enough to say alone
+ * and short enough to be worth cutting, and what follows must be more than a tail; otherwise the
+ * utterance comes back whole. Nothing is dropped: the head keeps its mark.
+ */
+export function splitFirstClause(
+  utterance: string,
+  {
+    minChars = FIRST_CLAUSE_MIN_CHARS,
+    maxChars = FIRST_CLAUSE_MAX_CHARS,
+    minRestChars = FIRST_CLAUSE_MIN_REST_CHARS,
+  } = {},
+): string[] {
+  for (const match of utterance.matchAll(CLAUSE_BREAK)) {
+    const head = utterance.slice(0, match.index + match[0].trimEnd().length).trim();
+    if (head.length < minChars) continue;
+    if (head.length > maxChars) break;
+    const rest = utterance.slice(match.index + match[0].length).trim();
+    return rest.length >= minRestChars ? [head, rest] : [utterance];
+  }
+  return [utterance];
+}
+
 function splitLong(text: string, maxChars: number): string[] {
   const out: string[] = [];
   const segmenter =
@@ -316,7 +345,9 @@ export function narrateTool(toolName: string): string | null {
     [/^create_child_routine$/, "scheduling a routine"],
     [/^archive_bot$/, "archiving a bot"],
     [/^remember$/, "writing a memory"],
+    [/^read_memory_archive$/, "checking the memory archive"],
     [/^delete_shared_memory$/, "deleting shared memory"],
+    [/^suggest_team_learning$/, "suggesting a team learning"],
     [/^attach_file$/, "attaching a file"],
     [/^request_takeover$/, "asking you to take over"],
   ];

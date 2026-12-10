@@ -22,7 +22,8 @@ On mobile, tap the bot's name at the top of its chat to open its profile, then t
 ## Take control
 
 Choose **Take control** to use the screen yourself, for example to sign in to a site. The header
-shows **You have control** until you choose **Release control** (**Release** on mobile).
+shows **You have control** until you choose **Release control** (**Release** on mobile). You can
+copy and paste text to and from the remote desktop directly in the built-in viewer.
 
 <!-- not verified: no screenshot (computer-take-control), needs a running computer provider; the screenshot instance uses stand-in computers -->
 

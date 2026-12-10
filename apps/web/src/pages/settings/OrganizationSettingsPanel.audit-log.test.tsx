@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 
+import { i18n } from "@lingui/core";
 import type { AuditEvent } from "@paibot/contracts";
 import { deferred, flush } from "@paibot/core/test-async";
-import type { ReactNode } from "react";
 import { act, useState } from "react";
 import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
@@ -16,22 +16,7 @@ const api = vi.hoisted(() => ({
   recheckSession: vi.fn(),
   organizations: [] as unknown[],
 }));
-const uiLocale = vi.hoisted(() =>
-  Intl.DateTimeFormat().resolvedOptions().locale.startsWith("de") ? "en" : "de",
-);
-vi.mock("@lingui/react/macro", () => ({
-  useLingui: () => ({
-    i18n: { locale: uiLocale },
-    t: (parts: TemplateStringsArray, ...values: unknown[]) =>
-      parts.reduce(
-        (text, part, index) => `${text}${index > 0 ? values[index - 1] : ""}${part}`,
-        "",
-      ),
-  }),
-  Trans: ({ children }: { children: ReactNode }) => children,
-  Plural: ({ value, one, other }: { value: number; one: string; other: string }) =>
-    (value === 1 ? one : other).replace("#", String(value)),
-}));
+const uiLocale = Intl.DateTimeFormat().resolvedOptions().locale.startsWith("de") ? "en" : "de";
 vi.mock("../../lib/query/rpc", () => ({
   rpc: {
     audit: { events: api.events, receiptStatus: api.receiptStatus, receipted: api.receipted },
@@ -108,6 +93,7 @@ function organization(overrides: Record<string, unknown> = {}) {
 let container: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
+  i18n.loadAndActivate({ locale: uiLocale, messages: {} });
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   queryClient.clear();
   queryClient.setDefaultOptions({ queries: { retry: false } });

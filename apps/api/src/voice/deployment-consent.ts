@@ -5,17 +5,23 @@ import { ClientError } from "@paibot/core";
 import type { PrismaClient } from "@paibot/db";
 import type { DeploymentVoice } from "./deployment-config.js";
 
+/** A router profile is disclosed as the router that receives the data, with where it forwards. */
+function recipientOf(deployment: DeploymentVoice, baseUrl: string | undefined) {
+  const { provider, connection, routedTo } = deployment;
+  return aiRecipient({ provider, use: "voice", baseUrl, profile: connection.profile, routedTo });
+}
+
 /** Shared disclosure identity for each operation's actual deployment endpoint. */
 export function deploymentVoiceRecipients(
   deployment: DeploymentVoice,
   operations: { synthesize: boolean; transcribe: boolean },
 ) {
-  const { provider, connection } = deployment;
+  const { connection } = deployment;
   const recipients = [];
   if (operations.synthesize || (operations.transcribe && !connection.sttBaseUrl))
-    recipients.push(aiRecipient({ provider, use: "voice", baseUrl: connection.baseUrl }));
+    recipients.push(recipientOf(deployment, connection.baseUrl));
   if (operations.transcribe && connection.sttBaseUrl)
-    recipients.push(aiRecipient({ provider, use: "voice", baseUrl: connection.sttBaseUrl }));
+    recipients.push(recipientOf(deployment, connection.sttBaseUrl));
   return recipients.filter((recipient) => recipient !== null);
 }
 

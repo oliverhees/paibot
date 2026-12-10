@@ -1,6 +1,11 @@
 export const TR_MESSAGES: Record<string, string> = {
   "Hi {name},": "Merhaba {name},",
   "Hi there,": "Merhaba,",
+  // PaiBot: footer line and legal links of the shared email layout.
+  Imprint: "Künye",
+  "Privacy policy": "Gizlilik",
+  "You are receiving this email because it relates to your PaiBot account.":
+    "Bu e-postayı, PaiBot hesabınla ilgili olduğu için aldın.",
   "Verify your PaiBot email": "PaiBot e-posta adresinizi doğrulayın",
   "Verify email": "E-postayı doğrula",
   "Then return to PaiBot to sign in.": "Ardından oturum açmak için PaiBot’ya dönün.",
