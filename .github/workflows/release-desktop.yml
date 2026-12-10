@@ -111,7 +111,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [[ "${UNSIGNED,,}" != "true" ]]; then
+          if [[ "$(printf '%s' "$UNSIGNED" | tr '[:upper:]' '[:lower:]')" != "true" ]]; then
             exit 0
           fi
           found=()
