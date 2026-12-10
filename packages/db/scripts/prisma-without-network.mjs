@@ -15,6 +15,8 @@ const result = spawnSync(command, [action, ...args], {
     DO_NOT_TRACK: "1",
   },
   stdio: "inherit",
+  // Node refuses to spawn .cmd files without a shell on Windows (EINVAL). The arguments come from package scripts only.
+  shell: process.platform === "win32",
 });
 
 if (result.error) {
