@@ -37,7 +37,7 @@
     "@paibot/page-kit": "workspace:*",
     "@paibot/ui-tokens": "workspace:*",
     "fflate": "0.8.3",
-    "hono": "4.13.24",
+    "hono": "4.13.26",
     "mermaid": "11.17.2",
     "tsx": "4.23.15",
     "zod": "4.6.7"
